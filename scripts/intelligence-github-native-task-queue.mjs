@@ -51,6 +51,27 @@ function ensureDirs() {
   for (const status of TASK_STATUSES) ensureSafeDirectory(dir(status));
 }
 function readJson(path) { return JSON.parse(readFileSync(path, "utf8")); }
+function canonicalTaskValue(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalTaskValue).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key =>
+      JSON.stringify(key) + ":" + canonicalTaskValue(value[key])
+    ).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
+function sameGithubNativeTaskDefinition(left, right) {
+  const fields = [
+    "schema_version", "id", "idempotency_key", "title", "objective",
+    "base_sha", "action_type", "payload", "requires_ai", "requires_d1",
+    "created_at", "max_attempts"
+  ];
+  return Boolean(left && right) && fields.every(field =>
+    canonicalTaskValue(left[field]) === canonicalTaskValue(right[field])
+  );
+}
+
 function writeAtomic(path, value) {
   const temp = path + "." + randomUUID() + ".tmp";
   writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
@@ -624,8 +645,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
         (() => {
               try {
             const terminal = readJson(terminalRecords[0].path);
-            return terminal.id === task.id &&
-              terminal.idempotency_key === task.idempotency_key &&
+            return sameGithubNativeTaskDefinition(terminal, task) &&
               terminal.status === terminalRecords[0].status;
           } catch {
             return false;
@@ -661,8 +681,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
           recovered.push({ taskId: task.id, status: "recovery_conflict", reason: "lease_queued_record_unreadable" });
           continue;
         }
-        if (queued.id !== task.id || queued.idempotency_key !== task.idempotency_key ||
-            queued.status !== "queued") {
+        if (!sameGithubNativeTaskDefinition(queued, task) || queued.status !== "queued") {
           recovered.push({ taskId: task.id, status: "recovery_conflict", reason: "lease_queued_record_conflict" });
           continue;
         }
@@ -956,8 +975,7 @@ function auditTaskQueueRecords(scans, now = Date.now()) {
           const terminalStatus = terminalRecords[0];
           try {
             const terminal = readJson(join(dir(terminalStatus), name + ".json"));
-            if (terminal.id !== record.id ||
-                terminal.idempotency_key !== record.idempotency_key ||
+            if (!sameGithubNativeTaskDefinition(terminal, record) ||
                 terminal.status !== terminalStatus) {
               integrityErrors.push({
                 status, name, reason: "lease_terminal_record_conflict",
@@ -976,8 +994,7 @@ function auditTaskQueueRecords(scans, now = Date.now()) {
         if (existsSync(queuedPath)) {
           try {
             const queued = readJson(queuedPath);
-            if (queued.id !== record.id ||
-                queued.idempotency_key !== record.idempotency_key ||
+            if (!sameGithubNativeTaskDefinition(queued, record) ||
                 queued.status !== "queued") {
               integrityErrors.push({ status, name, reason: "lease_queued_record_conflict" });
             } else {
