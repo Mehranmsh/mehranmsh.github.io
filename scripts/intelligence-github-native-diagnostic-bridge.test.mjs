@@ -1243,3 +1243,34 @@ test("skips an already queued newest test failure and triages the next sibling",
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("queues exact-SHA test-only reproduction for an unclassified test failure", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-unclassified-test-triage-"));
+  try {
+    process.chdir(root);
+    const testTargetPath = "scripts/unclassified-runtime.test.cjs";
+    const failureCode = "unclassified_test_failure";
+    const result = buildDiagnosticInspectionTask({ runId: "77441", diagnostics: {
+      baseSha: "d".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "unclassified_test_failure",
+        maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: [failureCode],
+        affectedTargets: [testTargetPath],
+        findingTargets: [{
+          code: "recent_github_native_mission_failure", failureCode,
+          targetKind: "test", targetPath: testTargetPath, severity: "medium"
+        }]
+      }]
+    }});
+    assert.equal(result.repair_failure_triage_queued, true);
+    const file = readdirSync("intelligence/github-native/tasks/queued")
+      .find(name => name.startsWith("repair-failure-repro-"));
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+    assert.deepEqual(task.payload.paths, [testTargetPath]);
+    assert.deepEqual(task.payload.diagnostic.failureCodes, [failureCode]);
+    assert.equal(task.payload.diagnostic.testTargetPath, testTargetPath);
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});

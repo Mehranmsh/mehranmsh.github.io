@@ -13,6 +13,7 @@ import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPytho
 import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
 import { persistRootCauseCandidateVerificationResult } from "./intelligence-github-native-risk-review.mjs";
 import { buildRootCauseFailureEvidence, evaluateRootCauseCausality } from "./intelligence-root-cause-causality.mjs";
+import { isTestTargetFailureCode } from "./intelligence-test-failure-policy.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -122,7 +123,7 @@ function qualityCheck() {
 }
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
-  const isNodeTest = typeof testTargetPath === "string" && /^scripts\/.+\.test\.(?:mjs|js)$/.test(testTargetPath);
+  const isNodeTest = typeof testTargetPath === "string" && /^scripts\/.+\.test\.(?:mjs|js|cjs)$/.test(testTargetPath);
   const isPythonTest = typeof testTargetPath === "string" &&
     /^(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py$/.test(testTargetPath);
   if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
@@ -392,8 +393,7 @@ export function executeGithubNativeTask(task) {
       // A missing exact target is evidence for an inconclusive batch, not a
       // runner crash. Other unsafe-path failures remain fail-closed exceptions.
       const codes = task.payload.diagnostic?.findingCodes || [];
-      const isExactTestFailureTriage = task.payload.diagnostic?.failureCodes?.some(code =>
-        ["isolated_test_authoring_failed", "isolated_repair_tests_failed", "repository_tests_failed"].includes(code)) === true;
+      const isExactTestFailureTriage = task.payload.diagnostic?.failureCodes?.some(isTestTargetFailureCode) === true;
       // The exact-test verifier owns missing-file and symlink classification for this lane.
       // Do not let an inventory read throw before it can return a safe inconclusive result.
       let inspected = isExactTestFailureTriage
