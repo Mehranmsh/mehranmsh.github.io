@@ -270,6 +270,12 @@ export function applyRootCauseReviewDisposition({
   if (!candidates.some(target => target?.path === candidatePath)) {
     throw new Error("root_cause_candidate_not_in_record");
   }
+  if (decision === "source_defect_confirmed" &&
+      !Array.isArray(existing.candidate_verifications) ||
+      (decision === "source_defect_confirmed" && !existing.candidate_verifications.some(item =>
+        item?.path === candidatePath && item.outcome === "source_hash_and_line_provenance_verified"))) {
+    throw new Error("root_cause_candidate_provenance_not_verified");
+  }
   const usedNonces = Array.isArray(existing.used_attestation_nonces) ? existing.used_attestation_nonces : [];
   if (usedNonces.includes(attestationNonce)) throw new Error("root_cause_review_attestation_replayed");
   const history = Array.isArray(existing.review_history) ? existing.review_history : [];
