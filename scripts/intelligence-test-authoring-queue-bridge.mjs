@@ -349,7 +349,9 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     queue.updatedAt = queuedAt;
     reclassified++;
   }
+  const queuedMissionIds = new Set(queue.missions.map(item => item?.missionId).filter(Boolean));
   for (const mission of missionState.missions) {
+    if (queuedMissionIds.has(mission?.id)) continue;
     if (reclassifyDeterministicStaticJavaScriptMission(mission, currentBaseSha)) reclassified++;
   }
 
@@ -384,11 +386,11 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     const finalState = validateTestAuthoringCrossStoreState(missionState, queue);
     if (!finalState.valid) throw new Error(finalState.reason);
     persistTestAuthoringQueueAtomically(queuePath, queue);
-    return { enqueued: false, reason: "no_current_eligible_test_authoring_mission", queued: queue.missions.length };
+    return { enqueued: false, reason: "no_current_eligible_test_authoring_mission", queued: queue.missions.length, reclassified };
   }
   if (queue.missions.length >= MAX_QUEUE_ITEMS) {
     persistTestAuthoringQueueAtomically(queuePath, queue);
-    return { enqueued: false, reason: "test_authoring_queue_full", queued: queue.missions.length };
+    return { enqueued: false, reason: "test_authoring_queue_full", queued: queue.missions.length, reclassified };
   }
 
   const item = {
@@ -421,7 +423,7 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
   const nextState = validateTestAuthoringCrossStoreState(missionState, next);
   if (!nextState.valid) throw new Error(nextState.reason);
   persistTestAuthoringQueueAtomically(queuePath, next);
-  return { enqueued: true, missionId: item.missionId, targetPath: item.targetPath, queued: next.missions.length };
+  return { enqueued: true, missionId: item.missionId, targetPath: item.targetPath, queued: next.missions.length, reclassified };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
