@@ -110,7 +110,12 @@ test("records unreadable stylesheet and HTML inputs instead of silently skipping
 
 test("scan completeness fails closed on read errors and truncation", () => {
   assert.deepEqual(summarizeRepositoryScanCompleteness(), {
-    complete: true, readErrors: 0, readErrorsTruncated: 0, errors: []
+    complete: true,
+    readErrors: 0,
+    readErrorsTruncated: 0,
+    unsupportedSourceFiles: 0,
+    unsupportedSourceFileSamples: [],
+    errors: []
   });
   assert.equal(summarizeRepositoryScanCompleteness([{ path: "locked.js" }]).complete, false);
   assert.equal(summarizeRepositoryScanCompleteness([], true).complete, false);
