@@ -747,3 +747,55 @@ test("malformed terminal collisions remain isolated for stale and invalid queued
   assert.equal(existsSync("intelligence/github-native/tasks/queued/stale-collision.json"), true);
   assert.equal(existsSync("intelligence/github-native/tasks/queued/invalid-collision.json"), true);
 }));
+
+
+test("root-cause candidate verification checks exact source provenance but never confirms semantics or authorizes patches", () => isolated(() => {
+  const { createHash } = await import("node:crypto");
+  const previousSha = process.env.GITHUB_SHA;
+  process.env.GITHUB_SHA = sha;
+  try {
+    mkdirSync("scripts", { recursive: true });
+    const source = "export function calculate() { return 7; }\\n// causal evidence\\n";
+    writeFileSync("scripts/runtime.mjs", source);
+    writeFileSync("scripts/runtime.test.mjs", "import test from \"node:test\";\\ntest(\"runtime\", () => {});\\n");
+    const sourceSha256 = createHash("sha256").update(source).digest("hex");
+    const candidateTask = createGithubNativeTask({
+      id: "root-cause-verify-runtime",
+      idempotency_key: "root-cause-verify-runtime-key",
+      title: "Verify root-cause candidate provenance",
+      objective: "Verify source hash and evidence line provenance at the recorded base SHA.",
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: "root-cause-" + "a".repeat(40),
+        candidatePath: "scripts/runtime.mjs",
+        sourceSha256,
+        evidenceLines: [2],
+        testTargetPath: "scripts/runtime.test.mjs",
+        failureCode: "isolated_repair_tests_failed"
+      },
+      base_sha: sha,
+      max_attempts: 1
+    });
+    assert.equal(validateGithubNativeTask(candidateTask).valid, true);
+    const result = executeGithubNativeTask(candidateTask);
+    assert.equal(result.success, true);
+    assert.equal(result.evidence.verification.status, "source_provenance_verified_not_semantic");
+    assert.equal(result.evidence.semanticDefectConfirmed, false);
+    assert.equal(result.evidence.patchAuthorized, false);
+    assert.deepEqual(result.evidence.allowedActions, []);
+
+    const staleCandidate = createGithubNativeTask({
+      ...candidateTask,
+      id: "root-cause-verify-stale",
+      idempotency_key: "root-cause-verify-stale-key",
+      payload: { ...candidateTask.payload, sourceSha256: "f".repeat(64) }
+    });
+    const mismatch = executeGithubNativeTask(staleCandidate);
+    assert.equal(mismatch.success, false);
+    assert.equal(mismatch.evidence.verification.status, "source_hash_mismatch");
+    assert.equal(mismatch.evidence.patchAuthorized, false);
+  } finally {
+    if (previousSha === undefined) delete process.env.GITHUB_SHA;
+    else process.env.GITHUB_SHA = previousSha;
+  }
+}));
