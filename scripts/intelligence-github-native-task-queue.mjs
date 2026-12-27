@@ -5,7 +5,7 @@
  * A single workflow concurrency group serializes writers; atomic rename is
  * the claim boundary. No network, D1, AI, shell execution, or auto-merge.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, lstatSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
@@ -67,6 +67,85 @@ function writeAtomicExclusive(path, value) {
     if (existsSync(temp)) unlinkSync(temp);
   }
 }
+function quarantineDir() { return join(TASK_ROOT, "quarantined"); }
+function quarantineMalformedQueuedTaskRecords({ now = Date.now(), maxBytes = 1024 * 1024 } = {}) {
+  const outcomes = [];
+  const queuedDir = dir("queued");
+  for (const name of readdirSync(queuedDir).sort()) {
+    if (!name.endsWith(".json")) continue;
+    const sourcePath = join(queuedDir, name);
+    let stat;
+    try { stat = lstatSync(sourcePath); }
+    catch (error) {
+      outcomes.push({ name, status: "source_unreadable", reason: String(error?.message || error).slice(0, 120) });
+      continue;
+    }
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      outcomes.push({ name, status: "preserved", reason: "task_record_not_regular_file" });
+      continue;
+    }
+    if (stat.size > maxBytes) {
+      outcomes.push({ name, status: "preserved", reason: "task_record_exceeds_quarantine_size_limit" });
+      continue;
+    }
+    const raw = readFileSync(sourcePath);
+    try { JSON.parse(raw.toString("utf8")); continue; }
+    catch (error) {
+      if (!(error instanceof SyntaxError)) {
+        outcomes.push({ name, status: "preserved", reason: "task_record_parse_error_unclassified" });
+        continue;
+      }
+    }
+    const leasePath = join(dir("leased"), name);
+    try {
+      lstatSync(leasePath);
+      outcomes.push({ name, status: "preserved", reason: "matching_lease_path_exists" });
+      continue;
+    } catch (error) {
+      if (error?.code !== "ENOENT") {
+        outcomes.push({ name, status: "preserved", reason: "matching_lease_path_unreadable" });
+        continue;
+      }
+    }
+    const sha256 = createHash("sha256").update(raw).digest("hex");
+    const archivePath = join(quarantineDir(), name + "." + sha256 + ".json");
+    const archive = {
+      schema_version: 1, source_status: "queued", original_filename: name,
+      sha256, reason: "malformed_json", quarantined_at: new Date(now).toISOString(),
+      raw_content_base64: raw.toString("base64")
+    };
+    try {
+      ensureSafeDirectory(quarantineDir());
+      writeAtomicExclusive(archivePath, archive);
+    } catch (error) {
+      if (error?.code !== "EEXIST") {
+        outcomes.push({ name, status: "quarantine_write_failed", reason: String(error?.message || error).slice(0, 120) });
+        continue;
+      }
+      try {
+        const archiveStat = lstatSync(archivePath);
+        if (archiveStat.isSymbolicLink() || !archiveStat.isFile()) throw new Error("quarantine_destination_not_regular_file");
+        const existing = readJson(archivePath);
+        if (existing.sha256 !== sha256 || existing.raw_content_base64 !== archive.raw_content_base64 ||
+            existing.original_filename !== name || existing.source_status !== "queued") {
+          throw new Error("quarantine_destination_conflict");
+        }
+      } catch (verifyError) {
+        outcomes.push({ name, status: "quarantine_conflict", reason: String(verifyError?.message || verifyError).slice(0, 120) });
+        continue;
+      }
+    }
+    try {
+      unlinkSync(sourcePath);
+      outcomes.push({ name, status: "quarantined", sha256 });
+    } catch (error) {
+      outcomes.push({ name, status: "archive_published_source_preserved", sha256,
+        reason: String(error?.message || error).slice(0, 120) });
+    }
+  }
+  return outcomes;
+}
+
 function scanTaskFiles(status) {
   const paths = [];
   const errors = [];
@@ -579,6 +658,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
 
 export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 * 1000, baseSha = "", taskId = "" } = {}) {
   ensureDirs();
+  quarantineMalformedQueuedTaskRecords({ now });
   recoverExpiredGithubNativeTaskLeases({ now });
   if (taskId && !ID.test(taskId)) throw new TypeError("invalid_task_identity");
   for (const path of taskFiles("queued")) {
