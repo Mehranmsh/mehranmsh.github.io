@@ -1,20 +1,23 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T02:52:24.712Z",
+  "updatedAt": "2026-12-27T03:00:58.814Z",
   "missions": [
     {
-      "missionId": "evolution-7a8e70d3c75a49ff",
+      "missionId": "evolution-e3ce29ceeb03acb3",
       "backlogId": "test_coverage_31fe40ace7b3",
-      "baseSha": "789845eb955a95176f6f69b88efdb6fcacb5d127",
+      "baseSha": "1fd19ef6c3008fad6b9c57899558026146b038b7",
       "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
       "priority": "high",
-      "lane": "ai_assisted",
-      "requiresAI": true,
+      "lane": "deterministic_static_source_contract",
+      "requiresAI": false,
+      "aiRequired": false,
+      "sourcePath": "scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
+      "authoringMode": "deterministic_static_source_contract",
       "status": "queued",
       "attempts": 0,
-      "queuedAt": "2026-12-27T02:52:24.712Z"
+      "queuedAt": "2026-12-27T03:00:58.814Z"
     }
   ],
   "history": [
@@ -4032,6 +4035,26 @@
       "leaseExpiresAt": null,
       "lastError": "new_test_file_must_be_additive_from_line_one",
       "finishedAt": "2026-12-27T02:44:01.652Z"
+    },
+    {
+      "missionId": "evolution-7a8e70d3c75a49ff",
+      "backlogId": "test_coverage_31fe40ace7b3",
+      "baseSha": "789845eb955a95176f6f69b88efdb6fcacb5d127",
+      "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
+      "priority": "high",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "status": "superseded",
+      "attempts": 0,
+      "queuedAt": "2026-12-27T02:52:24.712Z",
+      "updatedAt": "2026-12-27T03:00:58.814Z",
+      "finishedAt": "2026-12-27T03:00:31.972Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     }
   ]
 }
