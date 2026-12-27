@@ -10,7 +10,7 @@ import { join, relative, resolve, sep } from "node:path";
 
 const SHA = /^[a-f0-9]{40}$/;
 const CODE = /^[a-z0-9_:-]{1,100}$/;
-const REVIEW_STATUSES = new Set(["review_required", "acknowledged", "accepted_risk", "mitigated", "dismissed", "resolved"]);
+const REVIEW_STATUSES = new Set(["review_required", "acknowledged", "accepted_risk", "mitigated", "dismissed", "resolved", "source_defect_confirmed", "candidate_rejected", "needs_more_evidence"]);
 
 function stableRiskId(code, path) {
   return "risk-" + createHash("sha256").update(code + "\n" + path).digest("hex").slice(0, 32);
@@ -119,6 +119,89 @@ export function applyOperationalRiskDisposition({ root = "intelligence/github-na
   return { success: true, id: riskId, status: decision, reviewed_by: reviewer, reviewed_at: reviewedAt };
 }
 
+const ROOT_CAUSE_DECISIONS = Object.freeze({
+  source_defect_confirmed: "A reviewer confirms this candidate merits deterministic source verification; this is not patch authorization.",
+  candidate_rejected: "A reviewer rejects this candidate for the recorded evidence.",
+  needs_more_evidence: "A reviewer requires additional evidence before deciding."
+});
+
+export function applyRootCauseReviewDisposition({
+  root = "intelligence/github-native/review_required",
+  rootCauseId,
+  decision,
+  reviewer,
+  expectedBaseSha,
+  candidatePath,
+  rationale,
+  attestationNonce,
+  reviewedAt = new Date().toISOString()
+} = {}) {
+  if (typeof rootCauseId !== "string" || !/^root-cause-[a-f0-9]{40}$/.test(rootCauseId)) {
+    throw new TypeError("invalid_root_cause_review_id");
+  }
+  if (typeof reviewer !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,133}$/.test(reviewer)) {
+    throw new TypeError("invalid_reviewer");
+  }
+  if (!SHA.test(String(expectedBaseSha || ""))) throw new TypeError("expected_base_sha_required");
+  if (!Number.isFinite(Date.parse(reviewedAt))) throw new TypeError("invalid_reviewed_at");
+  if (!Object.hasOwn(ROOT_CAUSE_DECISIONS, decision)) throw new TypeError("invalid_root_cause_review_decision");
+  if (typeof candidatePath !== "string" || !candidatePath.trim() || candidatePath.length > 240 ||
+      candidatePath.startsWith("/") || candidatePath.split(/[\\\\/]/).includes("..")) {
+    throw new TypeError("invalid_root_cause_candidate_path");
+  }
+  if (typeof rationale !== "string" || rationale.trim().length < 8 || rationale.length > 1000) {
+    throw new TypeError("review_rationale_required");
+  }
+  if (typeof attestationNonce !== "string" || !/^[0-9a-fA-F-]{36}$/.test(attestationNonce)) {
+    throw new TypeError("root_cause_review_attestation_nonce_required");
+  }
+  ensureSafeDirectory(root);
+  const path = join(root, rootCauseId + ".json");
+  const stat = lstatSync(path);
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("unsafe_review_state_record");
+  const existing = JSON.parse(readFileSync(path, "utf8"));
+  if (!existing || existing.id !== rootCauseId ||
+      existing.source !== "github_native_root_cause_analysis" ||
+      !REVIEW_STATUSES.has(existing.status)) {
+    throw new Error("root_cause_review_record_identity_mismatch");
+  }
+  if (existing.base_sha !== expectedBaseSha) throw new Error("stale_root_cause_review_base_sha");
+  if (existing.status !== "review_required" && existing.status !== "needs_more_evidence") {
+    throw new Error("invalid_root_cause_review_status_transition:" + existing.status);
+  }
+  const candidates = Array.isArray(existing.analysis?.candidate_targets) ? existing.analysis.candidate_targets : [];
+  if (!candidates.some(target => target?.path === candidatePath)) {
+    throw new Error("root_cause_candidate_not_in_record");
+  }
+  const usedNonces = Array.isArray(existing.used_attestation_nonces) ? existing.used_attestation_nonces : [];
+  if (usedNonces.includes(attestationNonce)) throw new Error("root_cause_review_attestation_replayed");
+  const history = Array.isArray(existing.review_history) ? existing.review_history : [];
+  const note = rationale.trim();
+  const auditEntry = {
+    from: existing.status, to: decision, reviewer, candidate_path: candidatePath,
+    rationale: note, reviewed_at: reviewedAt, attestation_nonce: attestationNonce
+  };
+  const next = {
+    ...existing,
+    status: decision,
+    reviewed_at: reviewedAt,
+    reviewed_by: reviewer,
+    review_rationale: note,
+    reviewed_candidate_path: candidatePath,
+    used_attestation_nonces: [...usedNonces, attestationNonce].slice(-100),
+    review_history: [...history, auditEntry].slice(-30),
+    patch_authorized: false,
+    scope: { ...(existing.scope && typeof existing.scope === "object" ? existing.scope : {}), allowed_actions: [] }
+  };
+  const temporary = path + "." + randomUUID() + ".tmp";
+  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\\n", { flag: "wx" });
+  renameSync(temporary, path);
+  return {
+    success: true, id: rootCauseId, status: decision, candidate_path: candidatePath,
+    patch_authorized: false, allowed_actions: [], reviewed_by: reviewer, reviewed_at: reviewedAt
+  };
+}
+
 export function listOperationalRiskReviews({ root = "intelligence/github-native/review_required" } = {}) {
   ensureSafeDirectory(root);
   const entries = readdirSync(root, { withFileTypes: true });
@@ -203,10 +286,10 @@ if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
   } else if (command === "disposition") {
     if (!/^[0-9a-fA-F-]{36}$/.test(args[4] || "")) throw new TypeError("attestation_nonce_required");
     result = applyOperationalRiskDisposition({ root, riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], attestationNonce: args[4], rationale: args.slice(5).join(" ") });
-  } else if (command === "list") {
+  } else if (command === "root-cause-disposition") {\n    if (!/^[0-9a-fA-F-]{36}$/.test(args[5] || "")) throw new TypeError("attestation_nonce_required");\n    result = applyRootCauseReviewDisposition({ root, rootCauseId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], candidatePath: args[4], attestationNonce: args[5], rationale: args.slice(6).join(" ") });\n  } else if (command === "list") {
     result = listOperationalRiskReviews({ root });
   } else {
-    throw new Error("usage: risk-review.mjs list | record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <attestation-nonce> <rationale>");
+    throw new Error("usage: risk-review.mjs list | record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <attestation-nonce> <rationale> | root-cause-disposition <root-cause-id> <decision> <reviewer> <expected-base-sha> <candidate-path> <attestation-nonce> <rationale>");
   }
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
