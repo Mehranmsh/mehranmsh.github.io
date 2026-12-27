@@ -20,6 +20,7 @@ import {
 import { join, relative, sep } from "node:path";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } from "./intelligence-github-native-task-queue.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -246,7 +247,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const genericBatchCode = diagnosticVerification?.finding_code;
   const genericBatchFindings = diagnosticVerification?.status === "confirmed" &&
     diagnosticVerification?.verification_method === "same_sha_source_identity" &&
-    verifiedGenericTargets.length >= 2 && verifiedGenericTargets.length <= 6 &&
+    verifiedGenericTargets.length >= 2 && verifiedGenericTargets.length <= MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE &&
     verifiedGenericTargets.every(target => target?.finding_code === genericBatchCode &&
       typeof target?.target_path === "string")
     ? verifiedGenericTargets.map(target => actionable.find(item =>

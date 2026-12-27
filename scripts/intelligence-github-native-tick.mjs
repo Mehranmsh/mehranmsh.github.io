@@ -13,7 +13,7 @@ import { join, dirname } from "node:path";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
-import { githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
+import { githubNativeTaskQueueSummary, MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } from "./intelligence-github-native-task-queue.mjs";
 import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
@@ -2654,7 +2654,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       "python_absolute_import_target_missing", "relative_import_target_missing"
     ]);
     const recoveryTarget = targetPaths.length === 1 && isAllowedControlPlaneRecoveryTarget(targetPaths[0]);
-    if (knownSpecializedCodes.has(code) || targetPaths.length < 1 || targetPaths.length > 6 ||
+    if (knownSpecializedCodes.has(code) || targetPaths.length < 1 || targetPaths.length > MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE ||
         diagnostic?.targetPath !== targetPaths[0] ||
         new Set(targetPaths).size !== targetPaths.length ||
         targetPaths.some(path => typeof path !== "string" ||
