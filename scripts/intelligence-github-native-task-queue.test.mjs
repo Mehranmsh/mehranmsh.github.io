@@ -750,7 +750,7 @@ test("symlinked and oversized malformed queue entries are preserved", () => isol
   assert.doesNotThrow(() => claimNextGithubNativeTask({ baseSha: sha }));
   assert.equal(existsSync("intelligence/github-native/tasks/queued/symlink.json"), true);
   assert.equal(existsSync(oversized), true);
-  assert.equal(readdirSync("intelligence/github-native/tasks/quarantined").length, 0);
+  assert.equal(existsSync("intelligence/github-native/tasks/quarantined"), false);
 }));
 
 test("a malformed lease collision is isolated and cannot crash or steal a queued task", () => isolated(() => {
