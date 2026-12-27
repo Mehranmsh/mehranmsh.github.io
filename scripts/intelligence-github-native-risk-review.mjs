@@ -327,7 +327,7 @@ export function applyRootCauseReviewDisposition({
     used_attestation_nonces: [...usedNonces, attestationNonce],
     review_history: [...history, auditEntry].slice(-30),
     patch_authorized: false,
-    ...(verificationTaskEnqueue ? { verification_task_id: verificationTask.id, verification_task_status: verificationTaskEnqueue.status } : {}),
+    ...(verificationTaskEnqueue ? { verification_task_id: verificationTask.id, verification_task_enqueue_status: verificationTaskEnqueue.status } : {}),
     scope: { ...(existing.scope && typeof existing.scope === "object" ? existing.scope : {}), allowed_actions: [] }
   };
   const temporary = path + "." + randomUUID() + ".tmp";
@@ -371,7 +371,7 @@ export function listOperationalRiskReviews({ root = "intelligence/github-native/
       candidate_evidence_verified_at: record.candidate_evidence_verified_at || null,
       semantic_defect_confirmed: record.semantic_defect_confirmed === true,
       verification_task_id: record.verification_task_id || null,
-      verification_task_status: record.verification_task_status || null,
+      verification_task_enqueue_status: record.verification_task_enqueue_status || null,
       patch_authorized: record.patch_authorized === true
     });
   }
