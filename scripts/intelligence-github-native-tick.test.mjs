@@ -1816,3 +1816,11 @@ test("root-cause cache key is stable for the same immutable test evidence and ch
     failureOutputSha256: digest(body.failureOutput), result: cachedResult
   }, body, first), false);
 });
+
+
+test("root-cause evidence excerpts preserve original source line numbers", () => {
+  const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
+  assert.match(runner, /const content = truncated \? source\.slice\(0, maxChars\) : source/);
+  assert.match(runner, /Keep excerpts anchored at byte\/line zero/);
+  assert.doesNotMatch(runner, /source\.slice\(0, Math\.floor\(maxChars \* 0\.8\)\)[\s\S]{0,120}source\.slice\(-Math\.floor\(maxChars \* 0\.2\)\)/);
+});
