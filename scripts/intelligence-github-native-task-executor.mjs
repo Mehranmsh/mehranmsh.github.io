@@ -309,8 +309,10 @@ export function executeGithubNativeTask(task) {
       const sourceBytes = readFileSync(safeFile(payload.candidatePath));
       const sourceSha256 = createHash("sha256").update(sourceBytes).digest("hex");
       const sourceText = sourceBytes.toString("utf8");
-      const lineCount = sourceText.length ? sourceText.split(/\r?\n/).length : 0;
-      const linesInRange = payload.evidenceLines.every(line => line >= 1 && line <= lineCount);
+      const validUtf8 = Buffer.from(sourceText, "utf8").equals(sourceBytes);
+      const sourceLines = sourceText.split(/\r?\n/);
+      const lineCount = sourceText.length ? sourceLines.length : 0;
+      const linesInRange = validUtf8 && payload.evidenceLines.every(line => line >= 1 && line <= lineCount);
       const hashMatches = sourceSha256 === payload.sourceSha256 && sourceSha256 === candidate.sha256;
       const verified = hashMatches && linesInRange;
       return {
@@ -323,8 +325,9 @@ export function executeGithubNativeTask(task) {
           testTargetPath: payload.testTargetPath,
           verification: {
             status: verified ? "source_provenance_verified_not_semantic" :
+              !validUtf8 ? "invalid_utf8_source" :
               hashMatches ? "evidence_lines_out_of_range" : "source_hash_mismatch",
-            sourceSha256, expectedSourceSha256: payload.sourceSha256,
+            sourceSha256, expectedSourceSha256: payload.sourceSha256, validUtf8,
             evidenceLines: [...payload.evidenceLines], lineCount,
             testTargetSha256: testTarget.sha256
           },
