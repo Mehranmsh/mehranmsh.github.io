@@ -755,9 +755,9 @@ test("root-cause candidate verification checks exact source provenance but never
   process.env.GITHUB_SHA = sha;
   try {
     mkdirSync("scripts", { recursive: true });
-    const source = "export function calculate() { return 7; }\\n// causal evidence\\n";
+    const source = "export function calculate() { return 7; }\n// causal evidence\n";
     writeFileSync("scripts/runtime.mjs", source);
-    writeFileSync("scripts/runtime.test.mjs", "import test from \"node:test\";\\ntest(\"runtime\", () => {});\\n");
+    writeFileSync("scripts/runtime.test.mjs", "import test from \"node:test\";\ntest(\"runtime\", () => {});\n");
     const sourceSha256 = createHash("sha256").update(source).digest("hex");
     const candidateTask = createGithubNativeTask({
       id: "root-cause-verify-runtime",
