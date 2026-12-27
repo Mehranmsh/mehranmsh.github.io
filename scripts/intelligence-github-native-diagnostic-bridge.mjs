@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
-import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 
 // Keep producer paths identical to the queue envelope allowlist.
@@ -188,10 +188,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   );
   // Syntax is verified first. Otherwise permit only exact-path findings for
   // deterministic cleanup rules; unsupported medium findings remain inspect-only.
-  const hasExactTarget = (group, code, extensionPattern = null) =>
+  const hasExactTarget = (group, code, extensionPattern = null, pathAllowed = isQueueInspectionPath) =>
     (group.findingTargets || []).some(item =>
       diagnosticTargetCode(item) === code && typeof item.targetPath === "string" &&
-      isQueueInspectionPath(item.targetPath) &&
+      isQueueInspectionPath(item.targetPath) && pathAllowed(item.targetPath) &&
+      !isTestSourcePath(item.targetPath) &&
       (!extensionPattern || extensionPattern.test(item.targetPath)));
   const candidateGroups = eligibleGroups.filter(group => {
     // Isolated repair-test failures have a dedicated exact-test reproduction lane.
@@ -224,14 +225,31 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
             typeof item.referencedTargetPath === "string" && typeof item.referenceSource === "string" &&
             Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
         : hasExactTarget(group, code, /\.(?:html|css)$/i)));
-    const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code));
-    const hasGenericPathFinding = targets.some(item => typeof diagnosticTargetCode(item) === "string" &&
-        /^[a-z0-9_:-]{1,100}$/.test(diagnosticTargetCode(item)) &&
+    const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code, null, path => isAllowedPatchPath(path) && !isTestSourcePath(path)));
+    const nonSourceFailureCodes = new Set([
+      "unclassified_repair_failure", "repository_tests_failed",
+      "isolated_repair_tests_failed", "isolated_test_authoring_failed",
+      "task_checks_failed", "executor_error", "legacy_test_authoring_lane_retired",
+      "queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable",
+      "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch",
+      "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable",
+      "source_scan_limit_exceeded", "repository_scan_incomplete",
+      "repair_isolation_contract_broken", "ai_budget_policy_invalid",
+      "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid",
+      "high_frequency_worker_cron", "critical_path_missing"
+    ]);
+    const hasGenericPathFinding = targets.some(item => {
+      const code = diagnosticTargetCode(item);
+      return typeof code === "string" &&
+        /^[a-z0-9_:-]{1,100}$/.test(code) &&
+        !code.startsWith("ai_") && !code.startsWith("repair_") &&
+        !nonSourceFailureCodes.has(code) &&
         ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
-          "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(diagnosticTargetCode(item)) &&
+          "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(code) &&
         ["critical", "high", "medium", "low"].includes(item.severity) &&
         typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath));
+        isAllowedAIPatchTarget(item.targetPath) && !isTestSourcePath(item.targetPath);
+    });
     return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss || hasDeterministic || hasGenericPathFinding;
   });
   // Rotate across every actionable root-cause group so a persistent finding
