@@ -1201,7 +1201,7 @@ test("lease publication race preserves queued work when the winning lease has a 
   assert.deepEqual(readFileSync(queuedPath), queuedBefore);
   assert.deepEqual(readFileSync(leasePath), leaseBefore);
 }));
-\n
+
 test("generic diagnostic batches accept up to the shared 40-file cap and reject larger batches", () => {
   const targetPaths = Array.from({ length: 40 }, (_, index) =>
     "scripts/generic-batch-" + String(index).padStart(2, "0") + ".mjs");
