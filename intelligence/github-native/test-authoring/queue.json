@@ -1,27 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T02:43:29.753Z",
-  "missions": [
-    {
-      "missionId": "evolution-893132ef24e36e9c",
-      "backlogId": "test_coverage_31fe40ace7b3",
-      "baseSha": "d8ead8172ab13d89e0e676b2c744874f4f860026",
-      "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
-      "priority": "high",
-      "lane": "ai_assisted",
-      "requiresAI": true,
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-27T02:42:50.333Z",
-      "updatedAt": "2026-12-27T02:43:29.751Z",
-      "leaseToken": "e8e4ae0d-133b-404a-bde8-974ecc51dd65",
-      "leaseRunId": "52045998901",
-      "leaseStartedAt": "2026-12-27T02:43:29.750Z",
-      "leaseExpiresAt": "2026-12-27T03:18:29.750Z"
-    }
-  ],
+  "updatedAt": "2026-12-27T02:44:01.655Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -4016,6 +3996,27 @@
       "leaseExpiresAt": null,
       "lastError": "stale_base_sha",
       "finishedAt": "2026-12-27T02:41:26.929Z"
+    },
+    {
+      "missionId": "evolution-893132ef24e36e9c",
+      "backlogId": "test_coverage_31fe40ace7b3",
+      "baseSha": "d8ead8172ab13d89e0e676b2c744874f4f860026",
+      "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
+      "priority": "high",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-27T02:42:50.333Z",
+      "updatedAt": "2026-12-27T02:44:01.652Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "lastError": "new_test_file_must_be_additive_from_line_one",
+      "finishedAt": "2026-12-27T02:44:01.652Z"
     }
   ]
 }
