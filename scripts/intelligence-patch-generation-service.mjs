@@ -731,6 +731,48 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
     if (!hasReadFileImport || (!content.includes(exactDoubleQuotedUrl) && !content.includes(exactSingleQuotedUrl))) {
       return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "static_source_read_contract_required" } };
     }
+    const importStatements = [];
+    let pendingImport = [];
+    for (const line of content.split(/\r?\n/)) {
+      if (/^[ \t]*import[ \t]+/.test(line)) {
+        if (pendingImport.length) importStatements.push(pendingImport.join("\n"));
+        pendingImport = [line];
+      } else if (pendingImport.length) {
+        pendingImport.push(line);
+      }
+      if (pendingImport.length && /\bfrom\s*(['"])[^'"]+\1\s*;?[ \t]*$/.test(pendingImport[pendingImport.length - 1])) {
+        importStatements.push(pendingImport.join("\n"));
+        pendingImport = [];
+      }
+    }
+    if (pendingImport.length) importStatements.push(pendingImport.join("\n"));
+    const parsedImports = importStatements.map(statement => {
+      const match = statement.match(/\bfrom\s*(['"])([^'"]+)\1\s*;?[ \t]*$/s);
+      const clause = statement.replace(/^[ \t]*import[ \t]+/, "")
+        .replace(/\s+from\s*(['"])[^'"]+\1\s*;?[ \t]*$/s, "")
+        .replace(/\s+/g, " ").trim();
+      return { specifier: match?.[2] || "", clause };
+    });
+    const allowedImports = new Set(["node:test", "node:assert/strict", "node:fs"]);
+    if (parsedImports.some(item => !allowedImports.has(item.specifier))) {
+      return { ok: false, code: "generated_test_contract_invalid",
+        diagnostic: { stage: "generated_test_contract", reason: "static_source_test_unsafe_import" } };
+    }
+    const fsImports = parsedImports.filter(item => item.specifier === "node:fs");
+    if (fsImports.length !== 1 || fsImports[0].clause !== "{ readFileSync }") {
+      return { ok: false, code: "generated_test_contract_invalid",
+        diagnostic: { stage: "generated_test_contract", reason: "static_source_test_filesystem_api_not_allowlisted" } };
+    }
+    const executable = maskNonCodeForCallDetection(content);
+    const readCalls = executable.match(/\breadFileSync\s*\(/g) || [];
+    if (readCalls.length !== 1) {
+      return { ok: false, code: "generated_test_contract_invalid",
+        diagnostic: { stage: "generated_test_contract", reason: "static_source_test_extra_file_read" } };
+    }
+    if (/\b(?:require|import\s*\(|spawnSync|execSync|execFileSync|spawn|exec|fork|eval|Function|fetch|WebSocket|XMLHttpRequest|writeFileSync|appendFileSync|existsSync|mkdirSync|mkdtempSync|rmSync|readdirSync|statSync|lstatSync|realpathSync|unlinkSync|renameSync|openSync|readFile|writeFile)\s*\(/.test(executable)) {
+      return { ok: false, code: "generated_test_contract_invalid",
+        diagnostic: { stage: "generated_test_contract", reason: "static_source_test_runtime_or_network_execution_forbidden" } };
+    }
   }
   return { ok: true, importSpecifier, sourceAccessMode: sourceHasExports ? "module_import" : "static_source_read" };
 }
@@ -1664,13 +1706,58 @@ export async function generatePatchArtifact({
         canonicalDiff = finalFallbackDiff;
         validated = finalFallbackValidation;
         contract = { ...correctedContract, deterministicStaticFallbackApplied: true };
-      } else {
-        if (!correctedContract.ok) return correctedContract;
+      } else if (correctedContract.ok) {
         generated = correctedParsed.generated;
         canonicalDiff = finalCorrectedDiff;
         validated = finalCorrectedValidation;
         contract = correctedContract;
+      } else {
+        contract = correctedContract;
       }
+    }
+    const deterministicStaticFallbackReasons = new Set([
+      "non_export_source_private_function_called",
+      "static_source_test_extra_file_read",
+      "static_source_test_filesystem_api_not_allowlisted",
+      "static_source_test_unsafe_import",
+      "static_source_test_runtime_or_network_execution_forbidden"
+    ]);
+    if (!contract.ok && !sourceHasExports &&
+        deterministicStaticFallbackReasons.has(contract.diagnostic?.reason)) {
+      // Static-only tests never execute a non-exporting source module. If the
+      // model adds fixture I/O, unsafe imports, or runtime calls, replace that
+      // file deterministically instead of spending another inference request.
+      const modelContractFailureReason = contract.diagnostic?.reason || "generated_test_contract_invalid";
+      const fallback = buildDeterministicStaticSourceTest({ source, sourcePath, targetPath });
+      if (!fallback.ok) return fallback;
+      const fallbackNormalized = normalizeGeneratedDiff(fallback.diff);
+      if (fallbackNormalized === null) return fail("model_diff_encoding_invalid");
+      const fallbackCanonical = canonicalizeAppendOnlyHunkHeader(fallbackNormalized, 0, targetPath);
+      const fallbackValidation = validateNewTestFileDiff({
+        baseSha, targetPath, summary: fallback.summary, diff: fallbackCanonical
+      });
+      if (!fallbackValidation.ok) return fallbackValidation;
+      const fallbackStaticContract = ensureStaticSourceReadContract({
+        content: fallbackValidation.content, diff: fallbackCanonical, sourcePath, targetPath
+      });
+      if (!fallbackStaticContract.ok) return fallbackStaticContract;
+      const finalFallbackDiff = fallbackStaticContract.diff;
+      const finalFallbackValidation = validateNewTestFileDiff({
+        baseSha, targetPath, summary: fallback.summary, diff: finalFallbackDiff
+      });
+      if (!finalFallbackValidation.ok) return finalFallbackValidation;
+      const fallbackContract = validateGeneratedTestContent({
+        content: finalFallbackValidation.content, source, sourcePath, targetPath
+      });
+      if (!fallbackContract.ok) return fallbackContract;
+      generated = { summary: fallback.summary, diff: fallback.diff };
+      canonicalDiff = finalFallbackDiff;
+      validated = finalFallbackValidation;
+      contract = {
+        ...fallbackContract,
+        deterministicStaticFallbackApplied: true,
+        modelContractFailureReason
+      };
     }
     if (!contract.ok) return contract;
     validated.testContentContract = contract;
