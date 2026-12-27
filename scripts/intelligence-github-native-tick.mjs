@@ -328,7 +328,7 @@ export function collectRepositoryUnsupportedSourceFiles(onReadError) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\\.(?:jsx|tsx|ts|mts|cts|vue|svelte|astro)$/i.test(entry.name)) found.push(child);
+      else if (entry.isFile() && /\.(?:jsx|tsx|ts|mts|cts|vue|svelte|astro)$/i.test(entry.name)) found.push(child);
     }
   };
   visit(".");

@@ -1627,3 +1627,23 @@ test("scan completeness reports TypeScript, JSX and component files as unsupport
     "components/card.jsx", "pages/home.vue", "src/App.tsx", "src/runtime.ts"
   ]);
 });
+
+
+test("unsupported source inventory discovers TypeScript and JSX while excluding ignored build folders", async () => {
+  const { collectRepositoryUnsupportedSourceFiles } = await import("./intelligence-github-native-tick.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-unsupported-source-"));
+  try {
+    process.chdir(root);
+    mkdirSync("src", { recursive: true });
+    mkdirSync("dist", { recursive: true });
+    writeFileSync("src/App.tsx", "export const App = () => <main />;");
+    writeFileSync("src/runtime.ts", "export const value: number = 1;");
+    writeFileSync("dist/generated.jsx", "export default 1;");
+    writeFileSync("src/runtime.mjs", "export const value = 1;");
+    assert.deepEqual(collectRepositoryUnsupportedSourceFiles(), ["src/App.tsx", "src/runtime.ts"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
