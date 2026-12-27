@@ -531,3 +531,21 @@ test("recovery lane is part of request identity and only an allowlisted single t
   assert.equal(rejected.code, "ai_patch_target_not_allowed");
   assert.equal(calls, 0);
 });
+
+
+test("defers upstream source-fetch failures and advances the idempotent request attempt", async () => {
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: [TEST_TARGET], lane: "test_authoring",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => new Response(JSON.stringify({
+      success: false,
+      error: "GitHub-native patch generation rejected: source_fetch_upstream_failed",
+      diagnostic: { stage: "source_fetch", code: "source_fetch_upstream_failed" }
+    }), { status: 422, headers: { "content-type": "application/json" } })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "source_fetch_upstream_failed");
+  assert.equal(result.deferred, true);
+  assert.equal(result.advanceRequestId, true);
+  assert.deepEqual(result.diagnostic, { stage: "source_fetch", code: "source_fetch_upstream_failed" });
+});
