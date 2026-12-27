@@ -2225,3 +2225,70 @@ test("control-plane recovery lane rejects non-allowlisted targets and ordinary l
   assert.equal(multi.code, "invalid_patch_lane");
   assert.equal(aiCalls, 0);
 });
+
+
+test("static-only source tests cannot read unrelated fixture files", () => {
+  const result = validateGeneratedTestContent({
+    content: [
+      'import test from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { readFileSync } from "node:fs";',
+      'const sourceText = readFileSync(new URL("./runner.mjs", import.meta.url), "utf8");',
+      'const taskResult = readFileSync("path/to/task/result.json", "utf8");',
+      'test("source contract", () => assert.ok(sourceText.includes("task_result_unavailable")));'
+    ].join("\n"),
+    source: "async function main() { return true; }",
+    sourcePath: "scripts/runner.mjs",
+    targetPath: "scripts/runner.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.diagnostic.reason, "static_source_test_extra_file_read");
+});
+
+test("static-only source tests reject unapproved filesystem and child-process imports", () => {
+  const cases = [
+    {
+      extraImport: 'import { readFileSync, writeFileSync } from "node:fs";',
+      expected: "static_source_test_filesystem_api_not_allowlisted"
+    },
+    {
+      extraImport: 'import { execFileSync } from "node:child_process";',
+      expected: "static_source_test_unsafe_import"
+    }
+  ];
+  for (const item of cases) {
+    const content = [
+      'import test from "node:test";',
+      'import assert from "node:assert/strict";',
+      item.extraImport,
+      'const sourceText = readFileSync(new URL("./runner.mjs", import.meta.url), "utf8");',
+      'test("source contract", () => assert.ok(sourceText.includes("task_result_unavailable")));'
+    ].join("\n");
+    const result = validateGeneratedTestContent({
+      content,
+      source: "async function main() { return true; }",
+      sourcePath: "scripts/runner.mjs",
+      targetPath: "scripts/runner.test.mjs"
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.diagnostic.reason, item.expected);
+  }
+});
+
+test("static-only source tests reject executable runtime and network calls", () => {
+  const content = [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'import { readFileSync } from "node:fs";',
+    'const sourceText = readFileSync(new URL("./runner.mjs", import.meta.url), "utf8");',
+    'test("source contract", () => { fetch("https://example.invalid"); assert.ok(sourceText); });'
+  ].join("\n");
+  const result = validateGeneratedTestContent({
+    content,
+    source: "async function main() { return true; }",
+    sourcePath: "scripts/runner.mjs",
+    targetPath: "scripts/runner.test.mjs"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.diagnostic.reason, "static_source_test_runtime_or_network_execution_forbidden");
+});
