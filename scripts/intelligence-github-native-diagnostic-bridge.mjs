@@ -181,7 +181,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ]);
-  const importRepairCodes = new Set(["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
+  const importRepairCodes = new Set(["relative_import_target_missing", "protected_relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
   const jsonRepairCodes = new Set(["repository_json_invalid"]);
   const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
   const htmlControlRepairCode = "html_control_accessible_name_missing";
@@ -211,9 +211,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   ]);
   const isEligibleFindingTarget = (code, path) => recoveryDiagnosticCodes.has(code)
     ? isAllowedControlPlaneRecoveryTarget(path)
-    : code === "html_media_target_missing"
-      ? isAllowedUIAIPatchTarget(path)
-      : isEligibleRepairDiagnosticTarget(path);
+    : isEligibleRepairDiagnosticTarget(path);
   const eligibleGroups = groups.filter(group =>
     // Test-authoring failures belong to their own lane and cannot establish a source defect.
     !(Array.isArray(group.failureCodes) && group.failureCodes.includes("isolated_test_authoring_failed")) &&
@@ -244,7 +242,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const hasJson = codes.some(code => jsonRepairCodes.has(code) && hasExactTarget(group, code, /\.json$/i, isAllowedAIPatchTarget));
     const hasImport = codes.some(code => importRepairCodes.has(code) && targets.some(item =>
       diagnosticTargetCode(item) === code && typeof item.targetPath === "string" &&
-      isQueueInspectionPath(item.targetPath) && isAllowedAIPatchTarget(item.targetPath) && !isTestSourcePath(item.targetPath) &&
+      isQueueInspectionPath(item.targetPath) &&
+      (code === "protected_relative_import_target_missing"
+        ? isAllowedControlPlaneRecoveryTarget(item.targetPath)
+        : isAllowedAIPatchTarget(item.targetPath)) && !isTestSourcePath(item.targetPath) &&
       (code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
       typeof item.missingSpecifier === "string"));
     const hasHtmlControl = codes.includes(htmlControlRepairCode) && targets.some(item =>
@@ -279,12 +280,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         isQueueInspectionPath(item.targetPath) && isAllowedControlPlaneRecoveryTarget(item.targetPath) &&
         !isTestSourcePath(item.targetPath);
     });
-    const hasHtmlMediaInspection = targets.some(item =>
-      diagnosticTargetCode(item) === "html_media_target_missing" &&
-      typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-      isAllowedUIAIPatchTarget(item.targetPath) && !isTestSourcePath(item.targetPath));
     return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss ||
-      hasDeterministic || hasGenericPathFinding || hasRecoveryFinding || hasHtmlMediaInspection;
+      hasDeterministic || hasGenericPathFinding || hasRecoveryFinding;
   });
   // Rotate across every actionable root-cause group so a persistent finding
   // cannot starve sibling groups in the same repair category.
