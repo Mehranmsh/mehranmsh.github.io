@@ -1964,7 +1964,7 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
 
 test("root-cause evidence verifier binds checkout SHA, source digest, and evidence line ranges without confirming semantics", async () => {
   const { createHash } = await import("node:crypto");
-  const { verifyRootCauseCandidateEvidence } = await import("./intelligence-github-native-risk-review.mjs");
+  const { verifyRootCauseCandidateEvidence, listOperationalRiskReviews } = await import("./intelligence-github-native-risk-review.mjs");
   const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-verify-state-"));
   const checkout = mkdtempSync(join(tmpdir(), "mehran-root-cause-verify-checkout-"));
   const baseSha = "9".repeat(40);
@@ -1990,6 +1990,9 @@ test("root-cause evidence verifier binds checkout SHA, source digest, and eviden
     assert.equal(result.semantic_defect_confirmed, false);
     assert.equal(result.patch_authorized, false);
     assert.deepEqual(result.allowed_actions, []);
+    const reviewListing = listOperationalRiskReviews({ root });
+    assert.equal(reviewListing.records[0].candidate_verifications[0].outcome, "source_hash_and_line_provenance_verified");
+    assert.equal(reviewListing.records[0].semantic_defect_confirmed, false);
     const stale = verifyRootCauseCandidateEvidence({
       root, checkoutRoot: checkout, rootCauseId: id, currentBaseSha: "8".repeat(40)
     });
