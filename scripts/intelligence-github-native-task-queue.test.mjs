@@ -717,6 +717,7 @@ test("malformed queued JSON is durably quarantined with byte-exact recovery cont
 }));
 
 test("malformed queued JSON is preserved when a matching lease path exists", () => isolated(() => {
+  mkdirSync("intelligence/github-native/tasks/queued", { recursive: true });
   const source = "intelligence/github-native/tasks/queued/lease-owner.json";
   const raw = "{broken-owner";
   writeFileSync(source, raw);
@@ -728,6 +729,7 @@ test("malformed queued JSON is preserved when a matching lease path exists", () 
 }));
 
 test("quarantine destination conflicts preserve the malformed source", () => isolated(() => {
+  mkdirSync("intelligence/github-native/tasks/queued", { recursive: true });
   const source = "intelligence/github-native/tasks/queued/conflict.json";
   const raw = "{broken-conflict";
   writeFileSync(source, raw);
@@ -741,6 +743,7 @@ test("quarantine destination conflicts preserve the malformed source", () => iso
 }));
 
 test("symlinked and oversized malformed queue entries are preserved", () => isolated(() => {
+  mkdirSync("intelligence/github-native/tasks/queued", { recursive: true });
   mkdirSync("outside-queue", { recursive: true });
   writeFileSync("outside-queue/target.json", "{outside-malformed");
   symlinkSync(join(process.cwd(), "outside-queue/target.json"),
