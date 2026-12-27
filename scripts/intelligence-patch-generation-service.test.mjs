@@ -2260,6 +2260,7 @@ test("static-only source tests reject unapproved filesystem and child-process im
     const content = [
       'import test from "node:test";',
       'import assert from "node:assert/strict";',
+      'import { readFileSync } from "node:fs";',
       item.extraImport,
       'const sourceText = readFileSync(new URL("./runner.mjs", import.meta.url), "utf8");',
       'test("source contract", () => assert.ok(sourceText.includes("task_result_unavailable")));'
