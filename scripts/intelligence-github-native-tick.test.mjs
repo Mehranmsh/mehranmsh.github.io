@@ -2027,3 +2027,56 @@ test("root-cause evidence verifier binds checkout SHA, source digest, and eviden
     rmSync(checkout, { recursive: true, force: true });
   }
 });
+
+
+test("root-cause verification task rechecks exact source provenance without semantic approval or patch authority", async () => {
+  const { createHash } = await import("node:crypto");
+  const { executeGithubNativeTask } = await import("./intelligence-github-native-task-executor.mjs");
+  const { createGithubNativeTask, validateGithubNativeTask } = await import("./intelligence-github-native-task-queue.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-task-executor-"));
+  const previous = process.cwd();
+  const previousSha = process.env.GITHUB_SHA;
+  const baseSha = "a".repeat(40);
+  try {
+    process.chdir(root);
+    process.env.GITHUB_SHA = baseSha;
+    mkdirSync("scripts", { recursive: true });
+    const source = "export function run() { return 1; }\\n// evidence line\\n";
+    writeFileSync("scripts/runtime.mjs", source);
+    writeFileSync("scripts/runtime.test.mjs", "import test from \"node:test\";\\ntest(\"runtime\", () => {});\\n");
+    const payload = {
+      rootCauseId: "root-cause-" + "9".repeat(40),
+      candidatePath: "scripts/runtime.mjs",
+      sourceSha256: createHash("sha256").update(source).digest("hex"),
+      evidenceLines: [2],
+      testTargetPath: "scripts/runtime.test.mjs",
+      failureCode: "isolated_repair_tests_failed"
+    };
+    const task = createGithubNativeTask({
+      id: "root-cause-runtime-check", idempotency_key: "root-cause-runtime-check-key",
+      title: "Verify root-cause candidate", objective: "Recheck candidate source provenance at the recorded immutable SHA.",
+      action_type: "verify_root_cause_candidate", payload, base_sha: baseSha, max_attempts: 1
+    });
+    assert.equal(validateGithubNativeTask(task).valid, true);
+    const result = executeGithubNativeTask(task);
+    assert.equal(result.success, true);
+    assert.equal(result.evidence.verification.status, "source_provenance_verified_not_semantic");
+    assert.equal(result.evidence.semanticDefectConfirmed, false);
+    assert.equal(result.evidence.patchAuthorized, false);
+    assert.deepEqual(result.evidence.allowedActions, []);
+
+    const mismatchTask = createGithubNativeTask({
+      ...task, id: "root-cause-runtime-mismatch", idempotency_key: "root-cause-runtime-mismatch-key",
+      payload: { ...payload, sourceSha256: "f".repeat(64) }
+    });
+    const mismatch = executeGithubNativeTask(mismatchTask);
+    assert.equal(mismatch.success, false);
+    assert.equal(mismatch.evidence.verification.status, "source_hash_mismatch");
+    assert.equal(mismatch.evidence.patchAuthorized, false);
+  } finally {
+    process.chdir(previous);
+    if (previousSha === undefined) delete process.env.GITHUB_SHA;
+    else process.env.GITHUB_SHA = previousSha;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
