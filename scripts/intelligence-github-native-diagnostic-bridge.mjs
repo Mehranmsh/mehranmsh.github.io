@@ -227,7 +227,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         : hasExactTarget(group, code, /\.(?:html|css)$/i, isAllowedUIAIPatchTarget)));
     const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code, null, path => isAllowedPatchPath(path) && !isTestSourcePath(path)));
     const nonSourceFailureCodes = new Set([
-      "unclassified_repair_failure", "repository_tests_failed", "recent_github_native_mission_failure",\n      "protected_relative_import_target_missing", "html_media_target_missing",
+      "unclassified_repair_failure", "repository_tests_failed", "recent_github_native_mission_failure",
+      "protected_relative_import_target_missing", "html_media_target_missing",
       "isolated_repair_tests_failed", "isolated_test_authoring_failed",
       "task_checks_failed", "executor_error", "provider_error", "provider_not_configured",
       "test_authoring_stale_base_sha", "stale_repair_mission_base", "legacy_test_authoring_lane_retired",
