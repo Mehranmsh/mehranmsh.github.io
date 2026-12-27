@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
 export const TASK_ROOT = "intelligence/github-native/tasks";
 export const TASK_STATUSES = Object.freeze(["queued", "leased", "completed", "failed"]);
@@ -262,8 +263,12 @@ function validatePayload(actionType, payload) {
     return null;
   }
   if (actionType === "verify_root_cause_candidate") {
-    const expectedKeys = ["rootCauseId", "candidatePath", "sourceSha256", "evidenceLines", "testTargetPath", "failureCode"];
-    if (keys.length !== expectedKeys.length || keys.some(key => !expectedKeys.includes(key)) ||
+    const expectedKeys = ["rootCauseId", "candidatePath", "sourceSha256", "evidenceLines", "testTargetPath", "failureCode", "baselineFailureEvidence"];
+    const legacyKeys = expectedKeys.slice(0, -1);
+    const validKeys = keys.length === expectedKeys.length
+      ? keys.every(key => expectedKeys.includes(key)) && validateRootCauseFailureEvidence(payload.baselineFailureEvidence)
+      : keys.length === legacyKeys.length && keys.every(key => legacyKeys.includes(key));
+    if (!validKeys ||
         !/^root-cause-[a-f0-9]{40}$/.test(payload.rootCauseId || "") ||
         typeof payload.candidatePath !== "string" || !PATH.test(payload.candidatePath) ||
         payload.candidatePath.split("/").some(part => !part || part === "." || part === "..") ||

@@ -1848,6 +1848,7 @@ test("root-cause review handoff is durable, deduplicated, and non-executable", a
       baseSha: "e".repeat(40), requestId: "f".repeat(64),
       failureCode: "repository_tests_failed",
       testTargetPath: "scripts/failure.test.mjs",
+      failureEvidence: { schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1, signatureSha256: "a".repeat(64), frames: [] },
       analysis: {
         classification: "source_defect", confidence: 0.9,
         summary: "The source module produces the value that breaks the test.",
@@ -1920,6 +1921,7 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
     base_sha: recordBaseSha, patch_authorized: false,
     scope: { allowed_actions: [] },
     failure_code: "isolated_repair_tests_failed", test_target_path: "scripts/runtime.test.mjs",
+    failure_evidence: { schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1, signatureSha256: "b".repeat(64), frames: [] },
     candidate_verifications: provenanceVerified ? [{ path: candidatePath, outcome: "source_hash_and_line_provenance_verified", source_sha256: "d".repeat(64), evidence_lines: [1] }] : [],
     analysis: { classification: "source_defect", candidate_targets: [{ path: candidatePath, source_sha256: "d".repeat(64), evidence_lines: [1] }] }
   }));

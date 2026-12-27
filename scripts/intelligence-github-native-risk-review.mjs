@@ -10,6 +10,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { realpathSync } from "node:fs";
 import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
+import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
 const CODE = /^[a-z0-9_:-]{1,100}$/;
@@ -255,6 +256,10 @@ export function persistRootCauseCandidateVerificationResult({
       record.verification_task_id !== task.id) {
     throw new Error("root_cause_task_result_record_identity_mismatch");
   }
+  if (payload.baselineFailureEvidence &&
+      JSON.stringify(payload.baselineFailureEvidence) !== JSON.stringify(record.failure_evidence)) {
+    throw new Error("root_cause_baseline_failure_evidence_mismatch");
+  }
   const candidate = Array.isArray(record.analysis?.candidate_targets)
     ? record.analysis.candidate_targets.find(item => item?.path === payload.candidatePath) : null;
   if (!candidate || candidate.source_sha256 !== payload.sourceSha256 ||
@@ -262,6 +267,12 @@ export function persistRootCauseCandidateVerificationResult({
       record.test_target_path !== payload.testTargetPath ||
       record.failure_code !== payload.failureCode) {
     throw new Error("root_cause_task_result_candidate_mismatch");
+  }
+  const causalVerification = evidence.causalVerification || {
+    status: "inconclusive", reason: "causal_verification_not_supplied"
+  };
+  if (!["causal_link_supported", "inconclusive", "test_failure_not_reproduced"].includes(causalVerification.status)) {
+    throw new TypeError("invalid_root_cause_causal_verification_status");
   }
   const testVerification = evidence.testVerification || null;
   const testStatus = testVerification?.status || null;
@@ -282,6 +293,8 @@ export function persistRootCauseCandidateVerificationResult({
     valid_utf8: evidence.verification.validUtf8 === true,
     test_status: testStatus,
     test_failure_still_reproduced: evidence.testFailureStillReproduced === true,
+    causal_verification: causalVerification,
+    causal_link_supported: causalVerification.status === "causal_link_supported",
     test_total: Number.isSafeInteger(check?.total) ? check.total : null,
     test_passed: Number.isSafeInteger(check?.passed) ? check.passed : null,
     test_failed: Number.isSafeInteger(check?.failed) ? check.failed : null,
@@ -296,6 +309,7 @@ export function persistRootCauseCandidateVerificationResult({
   const next = {
     ...record,
     candidate_task_verification: verification,
+    candidate_causal_verification: causalVerification,
     candidate_task_verification_history: history.slice(-10),
     semantic_defect_confirmed: false,
     patch_authorized: false,
@@ -377,20 +391,24 @@ export function applyRootCauseReviewDisposition({
         typeof existing.test_target_path !== "string") {
       throw new Error("root_cause_failure_context_missing");
     }
+    if (!validateRootCauseFailureEvidence(existing.failure_evidence)) {
+      throw new Error("root_cause_baseline_failure_evidence_missing");
+    }
     const taskDigest = createHash("sha256")
       .update(rootCauseId + "\n" + candidatePath + "\n" + expectedBaseSha).digest("hex");
     verificationTask = createGithubNativeTask({
       id: "root-cause-verify-" + taskDigest.slice(0, 40),
       idempotency_key: "root-cause-verification:" + taskDigest,
       title: "Verify confirmed root-cause candidate provenance",
-      objective: "Recheck the exact candidate source hash and evidence lines at the immutable diagnostic SHA; this task cannot infer semantics or patch code.",
+      objective: "Recheck candidate provenance and compare the identical reproduced failure trace against the original failure; this task cannot infer semantics or patch code.",
       action_type: "verify_root_cause_candidate",
       payload: {
         rootCauseId, candidatePath,
         sourceSha256: candidate.source_sha256,
         evidenceLines: [...candidate.evidence_lines],
         testTargetPath: existing.test_target_path,
-        failureCode: existing.failure_code
+        failureCode: existing.failure_code,
+        baselineFailureEvidence: existing.failure_evidence
       },
       base_sha: expectedBaseSha,
       max_attempts: 1
@@ -458,6 +476,7 @@ export function listOperationalRiskReviews({ root = "intelligence/github-native/
       candidate_verifications: Array.isArray(record.candidate_verifications) ? record.candidate_verifications : [],
       candidate_evidence_verified_at: record.candidate_evidence_verified_at || null,
       candidate_task_verification: record.candidate_task_verification || null,
+      candidate_causal_verification: record.candidate_causal_verification || null,
       semantic_defect_confirmed: record.semantic_defect_confirmed === true,
       verification_task_id: record.verification_task_id || null,
       verification_task_enqueue_status: record.verification_task_enqueue_status || null,

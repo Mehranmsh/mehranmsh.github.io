@@ -811,3 +811,31 @@ test("root-cause candidate verification checks exact source provenance but never
     else process.env.GITHUB_SHA = previousSha;
   }
 }));
+
+test("root-cause candidate verification tasks bind the original failure evidence without granting patch authority", () => {
+  const baselineFailureEvidence = {
+    schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1,
+    signatureSha256: "c".repeat(64),
+    frames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }]
+  };
+  const valid = task({
+    action_type: "verify_root_cause_candidate",
+    payload: {
+      rootCauseId: "root-cause-" + "d".repeat(40),
+      candidatePath: "scripts/runtime.mjs",
+      sourceSha256: "e".repeat(64),
+      evidenceLines: [42],
+      testTargetPath: "scripts/runtime.test.mjs",
+      failureCode: "repository_tests_failed",
+      baselineFailureEvidence
+    }
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  assert.equal(valid.requires_ai, false);
+  assert.equal(valid.requires_d1, false);
+  const malformed = {
+    ...valid,
+    payload: { ...valid.payload, baselineFailureEvidence: { ...baselineFailureEvidence, signatureSha256: "invalid" } }
+  };
+  assert.equal(validateGithubNativeTask(malformed).reason, "invalid_root_cause_candidate_verification_payload");
+});

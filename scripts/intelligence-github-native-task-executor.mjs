@@ -12,6 +12,7 @@ import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeIm
 import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences, extractCssAssetReferences, extractInlineHtmlStyles, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
 import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
 import { persistRootCauseCandidateVerificationResult } from "./intelligence-github-native-risk-review.mjs";
+import { buildRootCauseFailureEvidence, evaluateRootCauseCausality } from "./intelligence-root-cause-causality.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -342,6 +343,23 @@ export function executeGithubNativeTask(task) {
       const testVerification = verifyExactTestTarget(
         payload.testTargetPath, [payload.testTargetPath], task.base_sha);
       const testOutcomeConclusive = ["test_failure_reproduced", "not_reproduced"].includes(testVerification.status);
+      let causalVerification = {
+        status: "test_failure_not_reproduced", reason: "exact_test_failure_not_reproduced"
+      };
+      if (testVerification.status === "test_failure_reproduced") {
+        const replayCheck = testVerification.checks?.[0];
+        const replayEvidence = buildRootCauseFailureEvidence({
+          output: String(replayCheck?.outputExcerpt || (replayCheck?.failureDetails || []).join("\\n")),
+          failureClass: String(replayCheck?.failureClass || "test_failure_unclassified"),
+          total: replayCheck?.total, failed: replayCheck?.failed
+        });
+        causalVerification = payload.baselineFailureEvidence && replayEvidence
+          ? evaluateRootCauseCausality({
+              baseline: payload.baselineFailureEvidence, replay: replayEvidence,
+              candidatePath: payload.candidatePath, evidenceLines: payload.evidenceLines
+            })
+          : { status: "inconclusive", reason: "baseline_or_replay_failure_evidence_missing" };
+      }
       const verified = sourceProvenanceVerified && testOutcomeConclusive;
       const verificationStatus = !validUtf8 ? "invalid_utf8_source" :
         !hashMatches ? "source_hash_mismatch" :
@@ -363,6 +381,7 @@ export function executeGithubNativeTask(task) {
         },
         sourceProvenanceVerified,
         testVerification,
+        causalVerification,
         testFailureStillReproduced: testVerification.status === "test_failure_reproduced",
         semanticDefectConfirmed: false,
         patchAuthorized: false,

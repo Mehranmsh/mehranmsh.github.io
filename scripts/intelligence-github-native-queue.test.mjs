@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, enqueueRepositoryTestMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, inspectGithubNativeQueueIntegrity, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, enqueueRepositoryTestMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, inspectGithubNativeQueueIntegrity, persistGithubNativeRootCauseReview, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
@@ -1259,6 +1259,7 @@ test("root-cause analysis is persisted once in the non-executable review queue",
     baseSha: "a".repeat(40), requestId: "b".repeat(64),
     failureCode: "repository_tests_failed",
     testTargetPath: "scripts/failure.test.mjs",
+    failureEvidence: { schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1, signatureSha256: "a".repeat(64), frames: [] },
     analysis: {
       classification: "source_defect", confidence: 0.91,
       summary: "A source-level defect explains the reproduced assertion failure.",
@@ -1292,6 +1293,45 @@ test("root-cause analysis is persisted once in the non-executable review queue",
         ...input.analysis.candidateTargets[0], path: "../outside.mjs"
       }] }
     }), /invalid_root_cause_review_candidate/);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("root-cause review persists original failure signature and stack-frame evidence", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-baseline-"));
+  try {
+    process.chdir(root);
+    const failureEvidence = {
+      schemaVersion: 1, failureClass: "assertion", total: 3, failed: 1,
+      signatureSha256: "f".repeat(64),
+      frames: [{ path: "scripts/runtime.mjs", line: 42, column: 8 }]
+    };
+    const result = persistGithubNativeRootCauseReview({
+      baseSha: "a".repeat(40),
+      requestId: "b".repeat(64),
+      failureCode: "repository_tests_failed",
+      testTargetPath: "scripts/runtime.test.mjs",
+      failureEvidence,
+      analysis: {
+        classification: "source_defect", confidence: 0.9,
+        summary: "The candidate implementation triggers the observed failure.",
+        causalChain: ["The test invokes the candidate function.", "The candidate function produces the observed assertion failure."],
+        candidateTargets: [{
+          path: "scripts/runtime.mjs", sourceSha256: "c".repeat(64),
+          rationale: "The failing stack frame points into this implementation.",
+          evidenceLines: [42]
+        }],
+        missingEvidence: [],
+        repairDisposition: "separate_source_verification_required"
+      }
+    });
+    const record = JSON.parse(readFileSync(result.path, "utf8"));
+    assert.deepEqual(record.failure_evidence, failureEvidence);
+    assert.equal(record.patch_authorized, false);
+    assert.deepEqual(record.scope.allowed_actions, []);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
