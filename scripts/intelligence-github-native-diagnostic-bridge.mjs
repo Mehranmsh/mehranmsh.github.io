@@ -185,6 +185,35 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const jsonRepairCodes = new Set(["repository_json_invalid"]);
   const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
   const htmlControlRepairCode = "html_control_accessible_name_missing";
+  const nonSourceFailureCodes = new Set([
+    "unclassified_repair_failure", "repository_tests_failed", "recent_github_native_mission_failure",
+    "protected_relative_import_target_missing", "html_media_target_missing",
+    "isolated_repair_tests_failed", "isolated_test_authoring_failed",
+    "task_checks_failed", "executor_error", "provider_error", "provider_not_configured",
+    "test_authoring_stale_base_sha", "stale_repair_mission_base", "legacy_test_authoring_lane_retired",
+    "queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable",
+    "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch",
+    "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable",
+    "source_scan_limit_exceeded", "repository_scan_incomplete",
+    "repair_isolation_contract_broken", "ai_budget_policy_invalid",
+    "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid",
+    "high_frequency_worker_cron", "critical_path_missing"
+  ]);
+  const recoveryDiagnosticCodes = new Set([
+    "queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable",
+    "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch",
+    "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable",
+    "source_scan_limit_exceeded", "repository_scan_incomplete",
+    "repair_isolation_contract_broken", "ai_budget_policy_invalid",
+    "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid",
+    "high_frequency_worker_cron", "critical_path_missing",
+    "protected_source_syntax_invalid", "protected_relative_import_target_missing"
+  ]);
+  const isEligibleFindingTarget = (code, path) => recoveryDiagnosticCodes.has(code)
+    ? isAllowedControlPlaneRecoveryTarget(path)
+    : code === "html_media_target_missing"
+      ? isAllowedUIAIPatchTarget(path)
+      : isEligibleRepairDiagnosticTarget(path);
   const eligibleGroups = groups.filter(group =>
     // Test-authoring failures belong to their own lane and cannot establish a source defect.
     !(Array.isArray(group.failureCodes) && group.failureCodes.includes("isolated_test_authoring_failed")) &&
@@ -232,20 +261,6 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
             Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
         : hasExactTarget(group, code, /\.(?:html|css)$/i, isAllowedUIAIPatchTarget)));
     const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code, null, path => isAllowedPatchPath(path) && !isTestSourcePath(path)));
-    const nonSourceFailureCodes = new Set([
-      "unclassified_repair_failure", "repository_tests_failed", "recent_github_native_mission_failure",
-      "protected_relative_import_target_missing", "html_media_target_missing",
-      "isolated_repair_tests_failed", "isolated_test_authoring_failed",
-      "task_checks_failed", "executor_error", "provider_error", "provider_not_configured",
-      "test_authoring_stale_base_sha", "stale_repair_mission_base", "legacy_test_authoring_lane_retired",
-      "queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable",
-      "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch",
-      "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable",
-      "source_scan_limit_exceeded", "repository_scan_incomplete",
-      "repair_isolation_contract_broken", "ai_budget_policy_invalid",
-      "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid",
-      "high_frequency_worker_cron", "critical_path_missing"
-    ]);
     const hasGenericPathFinding = targets.some(item => {
       const code = diagnosticTargetCode(item);
       return typeof code === "string" &&
@@ -258,7 +273,18 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
         isEligibleRepairDiagnosticTarget(item.targetPath) && !isTestSourcePath(item.targetPath);
     });
-    return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss || hasDeterministic || hasGenericPathFinding;
+    const hasRecoveryFinding = targets.some(item => {
+      const code = diagnosticTargetCode(item);
+      return recoveryDiagnosticCodes.has(code) && typeof item.targetPath === "string" &&
+        isQueueInspectionPath(item.targetPath) && isAllowedControlPlaneRecoveryTarget(item.targetPath) &&
+        !isTestSourcePath(item.targetPath);
+    });
+    const hasHtmlMediaInspection = targets.some(item =>
+      diagnosticTargetCode(item) === "html_media_target_missing" &&
+      typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+      isAllowedUIAIPatchTarget(item.targetPath) && !isTestSourcePath(item.targetPath));
+    return hasSyntax || hasJson || hasImport || hasHtmlControl || hasHtmlCss ||
+      hasDeterministic || hasGenericPathFinding || hasRecoveryFinding || hasHtmlMediaInspection;
   });
   // Rotate across every actionable root-cause group so a persistent finding
   // cannot starve sibling groups in the same repair category.
@@ -322,10 +348,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     /^[a-z0-9_:-]{1,100}$/.test(code) &&
     ![...deterministicCodes, ...importRepairCodes, ...jsonRepairCodes, ...htmlCssRepairCodes,
       "critical_source_syntax_invalid", htmlControlRepairCode, "unknown"].includes(code) &&
+    (!nonSourceFailureCodes.has(code) || recoveryDiagnosticCodes.has(code) || code === "html_media_target_missing") &&
+    !code.startsWith("ai_") && !code.startsWith("repair_") &&
     (candidate.findingTargets || []).some(item => diagnosticTargetCode(item) === code &&
       ["critical", "high", "medium", "low"].includes(item.severity) &&
       typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-      isEligibleRepairDiagnosticTarget(item.targetPath) && !isTestSourcePath(item.targetPath) &&
+      isEligibleFindingTarget(code, item.targetPath) && !isTestSourcePath(item.targetPath) &&
       !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath)));
   const importFindings = (candidate.findingTargets || []).filter(item =>
     importRepairCodes.has(diagnosticTargetCode(item)) && typeof item?.targetPath === "string" &&
@@ -353,7 +381,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       : [...new Set((candidate.findingTargets || [])
     .filter(finding => diagnosticTargetCode(finding) === exactCode &&
       typeof finding.targetPath === "string" && isQueueInspectionPath(finding.targetPath) &&
-      (exactCode !== genericFindingCode || (isEligibleRepairDiagnosticTarget(finding.targetPath) && !isTestSourcePath(finding.targetPath))) &&
+      (exactCode !== genericFindingCode || (isEligibleFindingTarget(exactCode, finding.targetPath) && !isTestSourcePath(finding.targetPath))) &&
       (!selectedSyntaxFinding || /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath)) &&
       (!selectedJsonFinding || /\.json$/i.test(finding.targetPath)) &&
       (!selectedHtmlControlFinding || /\.html$/i.test(finding.targetPath)) &&
