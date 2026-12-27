@@ -370,6 +370,8 @@ export function listOperationalRiskReviews({ root = "intelligence/github-native/
       candidate_verifications: Array.isArray(record.candidate_verifications) ? record.candidate_verifications : [],
       candidate_evidence_verified_at: record.candidate_evidence_verified_at || null,
       semantic_defect_confirmed: record.semantic_defect_confirmed === true,
+      verification_task_id: record.verification_task_id || null,
+      verification_task_status: record.verification_task_status || null,
       patch_authorized: record.patch_authorized === true
     });
   }
