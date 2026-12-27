@@ -779,7 +779,8 @@ test("root-cause candidate verification checks exact source provenance but never
     assert.equal(validateGithubNativeTask(candidateTask).valid, true);
     const result = executeGithubNativeTask(candidateTask);
     assert.equal(result.success, true);
-    assert.equal(result.evidence.verification.status, "source_provenance_verified_not_semantic");
+    assert.equal(result.evidence.verification.status, "candidate_provenance_verified_test_not_reproduced");
+    assert.equal(result.evidence.testVerification.status, "not_reproduced");
     assert.equal(result.evidence.semanticDefectConfirmed, false);
     assert.equal(result.evidence.patchAuthorized, false);
     assert.deepEqual(result.evidence.allowedActions, []);
