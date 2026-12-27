@@ -1653,11 +1653,12 @@ if (!accountId) throw new Error("missing account");
   const diff = [
     "--- a/scripts/example.test.mjs",
     "+++ b/scripts/example.test.mjs",
-    "@@ -0,0 +1,5 @@",
+    "@@ -0,0 +1,6 @@",
     "+import test from 'node:test';",
     "+import assert from 'node:assert/strict';",
     "+import { readFileSync } from 'node:fs';",
     "+const source = readFileSync(new URL('./example.mjs', import.meta.url), 'utf8');",
+    "+const taskResult = readFileSync('path/to/task/result.json', 'utf8');",
     "+test('source declares its required environment variable', () => assert.match(source, /CLOUDFLARE_ACCOUNT_ID/));",
     ""
   ].join("\n");
@@ -1685,6 +1686,9 @@ if (!accountId) throw new Error("missing account");
   assert.match(systemPrompt, /readFileSync/);
   assert.match(systemPrompt, /D1/);
   assert.doesNotMatch(systemPrompt, /Import only the implementation module/);
+  assert.equal(result.validation.testContentContract.deterministicStaticFallbackApplied, true);
+  assert.equal(result.validation.testContentContract.modelContractFailureReason, "static_source_test_extra_file_read");
+  assert.doesNotMatch(result.artifact.diff, /path\/to\/task\/result\.json/);
 });
 
 
