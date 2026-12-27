@@ -307,7 +307,18 @@ export function executeGithubNativeTask(task) {
           semanticDefectConfirmed: false, patchAuthorized: false, allowedActions: []
         });
       }
-      const snapshot = inspect([payload.candidatePath, payload.testTargetPath], { ignoreMissing: true });
+      let snapshot;
+      try {
+        snapshot = inspect([payload.candidatePath, payload.testTargetPath], { ignoreMissing: true });
+      } catch (error) {
+        return persistReviewResult(false, {
+          verified: true, baseSha: task.base_sha,
+          rootCauseId: payload.rootCauseId, candidatePath: payload.candidatePath,
+          testTargetPath: payload.testTargetPath,
+          verification: { status: "unsafe_candidate_or_test_path", reason: String(error?.message || error).slice(0, 180) },
+          semanticDefectConfirmed: false, patchAuthorized: false, allowedActions: []
+        });
+      }
       const candidate = snapshot.files.find(file => file.path === payload.candidatePath);
       const testTarget = snapshot.files.find(file => file.path === payload.testTargetPath);
       if (!candidate || !testTarget) {
