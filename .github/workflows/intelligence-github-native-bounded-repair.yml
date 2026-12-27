@@ -15,7 +15,7 @@ on:
       - "scripts/intelligence-diagnostic-clustering.test.mjs"
       - "scripts/intelligence-github-native-tick.mjs"
       - "scripts/intelligence-github-native-root-cause-analysis.mjs"
-      - "scripts/intelligence-github-native-root-cause-analysis.test.mjs"
+      - "scripts/intelligence-github-native-root-cause-analysis-runner.mjs"
       - "scripts/intelligence-github-native-tick.test.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
       - "scripts/intelligence-github-native-task-queue.mjs"
@@ -321,7 +321,7 @@ jobs:
           GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
         run: |
           set -euo pipefail
-          node scripts/intelligence-github-native-root-cause-analysis.mjs
+          node scripts/intelligence-github-native-root-cause-analysis-runner.mjs
           node scripts/intelligence-github-native-tick.mjs > "$RUNNER_TEMP/github-native-tick.stdout.json"
           echo "## Diagnosis and repair-mission intake" >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
@@ -332,6 +332,7 @@ jobs:
         id: certify_lanes
         run: >-
           node --check scripts/intelligence-github-native-root-cause-analysis.mjs &&
+          node --check scripts/intelligence-github-native-root-cause-analysis-runner.mjs &&
           node --check scripts/intelligence-github-native-task-executor.mjs &&
           node --check scripts/intelligence-github-native-diagnostic-bridge.mjs &&
           node --check scripts/intelligence-github-native-risk-review.mjs &&
