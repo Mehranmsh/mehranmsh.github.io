@@ -2043,9 +2043,9 @@ test("root-cause verification task rechecks exact source provenance without sema
     process.chdir(root);
     process.env.GITHUB_SHA = baseSha;
     mkdirSync("scripts", { recursive: true });
-    const source = "export function run() { return 1; }\\n// evidence line\\n";
+    const source = "export function run() { return 1; }\n// evidence line\n";
     writeFileSync("scripts/runtime.mjs", source);
-    writeFileSync("scripts/runtime.test.mjs", "import test from \"node:test\";\\ntest(\"runtime\", () => {});\\n");
+    writeFileSync("scripts/runtime.test.mjs", "import test from \"node:test\";\ntest(\"runtime\", () => {});\n");
     const payload = {
       rootCauseId: "root-cause-" + "9".repeat(40),
       candidatePath: "scripts/runtime.mjs",
