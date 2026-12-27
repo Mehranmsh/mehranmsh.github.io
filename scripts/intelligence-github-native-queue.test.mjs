@@ -1192,7 +1192,7 @@ test("combines verified same-code generic findings into one multi-file AI repair
     severity: "high", code, targetPath, detail: "The same custom invariant failed."
   }));
   const targets = targetPaths.map((target_path, index) => ({
-    target_path, finding_code: code, source_sha256: String(index + 1).repeat(64)
+    target_path, finding_code: code, source_sha256: String(index + 1).padStart(64, "0")
   }));
   const result = buildGithubNativeSelfRepairMission({
     baseSha, findings,
