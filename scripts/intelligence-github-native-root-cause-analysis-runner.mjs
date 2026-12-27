@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { buildRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { importedLocalPythonPaths } from "./intelligence-python-import-resolution.mjs";
 import { dirname, relative, resolve } from "node:path";
 
 const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/;
@@ -90,7 +91,10 @@ async function main() {
   const testFile = makeEvidenceFile(root, testTargetPath, 4500);
   if (!testFile || !TEST_PATH.test(testTargetPath)) return skip("exact_test_source_unavailable");
   const files = [testFile];
-  const pending = importedLocalPaths(root, testTargetPath, readFileSync(safeAbsolutePath(root, testTargetPath), "utf8"));
+  const testSource = readFileSync(safeAbsolutePath(root, testTargetPath), "utf8");
+  const pending = testTargetPath.endsWith(".py")
+    ? importedLocalPythonPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)))
+    : importedLocalPaths(root, testTargetPath, testSource);
   const seen = new Set([testTargetPath]);
   while (pending.length && files.length < 6) {
     const next = pending.shift();
@@ -101,7 +105,11 @@ async function main() {
     files.push(file);
     const absolute = safeAbsolutePath(root, next);
     if (absolute) {
-      for (const child of importedLocalPaths(root, next, readFileSync(absolute, "utf8"))) {
+      const childSource = readFileSync(absolute, "utf8");
+      const children = next.endsWith(".py")
+        ? importedLocalPythonPaths(root, next, childSource, path => Boolean(safeAbsolutePath(root, path)))
+        : importedLocalPaths(root, next, childSource);
+      for (const child of children) {
         if (!seen.has(child) && pending.length < 20) pending.push(child);
       }
     }
