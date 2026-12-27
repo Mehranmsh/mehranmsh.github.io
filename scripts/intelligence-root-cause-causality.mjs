@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { relative, resolve } from "node:path";
 
 const SHA256 = /^[a-f0-9]{64}$/;
+const STACK_FRAME_LINE = /^\\s*(?:at .+\\.(?:mjs|js|cjs|py):\\d+:\\d+|File ".*", line \\d+)/i;
 const FAILURE_CLASS = /^[a-z][a-z0-9_]{0,63}$/;
 const SOURCE_EXTENSION = /\.(?:mjs|js|cjs|py)$/i;
 const RELEVANT_LINE = /(?:^\s*not ok \d+\b|AssertionError|ERR_ASSERTION|SyntaxError|ReferenceError|TypeError|ModuleNotFoundError|ImportError|Traceback|^\s*File ".*", line \d+|^\s*(?:E|F)\s|^FAILED \(|^ERROR:|^FAIL:|Expected:|Actual:|expected:|actual:|^\s*at .+\.(?:mjs|js|cjs|py):\d+:\d+)/i;
@@ -66,7 +67,9 @@ export function buildRootCauseFailureEvidence({
     .slice(0, 40);
   if (!normalized.length) return null;
   const frames = extractFrames(output, root);
-  const signature = JSON.stringify({ failureClass, total, failed, lines: normalized });
+  const signatureLines = normalized.filter(line => !STACK_FRAME_LINE.test(line));
+  if (!signatureLines.length) return null;
+  const signature = JSON.stringify({ failureClass, total, failed, lines: signatureLines });
   return {
     schemaVersion: 1,
     failureClass,

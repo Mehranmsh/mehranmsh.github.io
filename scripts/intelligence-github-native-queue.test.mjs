@@ -1259,6 +1259,7 @@ test("root-cause analysis is persisted once in the non-executable review queue",
     baseSha: "a".repeat(40), requestId: "b".repeat(64),
     failureCode: "repository_tests_failed",
     testTargetPath: "scripts/failure.test.mjs",
+    failureEvidence: { schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1, signatureSha256: "a".repeat(64), frames: [] },
     analysis: {
       classification: "source_defect", confidence: 0.91,
       summary: "A source-level defect explains the reproduced assertion failure.",
