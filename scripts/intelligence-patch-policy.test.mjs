@@ -205,14 +205,7 @@ test("control-plane recovery lane covers exact repair-engine and autonomy-diagno
     "scripts/intelligence-github-native-patch-generation.mjs",
     "scripts/intelligence-patch-generation-service.mjs",
     "scripts/intelligence-patch-artifact.mjs",
-    "scripts/intelligence-patch-apply.mjs",
-    "scripts/intelligence-diagnostic-clustering.mjs",
-    "scripts/intelligence-executor-diagnostics.mjs",
-    "scripts/intelligence-failure-stage.mjs",
-    "scripts/intelligence-github-native-failure-diagnostics.mjs",
-    "scripts/intelligence-github-native-tick.mjs",
-    "scripts/intelligence-repair-routing.mjs",
-    "scripts/intelligence-scheduler-diagnostics.mjs"
+    "scripts/intelligence-patch-apply.mjs"
   ];
   for (const target of allowed) {
     assert.equal(isAllowedControlPlaneRecoveryTarget(target), true, target);
@@ -229,6 +222,31 @@ test("control-plane recovery lane covers exact repair-engine and autonomy-diagno
     };
     assert.equal(validateControlPlaneRecoveryPatchProposal(input).ok, true, target);
     assert.equal(validatePatchProposal(input).code, "path_not_allowed", target);
+  }
+  const autonomyTargets = [
+    "scripts/intelligence-diagnostic-clustering.mjs",
+    "scripts/intelligence-executor-diagnostics.mjs",
+    "scripts/intelligence-failure-stage.mjs",
+    "scripts/intelligence-github-native-failure-diagnostics.mjs",
+    "scripts/intelligence-github-native-tick.mjs",
+    "scripts/intelligence-repair-routing.mjs",
+    "scripts/intelligence-scheduler-diagnostics.mjs"
+  ];
+  for (const target of autonomyTargets) {
+    assert.equal(isAllowedControlPlaneRecoveryTarget(target), true, target);
+    const diff = `--- a/${target}
++++ b/${target}
+@@ -1,1 +1,1 @@
+-const before = true;
++const after = true;
+`;
+    const input = {
+      baseSha: "c".repeat(40), targetPaths: [target],
+      summary: "Apply a narrowly scoped verified autonomy diagnostic recovery change",
+      diff
+    };
+    assert.equal(validateControlPlaneRecoveryPatchProposal(input).ok, true, target);
+    assert.equal(validatePatchProposal(input).ok, true, target);
   }
   for (const target of [
     "scripts/intelligence-patch-policy.mjs",
