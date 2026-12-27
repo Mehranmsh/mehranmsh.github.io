@@ -50,7 +50,7 @@ function fail(code) { return { ok: false, code }; }
  */
 export function isAllowedControlPlaneRecoveryTarget(path) {
   return typeof path === "string" &&
-    CONTROL_PLANE_RECOVERY_TARGETS.has(path) &&
+    (CONTROL_PLANE_RECOVERY_TARGETS.has(path) || isAllowedAutonomyDiagnosticRepairTarget(path)) &&
     /^scripts\/intelligence-[a-z0-9-]+\.mjs$/i.test(path) &&
     !isTestSourcePath(path);
 }
