@@ -51,7 +51,7 @@ function extractFrames(output, root) {
 export function buildRootCauseFailureEvidence({
   output, failureClass, total, failed, root = process.cwd()
 } = {}) {
-  if (typeof output !== "string" || output.length < 1 || output.length > 12000 ||
+  if (typeof output !== "string" || output.length < 1 || output.length > 65536 ||
       typeof failureClass !== "string" || !FAILURE_CLASS.test(failureClass) ||
       !Number.isSafeInteger(total) || total < 1 ||
       !Number.isSafeInteger(failed) || failed < 1 || failed > total) return null;
