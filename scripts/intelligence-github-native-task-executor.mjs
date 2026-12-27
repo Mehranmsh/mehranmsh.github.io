@@ -314,7 +314,17 @@ export function executeGithubNativeTask(task) {
       const lineCount = sourceText.length ? sourceLines.length : 0;
       const linesInRange = validUtf8 && payload.evidenceLines.every(line => line >= 1 && line <= lineCount);
       const hashMatches = sourceSha256 === payload.sourceSha256 && sourceSha256 === candidate.sha256;
-      const verified = hashMatches && linesInRange;
+      const sourceProvenanceVerified = hashMatches && linesInRange;
+      const testVerification = verifyExactTestTarget(
+        payload.testTargetPath, [payload.testTargetPath], task.base_sha);
+      const testOutcomeConclusive = ["test_failure_reproduced", "not_reproduced"].includes(testVerification.status);
+      const verified = sourceProvenanceVerified && testOutcomeConclusive;
+      const verificationStatus = !validUtf8 ? "invalid_utf8_source" :
+        !hashMatches ? "source_hash_mismatch" :
+        !linesInRange ? "evidence_lines_out_of_range" :
+        testVerification.status === "test_failure_reproduced" ? "candidate_provenance_verified_test_failure_reproduced" :
+        testVerification.status === "not_reproduced" ? "candidate_provenance_verified_test_not_reproduced" :
+        "candidate_provenance_verified_test_inconclusive";
       return {
         success: verified,
         evidence: {
@@ -324,13 +334,12 @@ export function executeGithubNativeTask(task) {
           candidatePath: payload.candidatePath,
           testTargetPath: payload.testTargetPath,
           verification: {
-            status: verified ? "source_provenance_verified_not_semantic" :
-              !validUtf8 ? "invalid_utf8_source" :
-              hashMatches ? "evidence_lines_out_of_range" : "source_hash_mismatch",
+            status: verificationStatus,
             sourceSha256, expectedSourceSha256: payload.sourceSha256, validUtf8,
             evidenceLines: [...payload.evidenceLines], lineCount,
             testTargetSha256: testTarget.sha256
           },
+          testVerification,
           semanticDefectConfirmed: false,
           patchAuthorized: false,
           allowedActions: []
