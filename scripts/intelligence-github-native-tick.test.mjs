@@ -1913,9 +1913,9 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
   const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-disposition-"));
   const baseSha = "c".repeat(40);
   const candidatePath = "scripts/runtime.mjs";
-  const makeRecord = id => writeFileSync(join(root, id + ".json"), JSON.stringify({
+  const makeRecord = (id, recordBaseSha = baseSha) => writeFileSync(join(root, id + ".json"), JSON.stringify({
     id, status: "review_required", source: "github_native_root_cause_analysis",
-    base_sha: baseSha, patch_authorized: false,
+    base_sha: recordBaseSha, patch_authorized: false,
     scope: { allowed_actions: [] },
     analysis: { candidate_targets: [{ path: candidatePath, source_sha256: "d".repeat(64) }] }
   }));
@@ -1946,8 +1946,10 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
     };
     applyRootCauseReviewDisposition(pending);
     assert.throws(() => applyRootCauseReviewDisposition(pending), /attestation_replayed/);
+    const staleId = "root-cause-" + "c".repeat(40);
+    makeRecord(staleId, "f".repeat(40));
     assert.throws(() => applyRootCauseReviewDisposition({
-      ...pending, rootCauseId: "root-cause-" + "c".repeat(40),
+      ...pending, rootCauseId: staleId,
       expectedBaseSha: "e".repeat(40), attestationNonce: "33333333-3333-4333-8333-333333333333"
     }), /stale_root_cause_review_base_sha/);
     assert.throws(() => applyRootCauseReviewDisposition({
