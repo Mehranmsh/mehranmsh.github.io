@@ -1230,3 +1230,21 @@ test("generic diagnostic batches accept up to the shared 40-file cap and reject 
     valid: false, reason: "invalid_generic_diagnostic_batch_targets"
   });
 });
+
+test("accepts unclassified exact-test failure triage with an allowlisted CommonJS test target", () => {
+  const testTargetPath = "scripts/unclassified-runtime.test.cjs";
+  const valid = createGithubNativeTask({
+    id: "unclassified-test-triage", idempotency_key: "unclassified-test-triage-key",
+    title: "Reproduce an unclassified exact test failure",
+    objective: "Run only the exact allowlisted test artifact read-only at the diagnostic base SHA.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [testTargetPath], diagnostic: {
+      rootCauseKey: "repair_test_verification",
+      findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["unclassified_test_failure"],
+      severity: "medium", digest: "e".repeat(64), testTargetPath
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+});

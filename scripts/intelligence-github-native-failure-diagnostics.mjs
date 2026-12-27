@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provider-diagnostics.mjs";
+import { isExactTestFailureCode, isTestAuthoringFailureCode, isTestTargetFailureCode } from "./intelligence-test-failure-policy.mjs";
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const ALLOWED_PATHS = new Set([
@@ -22,6 +23,12 @@ function safeMissionShortId(value) {
   return id.startsWith("evolution-") ? id.slice("evolution-".length, "evolution-".length + 8) : id.slice(0, 8);
 }
 
+function isTestAuthoringMission(mission) {
+  return mission?.mode === "github_native_ai_test_authoring" ||
+    mission?.mode === "bounded_test_authoring" ||
+    mission?.outcome?.mode === "github_native_ai_test_authoring" ||
+    mission?.scope?.lane === "test_authoring";
+}
 function safeFailedChecks(mission) {
   const values = Array.isArray(mission?.outcome?.failed_checks)
     ? mission.outcome.failed_checks
@@ -74,10 +81,7 @@ function safeFailedChecks(mission) {
     ? [...repairErrorCodes.keys()].find(code => repairError === code || repairError.startsWith(code + ":"))
     : null;
   if (repairErrorCode) mappedChecks.push(repairErrorCodes.get(repairErrorCode));
-  const testAuthoringMission = mission?.mode === "github_native_ai_test_authoring" ||
-    mission?.mode === "bounded_test_authoring" ||
-    mission?.outcome?.mode === "github_native_ai_test_authoring" ||
-    mission?.scope?.lane === "test_authoring";
+  const testAuthoringMission = isTestAuthoringMission(mission);
   const normalizedRepairError = String(repairError || "");
   if (testAuthoringMission && (
       normalizedRepairError === "main_commit_recheck_failed" ||
@@ -200,8 +204,8 @@ function safeFailureEvidence(mission) {
         passed: Number.isSafeInteger(isolated.summary.passed) ? isolated.summary.passed : 0,
         failed: Number.isSafeInteger(isolated.summary.failed) ? isolated.summary.failed : 0
       } : null;
-  const failureClass = isolatedFailureClass || (failedCheck?.failure_class === "test_failure_unclassified"
-    ? "test_failure_unclassified" : null);
+  const failureClass = isolatedFailureClass ||
+    (allowedFailureClasses.has(failedCheck?.failure_class) ? failedCheck.failure_class : null);
   // A test-authoring failure is evidence about the source under test, not the generated test file.
   // Prefer the source target so diagnosis can inspect the code that the failed test was meant to cover.
   const targetPath = mission?.scope?.patch_target_path || mission?.scope?.source_target_path || mission?.scope?.test_target_path;
@@ -296,6 +300,13 @@ function safeFailureEvidence(mission) {
   };
 }
 
+function includeUnclassifiedTestFailure(mission, codes, evidence) {
+  if (isTestAuthoringMission(mission) || codes.some(isTestAuthoringFailureCode)) return codes;
+  if (typeof evidence?.testTargetPath === "string" &&
+      (evidence.isolatedTestFailure || evidence.failureClass) &&
+      !codes.some(isExactTestFailureCode)) codes.push("unclassified_test_failure");
+  return codes;
+}
 function failureTimestamp(mission = {}) {
   const candidates = [
     mission?.outcome?.failed_at,
@@ -348,13 +359,13 @@ export function analyzeRecentGithubNativeFailures(records, {
     const failureObservedAt = new Date(timestamp).toISOString();
     if (timestamp < cutoff) {
       recordsOutsideWindow += 1;
-      const historicalCodes = safeFailedChecks(mission);
+      const historicalId = safeMissionShortId(mission?.id);
+      const historicalEvidence = safeFailureEvidence(mission);
+      const historicalCodes = includeUnclassifiedTestFailure(mission, safeFailedChecks(mission), historicalEvidence);
       if (!historicalCodes.length) {
         historicalRecordsWithoutRecognizedFailure += 1;
         continue;
       }
-      const historicalId = safeMissionShortId(mission?.id);
-      const historicalEvidence = safeFailureEvidence(mission);
       // Normalize a repository-wide test failure into the existing exact-test
       // triage lane only when both the failing test and source path are known.
       if (historicalCodes.includes("repository_tests_failed") &&
@@ -383,6 +394,12 @@ export function analyzeRecentGithubNativeFailures(records, {
           detail: historicalId + ": historical repository test failure requires current-SHA read-only reproduction."
         });
       }
+      if (historicalCodes.includes("unclassified_test_failure") && typeof historicalEvidence.testTargetPath === "string") {
+        findings.push({ severity: "medium", code: "recent_github_native_mission_failure",
+          failureCode: "unclassified_test_failure", testTargetPath: historicalEvidence.testTargetPath,
+          testTargetKind: "test", historical: true,
+          detail: historicalId + ": historical unclassified test failure requires current-SHA read-only reproduction." });
+      }
       if (historicalCodes.includes("isolated_repair_tests_failed") &&
           typeof historicalEvidence.repairTargetPath === "string" &&
           typeof historicalEvidence.testTargetPath === "string") {
@@ -403,7 +420,8 @@ export function analyzeRecentGithubNativeFailures(records, {
       }
       continue;
     }
-    const codes = safeFailedChecks(mission);
+    const evidence = safeFailureEvidence(mission);
+    const codes = includeUnclassifiedTestFailure(mission, safeFailedChecks(mission), evidence);
     if (!codes.length) {
       recordsWithoutRecognizedFailure += 1;
       continue;
@@ -419,7 +437,7 @@ export function analyzeRecentGithubNativeFailures(records, {
       staleBaseSummaries.push({ missionId: staleId, failedChecks: codes });
       // A stale repository test result cannot describe the current source, but
       // its exact allowlisted test can be replayed read-only against current SHA.
-      const staleEvidence = safeFailureEvidence(mission);
+      const staleEvidence = evidence;
       if (codes.includes("repository_tests_failed") &&
           typeof staleEvidence.testTargetPath === "string") {
         findings.push({
@@ -432,13 +450,18 @@ export function analyzeRecentGithubNativeFailures(records, {
           detail: staleId + ": stale repository test failure requires current-SHA read-only reproduction."
         });
       }
+      if (codes.includes("unclassified_test_failure") && typeof staleEvidence.testTargetPath === "string") {
+        findings.push({ severity: "medium", code: "recent_github_native_mission_failure",
+          failureCode: "unclassified_test_failure", testTargetPath: staleEvidence.testTargetPath,
+          testTargetKind: "test", historical: true,
+          detail: staleId + ": stale unclassified test failure requires current-SHA read-only reproduction." });
+      }
       for (const code of codes) {
         staleBaseFailureCountsByCode[code] = (staleBaseFailureCountsByCode[code] || 0) + 1;
       }
       continue;
     }
     const id = safeMissionShortId(mission?.id);
-    const evidence = safeFailureEvidence(mission);
     if (codes.includes("repository_tests_failed") &&
         typeof evidence.repairTargetPath === "string" &&
         typeof evidence.testTargetPath === "string") {
@@ -459,9 +482,7 @@ export function analyzeRecentGithubNativeFailures(records, {
         failureCode,
         failureObservedAt,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
-        ...(failureCode === "isolated_test_authoring_failed" ||
-            failureCode === "isolated_repair_tests_failed" ||
-            failureCode === "repository_tests_failed"
+        ...(isTestTargetFailureCode(failureCode)
           ? (evidence.testTargetPath
             ? { testTargetPath: evidence.testTargetPath, testTargetKind: "test" } : {})
           : {}),

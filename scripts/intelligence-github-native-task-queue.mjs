@@ -10,6 +10,7 @@ import { existsSync, lstatSync, linkSync, mkdirSync, readFileSync, readdirSync, 
 import { join } from "node:path";
 import { isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { isTestAuthoringFailureCode, isTestTargetFailureCode } from "./intelligence-test-failure-policy.mjs";
 
 export const MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE = 40;
 export const TASK_ROOT = "intelligence/github-native/tasks";
@@ -296,7 +297,7 @@ function validatePayload(actionType, payload) {
         (payload.diagnostic.failureCodes !== undefined && (!Array.isArray(payload.diagnostic.failureCodes) ||
           payload.diagnostic.failureCodes.length < 1 || payload.diagnostic.failureCodes.length > 5 ||
           !payload.diagnostic.failureCodes.every(code =>
-            ["isolated_test_authoring_failed", "isolated_repair_tests_failed", "repository_tests_failed"].includes(code)))) ||
+            isTestTargetFailureCode(code)))) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
     const htmlCssFindingCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
@@ -431,15 +432,14 @@ function validatePayload(actionType, payload) {
     if (htmlCssFinding && ["referenceSource", "referenceTag", "referenceAttribute"].some(key =>
         payload.diagnostic[key] !== undefined && (typeof payload.diagnostic[key] !== "string" || payload.diagnostic[key].length > 240))) return "invalid_reference_metadata";
     if (payload.diagnostic.testTargetPath !== undefined &&
-        (!payload.diagnostic.failureCodes?.some(code =>
-           ["isolated_test_authoring_failed", "isolated_repair_tests_failed", "repository_tests_failed"].includes(code)) ||
+        (!payload.diagnostic.failureCodes?.some(isTestTargetFailureCode) ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
-         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js)|(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.diagnostic.testTargetPath) ||
+         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js|cjs)|(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.diagnostic.testTargetPath) ||
          (payload.diagnostic.sourceTargetPath === undefined &&
           (payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.testTargetPath)))) return "invalid_exact_test_target_path";
     if (payload.diagnostic.sourceTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.some(code =>
-           ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) ||
+           isTestAuthoringFailureCode(code) || code === "isolated_repair_tests_failed") ||
          typeof payload.diagnostic.sourceTargetPath !== "string" ||
          !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs|py)|(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py)$/.test(payload.diagnostic.sourceTargetPath) ||
          /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
@@ -448,8 +448,7 @@ function validatePayload(actionType, payload) {
          (payload.diagnostic.failureCodes.includes("isolated_repair_tests_failed")
            ? payload.paths[0] !== payload.diagnostic.testTargetPath
            : payload.paths[0] !== payload.diagnostic.sourceTargetPath))) return "invalid_exact_test_source_target_path";
-    if (payload.diagnostic.failureCodes?.some(code =>
-        ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) &&
+    if (payload.diagnostic.failureCodes?.some(isTestTargetFailureCode) &&
         payload.diagnostic.testTargetPath === undefined) return "missing_exact_test_target_path";
     return null;
   }

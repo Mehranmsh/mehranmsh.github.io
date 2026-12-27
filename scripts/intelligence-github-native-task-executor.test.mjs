@@ -858,3 +858,25 @@ test("root-cause candidate executor supports causality only when the same failur
   assert.equal(saved.semantic_defect_confirmed, false);
   assert.equal(saved.patch_authorized, false);
 }));
+
+test("unclassified test failures use exact-test reproduction without source authorization", () => isolated(() => {
+  const testTargetPath = "scripts/unclassified-failure.test.mjs";
+  writeFileSync(testTargetPath, 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("reproduces", () => assert.equal(2, 3));\n');
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["unclassified_test_failure"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [testTargetPath], diagnostic: {
+      rootCauseKey, findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes, severity: "medium", digest, testTargetPath
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "test_failure_reproduced");
+  assert.equal(result.evidence.verification.checks[0].path, testTargetPath);
+  assert.equal(result.evidence.diagnostic.sourceTargetPath, undefined);
+}));

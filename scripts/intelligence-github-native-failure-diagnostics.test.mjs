@@ -1210,3 +1210,33 @@ test("attaches the failure completion timestamp to exact repository-test finding
   assert.equal(finding?.testTargetPath, "scripts/current.test.mjs");
   assert.equal(finding?.failureObservedAt, finishedAt);
 });
+
+test("routes unknown failed-check codes with exact test evidence into read-only test triage", () => {
+  const testTargetPath = "scripts/unclassified-runtime.test.mjs";
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "unclassified-test-failure-01",
+      status: "failed",
+      base_sha: "b".repeat(40),
+      created_at: "2026-12-27T15:00:00.000Z",
+      scope: { test_target_path: testTargetPath },
+      outcome: {
+        success: false,
+        checks: [{
+          name: "new_unmapped_test_runner_check",
+          passed: false,
+          failure_class: "assertion",
+          failure_details: [{
+            diagnostic: "location: '/workspace/scripts/unclassified-runtime.test.mjs:12:4'"
+          }]
+        }]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-27T16:00:00.000Z"), currentBaseSha: "b".repeat(40) });
+  const finding = result.findings.find(item =>
+    item.failureCode === "unclassified_test_failure");
+  assert.equal(finding?.testTargetPath, testTargetPath);
+  assert.equal(finding?.testTargetKind, "test");
+  assert.equal(result.failures[0].failedChecks.includes("unclassified_test_failure"), true);
+  assert.equal(JSON.stringify(result).includes("new_unmapped_test_runner_check"), false);
+});

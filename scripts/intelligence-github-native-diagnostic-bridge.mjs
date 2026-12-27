@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
 import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { createGithubNativeTask, enqueueGithubNativeTask, MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } from "./intelligence-github-native-task-queue.mjs";
+import { isExactTestFailureCode, isTestAuthoringFailureCode } from "./intelligence-test-failure-policy.mjs";
 
 // Keep producer paths identical to the queue envelope allowlist.
 function isQueueInspectionPath(path) {
@@ -83,15 +84,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   // Reproduce failed isolated repair tests at the exact diagnostic SHA.
   const repairFailureGroups = groups.filter(group =>
     Array.isArray(group.failureCodes) &&
-    (group.failureCodes.includes("isolated_repair_tests_failed") ||
-      group.failureCodes.includes("repository_tests_failed")) &&
+    group.failureCodes.some(isExactTestFailureCode) &&
     Array.isArray(group.findingTargets) &&
     group.findingTargets.some(item =>
       item?.targetKind === "test" && typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) &&
-      (/^scripts\/.+\.test\.(?:mjs|js)$/.test(item.targetPath) ||
+      (/^scripts\/.+\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) ||
         /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))) &&
-    (group.failureCodes.includes("repository_tests_failed") ||
+    (group.failureCodes.some(code => code === "repository_tests_failed" || code === "unclassified_test_failure") ||
       group.findingTargets.some(item =>
         item?.targetKind === "source" &&
         typeof item.targetPath === "string" &&
@@ -101,7 +101,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))));
   const latestFailureTime = group => Math.max(0, ...(group.findingTargets || [])
     .filter(item => item?.targetKind === "test" &&
-      ["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode))
+      isExactTestFailureCode(item?.failureCode))
     .map(item => Date.parse(item.failureObservedAt || "") || 0));
   // Process exact failures newest-first. If the newest failure already has an
   // idempotent queued/completed task, continue to the next group so it cannot
@@ -117,11 +117,11 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const rootCauseKey = "repair_test_verification";
     const testFailureTargets = repairFailureCandidate.findingTargets
       .filter(item => item?.targetKind === "test" &&
-        (["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) ||
+        (isExactTestFailureCode(item?.failureCode) ||
           (repairFailureCandidate.failureCodes.length === 1 &&
-            ["isolated_repair_tests_failed", "repository_tests_failed"].includes(repairFailureCandidate.failureCodes[0]))))
+            isExactTestFailureCode(repairFailureCandidate.failureCodes[0]))))
       .filter(item => typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        (/^scripts\/.+\.test\.(?:mjs|js)$/.test(item.targetPath) ||
+        (/^scripts\/.+\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) ||
           /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
     const selectedTestFailure = testFailureTargets.length
       ? [...testFailureTargets].sort((a, b) =>
@@ -186,7 +186,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
   const htmlControlRepairCode = "html_control_accessible_name_missing";
   const nonSourceFailureCodes = new Set([
-    "unclassified_repair_failure", "repository_tests_failed", "recent_github_native_mission_failure",
+    "unclassified_repair_failure", "unclassified_test_failure", "repository_tests_failed", "recent_github_native_mission_failure",
     "protected_relative_import_target_missing", "html_media_target_missing",
     "isolated_repair_tests_failed", "isolated_test_authoring_failed",
     "task_checks_failed", "executor_error", "provider_error", "provider_not_configured",
@@ -305,7 +305,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   };
   const rawFindingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
-  const testAuthoringFailure = failureCodes.includes("isolated_test_authoring_failed");
+  const testAuthoringFailure = failureCodes.some(isTestAuthoringFailureCode);
   const findingCodes = testAuthoringFailure ? rawFindingCodes : [...new Set(
     (candidate.findingTargets || []).map(diagnosticTargetCode)
       .filter(code => typeof code === "string" && /^[a-z0-9_:-]{1,100}$/.test(code))
