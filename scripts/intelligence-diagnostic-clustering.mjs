@@ -42,6 +42,8 @@ export function groupDiagnosticFindings(findings = []) {
       group.affectedTargets.add(finding.targetPath);
       group.findingTargets.push({ code, targetPath: finding.targetPath,
         ...(failureCode ? { failureCode } : {}),
+        ...(typeof finding.failureObservedAt === "string" && Number.isFinite(Date.parse(finding.failureObservedAt))
+          ? { failureObservedAt: finding.failureObservedAt } : {}),
         targetKind: finding.targetKind === "test" ? "test" : "source", severity,
         ...(typeof finding.missingSpecifier === "string" ? { missingSpecifier: finding.missingSpecifier.slice(0, 180) } : {}),
         ...(["referencedTargetPath", "referenceSource", "referenceKind", "referenceTag", "referenceAttribute"].reduce((out, key) => {
@@ -74,7 +76,10 @@ export function groupDiagnosticFindings(findings = []) {
     if (typeof finding.testTargetPath === "string" && finding.testTargetPath.length <= 240) {
       group.affectedTargets.add(finding.testTargetPath);
       group.findingTargets.push({ code, targetPath: finding.testTargetPath,
-        ...(failureCode ? { failureCode } : {}), targetKind: "test", severity });
+        ...(failureCode ? { failureCode } : {}),
+        ...(typeof finding.failureObservedAt === "string" && Number.isFinite(Date.parse(finding.failureObservedAt))
+          ? { failureObservedAt: finding.failureObservedAt } : {}),
+        targetKind: "test", severity });
     }
   }
   return [...groups.values()].map(group => ({

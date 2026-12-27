@@ -7,6 +7,7 @@ import { sanitizeIntelligenceProviderAttempts } from "./intelligence-safe-provid
 const ENDPOINT = "/agent/v1/github-native/patch-proposals/generate";
 const MAX_RESPONSE_BYTES = 48 * 1024;
 const DEFERRED_HTTP = new Set([401, 403, 408, 425, 429, 500, 502, 503, 504]);
+const DEFERRED_PROVIDER_CODES = new Set(["source_fetch_upstream_failed"]);
 
 export function safeWorkerDiagnostic(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -231,6 +232,9 @@ export async function generateGithubNativeAIProposal({
       ? payload.error.match(/([a-z0-9_]{3,64})$/i)?.[1]?.toLowerCase()
       : "";
     const diagnostic = safeWorkerDiagnostic(payload?.diagnostic);
+    if (DEFERRED_PROVIDER_CODES.has(providerCode)) {
+      return fail(providerCode, true, true, diagnostic);
+    }
     if (response.status === 409 && providerCode === "patch_request_in_progress") {
       return fail(providerCode, true, false, diagnostic);
     }

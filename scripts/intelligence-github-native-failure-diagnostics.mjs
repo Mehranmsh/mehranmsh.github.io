@@ -345,6 +345,7 @@ export function analyzeRecentGithubNativeFailures(records, {
       recordsFutureDated += 1;
       continue;
     }
+    const failureObservedAt = new Date(timestamp).toISOString();
     if (timestamp < cutoff) {
       recordsOutsideWindow += 1;
       const historicalCodes = safeFailedChecks(mission);
@@ -456,6 +457,7 @@ export function analyzeRecentGithubNativeFailures(records, {
         severity: [ "critical_path_missing", "wrangler_config_parse_failed", "repair_branch_integrity_conflict" ].includes(failureCode) ? "high" : "medium",
         code: "recent_github_native_mission_failure",
         failureCode,
+        failureObservedAt,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
         ...(failureCode === "isolated_test_authoring_failed" ||
             failureCode === "isolated_repair_tests_failed" ||

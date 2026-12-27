@@ -93,8 +93,16 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         /\.(?:mjs|js|cjs|py)$/.test(item.targetPath) &&
         !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
         !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))));
+  const latestFailureTime = group => Math.max(0, ...(group.findingTargets || [])
+    .filter(item => item?.targetKind === "test" &&
+      ["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode))
+    .map(item => Date.parse(item.failureObservedAt || "") || 0));
+  // Process the newest exact failure first. Run-ID round-robin could select an
+  // unrelated older test from the same base SHA and falsely close the current failure.
   const repairFailureCandidate = repairFailureGroups.length
-    ? repairFailureGroups[Number(BigInt(runId) % BigInt(repairFailureGroups.length))]
+    ? [...repairFailureGroups].sort((a, b) =>
+        latestFailureTime(b) - latestFailureTime(a) ||
+        a.rootCauseKey.localeCompare(b.rootCauseKey))[0]
     : null;
   let repairFailureTriage = null;
   if (repairFailureCandidate) {
@@ -111,7 +119,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         (/^scripts\/.+\.test\.(?:mjs|js)$/.test(item.targetPath) ||
           /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
     const selectedTestFailure = testFailureTargets.length
-      ? testFailureTargets[Number(BigInt(runId) % BigInt(testFailureTargets.length))]
+      ? [...testFailureTargets].sort((a, b) =>
+          (Date.parse(b.failureObservedAt || "") || 0) -
+            (Date.parse(a.failureObservedAt || "") || 0) ||
+          a.targetPath.localeCompare(b.targetPath))[0]
       : null;
     if (selectedTestFailure) {
       const testTargetPath = selectedTestFailure.targetPath;

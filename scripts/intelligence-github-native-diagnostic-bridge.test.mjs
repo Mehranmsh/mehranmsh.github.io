@@ -1030,3 +1030,37 @@ test("historical wrapped import findings retain their underlying JavaScript or P
     }
   }
 });
+
+
+test("prioritizes the newest exact repository test failure over older same-SHA failures", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-newest-repair-failure-"));
+  try {
+    process.chdir(root);
+    const baseSha = "6".repeat(40);
+    const result = buildDiagnosticInspectionTask({ runId: "97533", diagnostics: {
+      baseSha,
+      findingGroups: [
+        { rootCauseKey: "repair_test_verification", maxSeverity: "medium",
+          findingCodes: ["recent_github_native_mission_failure"],
+          failureCodes: ["repository_tests_failed"],
+          affectedTargets: ["scripts/older.test.mjs"],
+          findingTargets: [{ code: "recent_github_native_mission_failure",
+            failureCode: "repository_tests_failed", targetPath: "scripts/older.test.mjs",
+            targetKind: "test", severity: "medium", failureObservedAt: "2026-12-27T01:00:00.000Z" }] },
+        { rootCauseKey: "repair_test_verification", maxSeverity: "medium",
+          findingCodes: ["recent_github_native_mission_failure"],
+          failureCodes: ["repository_tests_failed"],
+          affectedTargets: ["scripts/current.test.mjs"],
+          findingTargets: [{ code: "recent_github_native_mission_failure",
+            failureCode: "repository_tests_failed", targetPath: "scripts/current.test.mjs",
+            targetKind: "test", severity: "medium", failureObservedAt: "2026-12-27T02:00:00.000Z" }] }
+      ]
+    }});
+    assert.equal(result.repair_failure_triage_queued, true);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued",
+      "repair-failure-repro-97533.json"), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/current.test.mjs"]);
+    assert.equal(task.payload.diagnostic.testTargetPath, "scripts/current.test.mjs");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});

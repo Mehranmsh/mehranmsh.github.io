@@ -166,3 +166,16 @@ test("preserves the effective failure code on each wrapped mission target", () =
     severity: "high"
   }]);
 });
+
+
+test("preserves exact mission failure timestamps on grouped test targets", () => {
+  const grouped = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "repository_tests_failed",
+    testTargetPath: "scripts/current.test.mjs",
+    testTargetKind: "test",
+    failureObservedAt: "2026-12-27T02:00:00.000Z",
+    severity: "medium"
+  }]);
+  assert.equal(grouped[0].findingTargets[0].failureObservedAt, "2026-12-27T02:00:00.000Z");
+});

@@ -1185,3 +1185,28 @@ test("classifies common repair failure families without exposing raw error messa
   assert.deepEqual(result.failures.map(item => item.repairFailureClass), cases.map(([, expected]) => expected));
   assert.equal(JSON.stringify(result).includes("private"), false);
 });
+
+
+test("attaches the failure completion timestamp to exact repository-test findings", () => {
+  const finishedAt = "2026-12-27T02:00:00.000Z";
+  const result = analyzeRecentGithubNativeFailures([{
+    name: "repository-tests.json",
+    mission: {
+      id: "repository-tests-current",
+      base_sha: "a".repeat(40),
+      created_at: "2026-12-27T01:59:00.000Z",
+      outcome: {
+        finished_at: finishedAt,
+        checks: [{
+          name: "action_dispatch:run_repository_tests", passed: false,
+          failure_details: [{
+            diagnostic: "location: '/workspace/scripts/current.test.mjs:18:4'"
+          }]
+        }]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-27T02:01:00.000Z"), currentBaseSha: "a".repeat(40) });
+  const finding = result.findings.find(item => item.failureCode === "repository_tests_failed");
+  assert.equal(finding?.testTargetPath, "scripts/current.test.mjs");
+  assert.equal(finding?.failureObservedAt, finishedAt);
+});
