@@ -532,12 +532,14 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
         .filter(record => existsSync(record.path));
       if (terminalRecords.length) {
-        const consistent = terminalRecords.length === 1 &&
-          (() => {
+        let consistent = false;
+        if (terminalRecords.length === 1) {
+          try {
             const terminal = readJson(terminalRecords[0].path);
-            return terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
+            consistent = terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
               terminal.status === terminalRecords[0].status;
-          })();
+          } catch { /* malformed terminal records remain unresolved conflicts */ }
+        }
         if (consistent) unlinkSync(path);
         continue;
       }
@@ -553,7 +555,9 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
       try { writeAtomicExclusive(failedPath, failed); }
       catch (error) {
         if (error?.code !== "EEXIST") throw error;
-        const winner = readJson(failedPath);
+        let winner;
+        try { winner = readJson(failedPath); }
+        catch { continue; }
         if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
             !["failed", "completed"].includes(winner.status)) continue;
       }
@@ -568,12 +572,14 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         .map(status => ({ status, path: join(dir(status), task.id + ".json") }))
         .filter(record => existsSync(record.path));
       if (terminalRecords.length) {
-        const consistent = terminalRecords.length === 1 &&
-          (() => {
+        let consistent = false;
+        if (terminalRecords.length === 1) {
+          try {
             const terminal = readJson(terminalRecords[0].path);
-            return terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
+            consistent = terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
               terminal.status === terminalRecords[0].status;
-          })();
+          } catch { /* malformed terminal records remain unresolved conflicts */ }
+        }
         if (consistent) unlinkSync(path);
         continue;
       }
@@ -588,7 +594,9 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
       try { writeAtomicExclusive(failedPath, failed); }
       catch (error) {
         if (error?.code !== "EEXIST") throw error;
-        const winner = readJson(failedPath);
+        let winner;
+        try { winner = readJson(failedPath); }
+        catch { continue; }
         if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
             !["failed", "completed"].includes(winner.status)) continue;
       }
