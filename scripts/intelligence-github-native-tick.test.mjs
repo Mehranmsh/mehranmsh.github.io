@@ -1910,6 +1910,8 @@ test("review listing exposes root-cause candidates alongside operational risks",
 test("root-cause review dispositions are audited, SHA-bound, candidate-bound, and never authorize patches", async () => {
   const { applyRootCauseReviewDisposition, listOperationalRiskReviews } =
     await import("./intelligence-github-native-risk-review.mjs");
+  const { enqueueGithubNativeTask, githubNativeTaskQueueSummary, validateGithubNativeTask } =
+    await import("./intelligence-github-native-task-queue.mjs");
   const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-disposition-"));
   const baseSha = "c".repeat(40);
   const candidatePath = "scripts/runtime.mjs";
@@ -1917,11 +1919,14 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
     id, status: "review_required", source: "github_native_root_cause_analysis",
     base_sha: recordBaseSha, patch_authorized: false,
     scope: { allowed_actions: [] },
-    candidate_verifications: provenanceVerified ? [{ path: candidatePath, outcome: "source_hash_and_line_provenance_verified" }] : [],
-    analysis: { candidate_targets: [{ path: candidatePath, source_sha256: "d".repeat(64) }] }
+    failure_code: "isolated_repair_tests_failed", test_target_path: "scripts/runtime.test.mjs",
+    candidate_verifications: provenanceVerified ? [{ path: candidatePath, outcome: "source_hash_and_line_provenance_verified", source_sha256: "d".repeat(64), evidence_lines: [1] }] : [],
+    analysis: { classification: "source_defect", candidate_targets: [{ path: candidatePath, source_sha256: "d".repeat(64), evidence_lines: [1] }] }
   }));
   const nonce = "11111111-1111-4111-8111-111111111111";
+  const previous = process.cwd();
   try {
+    process.chdir(root);
     const confirmedId = "root-cause-" + "a".repeat(40);
     makeRecord(confirmedId);
     const confirmed = applyRootCauseReviewDisposition({
@@ -1933,6 +1938,15 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
     assert.equal(confirmed.status, "source_defect_confirmed");
     assert.equal(confirmed.patch_authorized, false);
     assert.deepEqual(confirmed.allowed_actions, []);
+    assert.equal(validateGithubNativeTask(confirmed.verification_task).valid, true);
+    assert.equal(confirmed.verification_task.action_type, "verify_root_cause_candidate");
+    assert.equal(confirmed.verification_task.requires_ai, false);
+    assert.equal(confirmed.verification_task.requires_d1, false);
+    const queued = enqueueGithubNativeTask(confirmed.verification_task);
+    const duplicate = enqueueGithubNativeTask(confirmed.verification_task);
+    assert.equal(queued.created, true);
+    assert.equal(duplicate.duplicate, true);
+    assert.equal(githubNativeTaskQueueSummary().queued, 1);
     const listed = listOperationalRiskReviews({ root });
     assert.equal(listed.records[0].status, "source_defect_confirmed");
     assert.equal(listed.records[0].patch_authorized, false);
@@ -1967,6 +1981,7 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
       candidatePath: "../outside.mjs", attestationNonce: "44444444-4444-4444-8444-444444444444"
     }), /invalid_root_cause_candidate_path/);
   } finally {
+    process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
   }
 });
