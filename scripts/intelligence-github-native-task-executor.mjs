@@ -291,9 +291,10 @@ export function executeGithubNativeTask(task) {
       return { success: quality.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...quality } };
     }
     case "verify_root_cause_candidate": {
-      if (checkedOutSha() !== task.base_sha) {
+      const currentBaseSha = checkedOutSha();
+      if (currentBaseSha !== task.base_sha) {
         return { success: false, evidence: { verified: true, baseSha: task.base_sha,
-          verification: { status: "stale_checkout_sha", currentBaseSha: checkedOutSha() },
+          verification: { status: "stale_checkout_sha", currentBaseSha },
           semanticDefectConfirmed: false, patchAuthorized: false } };
       }
       const payload = task.payload;
