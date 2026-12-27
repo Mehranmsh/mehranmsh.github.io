@@ -770,6 +770,51 @@ test("a malformed lease collision is isolated and cannot crash or steal a queued
 }));
 
 
+test("queue summary audits quarantined archives and counts only verified byte-exact records", () => isolated(() => {
+  const raw = Buffer.from("{damaged-record");
+  const digest = createHash("sha256").update(raw).digest("hex");
+  const archiveDir = "intelligence/github-native/tasks/quarantined";
+  mkdirSync(archiveDir, { recursive: true });
+  const archive = {
+    schema_version: 1, source_status: "queued", original_filename: "damaged.json",
+    sha256: digest, reason: "malformed_json", quarantined_at: "2026-12-27T00:00:00.000Z",
+    raw_content_base64: raw.toString("base64")
+  };
+  writeFileSync(join(archiveDir, "damaged.json." + digest + ".json"), JSON.stringify(archive));
+  const summary = githubNativeTaskQueueSummary();
+  assert.equal(summary.quarantined, 1);
+  assert.equal(summary.integrity_errors, undefined);
+}));
+
+test("queue summary reports tampered quarantine archives without counting them", () => isolated(() => {
+  const raw = Buffer.from("{damaged-record");
+  const digest = createHash("sha256").update(raw).digest("hex");
+  const archiveDir = "intelligence/github-native/tasks/quarantined";
+  mkdirSync(archiveDir, { recursive: true });
+  writeFileSync(join(archiveDir, "damaged.json." + digest + ".json"), JSON.stringify({
+    schema_version: 1, source_status: "queued", original_filename: "damaged.json",
+    sha256: digest, reason: "malformed_json", quarantined_at: "2026-12-27T00:00:00.000Z",
+    raw_content_base64: Buffer.from("{different-record").toString("base64")
+  }));
+  const summary = githubNativeTaskQueueSummary();
+  assert.equal(summary.quarantined, 0);
+  assert.ok(summary.integrity_errors.some(error =>
+    error.status === "quarantined" && error.reason === "quarantine_archive_digest_mismatch"));
+}));
+
+test("queue summary refuses to follow a symlinked quarantine directory", () => isolated(() => {
+  mkdirSync("intelligence/github-native/tasks", { recursive: true });
+  mkdirSync("outside-quarantine", { recursive: true });
+  writeFileSync("outside-quarantine/secret.json", "{}");
+  symlinkSync(join(process.cwd(), "outside-quarantine"),
+    "intelligence/github-native/tasks/quarantined", "dir");
+  const summary = githubNativeTaskQueueSummary();
+  assert.equal(summary.quarantined, 0);
+  assert.ok(summary.integrity_errors.some(error =>
+    error.status === "quarantined" && error.reason === "quarantine_directory_not_regular_directory"));
+  assert.deepEqual(readdirSync("outside-quarantine"), ["secret.json"]);
+}));
+
 test("untrusted task IDs cannot escape queue directories during claim or lease recovery", () => isolated(() => {
   enqueueGithubNativeTask(task({ id: "identity-mismatch", idempotency_key: "identity-mismatch-key" }));
   const queuedPath = "intelligence/github-native/tasks/queued/identity-mismatch.json";
