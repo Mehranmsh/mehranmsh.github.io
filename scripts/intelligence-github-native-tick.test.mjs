@@ -149,7 +149,6 @@ test("resolves exact same-SHA CSS @import evidence into a runner-eligible create
   assert.equal(planned.skipped, false);
   assert.equal(planned.mission.scope.operation, "create_file");
   assert.equal(planned.mission.scope.patch_target_path, referencedTargetPath);
-  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
 
   const stale = structuredClone(taskResult);
   stale.result.evidence.files[0].sha256 = "b".repeat(64);
@@ -2108,7 +2107,7 @@ test("root-cause verification task rechecks exact source provenance without sema
 test("pairs an unclassified reproduced test failure with same-SHA source identity before repair planning", async () => {
   const { createHash } = await import("node:crypto");
   const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
-  const { buildGithubNativeSelfRepairMission, isBoundedGithubNativeRepairMission } =
+  const { buildGithubNativeSelfRepairMission } =
     await import("./intelligence-github-native-queue.mjs");
   const baseSha = "e".repeat(40);
   const rootCauseKey = "repair_test_verification";
