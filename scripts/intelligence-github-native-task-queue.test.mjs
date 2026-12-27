@@ -700,7 +700,7 @@ test("a corrupt task record is isolated, reported, and does not block healthy qu
 
 test("malformed queued JSON is durably quarantined with byte-exact recovery content", () => isolated(() => {
   enqueueGithubNativeTask(task({ id: "healthy-after-quarantine", idempotency_key: "healthy-after-quarantine-key" }));
-  const raw = Buffer.from("{\\"truncated\\": ");
+  const raw = Buffer.from('{"truncated": ');
   const source = "intelligence/github-native/tasks/queued/corrupt.json";
   writeFileSync(source, raw);
   const claim = claimNextGithubNativeTask({ baseSha: sha, now: Date.parse("2026-12-27T00:00:00.000Z") });
