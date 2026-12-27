@@ -53,7 +53,7 @@ test("source security audit scans beyond the former 240-file discovery cap", () 
   mkdirSync("src", { recursive: true });
   mkdirSync("tests", { recursive: true });
   for (let index = 0; index < 245; index += 1) {
-    writeFileSync("scripts/audit-" + String(index).padStart(3, "0") + ".mjs", "export const value = " + index + ";\\n");
+    writeFileSync("scripts/audit-" + String(index).padStart(3, "0") + ".mjs", "export const value = " + index + ";\n");
   }
   const task = makeTask({ action_type: "source_security_audit", payload: {} });
   const result = executeGithubNativeTask(task);
@@ -134,7 +134,7 @@ test("deterministic diagnostic inspection confirms one exact debugger repair wit
 test("inline HTML syntax inspection emits the virtual path required by same-SHA repair confirmation", () => isolated(() => {
   mkdirSync("pages", { recursive: true });
   const targetPath = "pages/home.html";
-  const page = '<!doctype html><html><body><script type="module">const = ;</script></body></html>\\n';
+  const page = '<!doctype html><html><body><script type="module">const = ;</script></body></html>\n';
   writeFileSync(targetPath, page);
   const inlineScript = extractInlineHtmlScripts([targetPath], () => page)[0];
   const rootCauseKey = "finding:embedded_html_script_syntax_invalid";
@@ -406,7 +406,7 @@ test("diagnostic inspection confirms an exact Python syntax error with source ha
 test("diagnostic inspection confirms one exact unnamed HTML control at the checked-out SHA", () => isolated(() => {
   mkdirSync("pages", { recursive: true });
   const tag = '<input id="email">';
-  writeFileSync("pages/form.html", "<form>" + tag + "</form>\\n");
+  writeFileSync("pages/form.html", "<form>" + tag + "</form>\n");
   const controlSourceSha256 = createHash("sha256").update(tag).digest("hex");
   const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
     paths: ["pages/form.html"], diagnostic: {
@@ -471,7 +471,7 @@ test("CSS missing-asset inspection confirms only the exact local @import kind an
   assert.equal(forged.evidence.verification.reason, "css_reference_evidence_mismatch_or_outside_repository");
 }));
 test("HTML missing-script inspection requires and returns exact script src evidence", () => isolated(() => {
-  writeFileSync("index.html", '<script src="./assets/js/missing-entry.js"></script>\\n');
+  writeFileSync("index.html", '<script src="./assets/js/missing-entry.js"></script>\n');
   const diagnostic = {
     rootCauseKey: "html_script_target_missing",
     findingCodes: ["html_script_target_missing"],
@@ -798,18 +798,18 @@ test("root-cause candidate executor supports causality only when the same failur
     '  throw new TypeError("candidate runtime failure");',
     "}",
     ""
-  ].join("\\n"));
+  ].join("\n"));
   writeFileSync(testTargetPath, [
     'import test from "node:test";',
     'import assert from "node:assert/strict";',
     'import { fail } from "./runtime.mjs";',
     'test("runtime fails", () => { assert.equal(fail(), true); });',
     ""
-  ].join("\\n"));
+  ].join("\n"));
   const baselineRun = spawnSync(process.execPath, ["--test", join(process.cwd(), testTargetPath)], {
     cwd: process.cwd(), encoding: "utf8", env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
   });
-  const baselineOutput = String(baselineRun.stdout || "") + "\\n" + String(baselineRun.stderr || "");
+  const baselineOutput = String(baselineRun.stdout || "") + "\n" + String(baselineRun.stderr || "");
   const total = Number(baselineOutput.match(/^# tests (\\d+)$/m)?.[1]);
   const failed = Number(baselineOutput.match(/^# fail (\\d+)$/m)?.[1]);
   const baselineFailureEvidence = buildRootCauseFailureEvidence({
