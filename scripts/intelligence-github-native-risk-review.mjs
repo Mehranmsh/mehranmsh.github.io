@@ -285,7 +285,7 @@ export function applyRootCauseReviewDisposition({
     reviewed_by: reviewer,
     review_rationale: note,
     reviewed_candidate_path: candidatePath,
-    used_attestation_nonces: [...usedNonces, attestationNonce].slice(-100),
+    used_attestation_nonces: [...usedNonces, attestationNonce],
     review_history: [...history, auditEntry].slice(-30),
     patch_authorized: false,
     scope: { ...(existing.scope && typeof existing.scope === "object" ? existing.scope : {}), allowed_actions: [] }
@@ -323,6 +323,9 @@ export function listOperationalRiskReviews({ root = "intelligence/github-native/
         ? record.analysis.candidate_targets.map(target => target.path).filter(path => typeof path === "string")
         : [],
       repair_disposition: record.analysis?.repair_disposition || null,
+      candidate_verifications: Array.isArray(record.candidate_verifications) ? record.candidate_verifications : [],
+      candidate_evidence_verified_at: record.candidate_evidence_verified_at || null,
+      semantic_defect_confirmed: record.semantic_defect_confirmed === true,
       patch_authorized: record.patch_authorized === true
     });
   }
