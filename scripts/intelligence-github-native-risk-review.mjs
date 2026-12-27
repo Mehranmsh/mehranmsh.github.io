@@ -9,6 +9,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { join, relative, resolve, sep } from "node:path";
 import { realpathSync } from "node:fs";
 import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
+import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
 const CODE = /^[a-z0-9_:-]{1,100}$/;
@@ -270,11 +271,42 @@ export function applyRootCauseReviewDisposition({
   if (!candidates.some(target => target?.path === candidatePath)) {
     throw new Error("root_cause_candidate_not_in_record");
   }
+  let verificationTask = null;
   if (decision === "source_defect_confirmed") {
+    if (existing.analysis?.classification !== "source_defect") {
+      throw new Error("root_cause_analysis_did_not_classify_source_defect");
+    }
+    const candidate = candidates.find(target => target?.path === candidatePath);
     const provenanceVerified = Array.isArray(existing.candidate_verifications) &&
       existing.candidate_verifications.some(item =>
-        item?.path === candidatePath && item.outcome === "source_hash_and_line_provenance_verified");
+        item?.path === candidatePath &&
+        item.outcome === "source_hash_and_line_provenance_verified" &&
+        item.source_sha256 === candidate?.source_sha256 &&
+        Array.isArray(item.evidence_lines) &&
+        JSON.stringify(item.evidence_lines) === JSON.stringify(candidate?.evidence_lines));
     if (!provenanceVerified) throw new Error("root_cause_candidate_provenance_not_verified");
+    if (!["isolated_repair_tests_failed", "repository_tests_failed"].includes(existing.failure_code) ||
+        typeof existing.test_target_path !== "string") {
+      throw new Error("root_cause_failure_context_missing");
+    }
+    const taskDigest = createHash("sha256")
+      .update(rootCauseId + "\n" + candidatePath + "\n" + expectedBaseSha).digest("hex");
+    verificationTask = createGithubNativeTask({
+      id: "root-cause-verify-" + taskDigest.slice(0, 40),
+      idempotency_key: "root-cause-verification:" + taskDigest,
+      title: "Verify confirmed root-cause candidate provenance",
+      objective: "Recheck the exact candidate source hash and evidence lines at the immutable diagnostic SHA; this task cannot infer semantics or patch code.",
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId, candidatePath,
+        sourceSha256: candidate.source_sha256,
+        evidenceLines: [...candidate.evidence_lines],
+        testTargetPath: existing.test_target_path,
+        failureCode: existing.failure_code
+      },
+      base_sha: expectedBaseSha,
+      max_attempts: 1
+    });
   }
   const usedNonces = Array.isArray(existing.used_attestation_nonces) ? existing.used_attestation_nonces : [];
   if (usedNonces.includes(attestationNonce)) throw new Error("root_cause_review_attestation_replayed");
@@ -301,7 +333,8 @@ export function applyRootCauseReviewDisposition({
   renameSync(temporary, path);
   return {
     success: true, id: rootCauseId, status: decision, candidate_path: candidatePath,
-    patch_authorized: false, allowed_actions: [], reviewed_by: reviewer, reviewed_at: reviewedAt
+    patch_authorized: false, allowed_actions: [], reviewed_by: reviewer, reviewed_at: reviewedAt,
+    ...(verificationTask ? { verification_task: verificationTask } : {})
   };
 }
 
@@ -397,6 +430,11 @@ if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
   } else if (command === "root-cause-disposition") {
     if (!/^[0-9a-fA-F-]{36}$/.test(args[5] || "")) throw new TypeError("attestation_nonce_required");
     result = applyRootCauseReviewDisposition({ root, rootCauseId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], candidatePath: args[4], attestationNonce: args[5], rationale: args.slice(6).join(" ") });
+    if (result.verification_task) {
+      const task = result.verification_task;
+      delete result.verification_task;
+      result.verification_task_enqueue = enqueueGithubNativeTask(task);
+    }
   } else if (command === "list") {
     result = listOperationalRiskReviews({ root });
   } else {
