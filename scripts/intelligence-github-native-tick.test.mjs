@@ -1946,6 +1946,8 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
     assert.equal(githubNativeTaskQueueSummary().queued, 1);
     const listed = listOperationalRiskReviews({ root });
     assert.equal(listed.records[0].status, "source_defect_confirmed");
+    assert.equal(listed.records[0].verification_task_id, confirmed.verification_task.id);
+    assert.equal(listed.records[0].verification_task_status, "queued");
     assert.equal(listed.records[0].patch_authorized, false);
 
     const unverifiedId = "root-cause-" + "f".repeat(40);
