@@ -563,7 +563,7 @@ function findNonExportedSourceFunctionCalls(content, source) {
   return calls.sort();
 }
 
-function buildDeterministicStaticSourceTest({ source, sourcePath, targetPath } = {}) {
+export function buildDeterministicStaticSourceTest({ source, sourcePath, targetPath } = {}) {
   if (typeof source !== "string" || typeof sourcePath !== "string" || typeof targetPath !== "string") {
     return fail("static_source_fallback_input_invalid");
   }
@@ -704,10 +704,7 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
   if (!hasCallableAssertImport) {
     return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "callable_assert_default_import_required" } };
   }
-  const sourceHasExports = source.split("\n").some(line => {
-    const trimmed = line.trimStart();
-    return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
-  });
+  const sourceHasExports = hasTestableExports(source);
   if (sourceHasExports) {
     const exactDoubleQuotedImport = "from \"" + importSpecifier + "\"";
     const exactSingleQuotedImport = "from '" + importSpecifier + "'";
@@ -777,12 +774,20 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
   return { ok: true, importSpecifier, sourceAccessMode: sourceHasExports ? "module_import" : "static_source_read" };
 }
 
+export function hasTestableExports(source) {
+  if (typeof source !== "string") return false;
+  return source.split("\n").some(line => {
+    const trimmed = line.trimStart();
+    return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
+  });
+}
+
 export function buildNewTestFilePrompt({ baseSha, objective, source, sourcePath, targetPath }) {
   if (typeof source !== "string" || !source.trim() || new TextEncoder().encode(source).byteLength > MAX_TEST_AUTHORING_SOURCE_BYTES) return fail("invalid_source");
   const context = buildBoundedPatchSourceContext({ source, objective });
   if (!context.ok) return context;
   const importSpecifier = testAuthoringImportSpecifier(sourcePath, targetPath);
-  const sourceHasExports = source.split("\n").some(line => { const trimmed = line.trimStart(); return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*"); });
+  const sourceHasExports = hasTestableExports(source);
   const isPythonTestAuthoring = sourcePath.startsWith("scripts/") &&
     sourcePath.endsWith(".py") && targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py");
   const sourceAccessRule = isPythonTestAuthoring
@@ -1413,10 +1418,7 @@ export async function generatePatchArtifact({
   if (allowTestAuthoring) {
     const isPythonTestAuthoring = sourcePath.startsWith("scripts/") &&
       sourcePath.endsWith(".py") && targetPath.startsWith("scripts/test_") && targetPath.endsWith(".py");
-    const sourceHasExports = isPythonTestAuthoring || source.split("\n").some(line => {
-      const trimmed = line.trimStart();
-      return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");
-    });
+    const sourceHasExports = isPythonTestAuthoring || hasTestableExports(source);
     if (!sourceHasExports) {
       let staticContract = ensureStaticSourceReadContract({
         content: validated.content, diff: canonicalDiff, sourcePath, targetPath

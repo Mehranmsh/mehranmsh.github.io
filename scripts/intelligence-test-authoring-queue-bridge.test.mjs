@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compactTestAuthoringQueue, enqueueNextTestAuthoringMission, persistSelfEvolutionMissionStateAtomically, persistTestAuthoringQueueAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState, validateTestAuthoringQueueIdentityUniqueness } from "./intelligence-test-authoring-queue-bridge.mjs";
@@ -15,7 +15,7 @@ function mission(overrides = {}) {
     executable: false,
     status: "awaiting_ai_quota",
     baseSha: SHA,
-    targetPath: "scripts/example.test.mjs",
+    targetPath: "scripts/intelligence-example.test.mjs",
     objective: "Add focused regression tests for the uncovered module.",
     evidence: "No paired tests were found.",
     priority: "high",
@@ -35,7 +35,7 @@ test("promotes exactly one eligible mission without making it executable", () =>
   assert.equal(queue.missions.length, 1);
   assert.equal(queue.missions[0].status, "queued");
   assert.equal(queue.missions[0].attempts, 0);
-  assert.equal(queue.missions[0].targetPath, "scripts/example.test.mjs");
+  assert.equal(queue.missions[0].targetPath, "scripts/intelligence-example.test.mjs");
   assert.equal(state.missions[0].status, "queued");
 }));
 
@@ -573,3 +573,102 @@ test("retries a failed mission once and preserves the retry budget across repeat
   assert.equal(saved.history.some(item=>item.missionId===prior.id),false);
   assert.equal(prior.status,"queued");
 }));
+
+
+test("routes non-exporting JavaScript missions to a deterministic no-AI lane", () => {
+  const root = mkdtempSync(join(tmpdir(), "test-authoring-js-static-"));
+  const previous = process.cwd();
+  try {
+    process.chdir(root);
+    mkdirSync("scripts", { recursive: true });
+    writeFileSync("scripts/intelligence-example.mjs", "async function main() { return true; }\nfunction normalizeResult() { return null; }\n", "utf8");
+    const state = { schemaVersion: 1, missions: [mission({
+      sourcePath: "scripts/intelligence-example.mjs",
+      targetPath: "scripts/intelligence-example.test.mjs"
+    })] };
+    const result = enqueueNextTestAuthoringMission({
+      missionState: state, queuePath: join(root, "queue.json"), currentBaseSha: SHA
+    });
+    const queue = JSON.parse(readFileSync(join(root, "queue.json"), "utf8"));
+    const item = queue.missions[0];
+    assert.equal(result.enqueued, true);
+    assert.equal(result.reclassified, 1);
+    assert.equal(state.missions[0].lane, "deterministic_static_source_contract");
+    assert.equal(state.missions[0].requiresAI, false);
+    assert.equal(state.missions[0].deterministicStaticSourceContract, true);
+    assert.equal(state.missions[0].status, "queued");
+    assert.equal(item.lane, "deterministic_static_source_contract");
+    assert.equal(item.requiresAI, false);
+    assert.equal(item.aiRequired, false);
+    assert.equal(item.sourcePath, "scripts/intelligence-example.mjs");
+    assert.equal(item.authoringMode, "deterministic_static_source_contract");
+    assert.equal(validateTestAuthoringCrossStoreState(state, queue).valid, true);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("reclassifies an already queued non-exporting JavaScript mission without duplicating it", () => {
+  const root = mkdtempSync(join(tmpdir(), "test-authoring-js-queued-"));
+  const previous = process.cwd();
+  try {
+    process.chdir(root);
+    mkdirSync("scripts", { recursive: true });
+    writeFileSync("scripts/intelligence-example.mjs", "function main() { return true; }\n", "utf8");
+    const prior = mission({
+      sourcePath: "scripts/intelligence-example.mjs",
+      targetPath: "scripts/intelligence-example.test.mjs",
+      status: "queued"
+    });
+    const item = {
+      missionId: prior.id, backlogId: prior.backlogId, baseSha: SHA,
+      targetPath: prior.targetPath, status: "queued", lane: "ai_assisted",
+      requiresAI: true, attempts: 0
+    };
+    const path = join(root, "queue.json");
+    writeFileSync(path, JSON.stringify({ schemaVersion: 1, missions: [item], history: [] }));
+    const result = enqueueNextTestAuthoringMission({
+      missionState: { schemaVersion: 1, missions: [prior] },
+      queuePath: path, currentBaseSha: SHA
+    });
+    const saved = JSON.parse(readFileSync(path, "utf8"));
+    assert.equal(result.enqueued, false);
+    assert.equal(result.reclassified, 1);
+    assert.equal(saved.missions.length, 1);
+    assert.equal(saved.missions[0].lane, "deterministic_static_source_contract");
+    assert.equal(saved.missions[0].requiresAI, false);
+    assert.equal(saved.missions[0].aiRequired, false);
+    assert.equal(saved.missions[0].sourcePath, "scripts/intelligence-example.mjs");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("keeps exported JavaScript modules in the AI-assisted lane", () => {
+  const root = mkdtempSync(join(tmpdir(), "test-authoring-js-exported-"));
+  const previous = process.cwd();
+  try {
+    process.chdir(root);
+    mkdirSync("scripts", { recursive: true });
+    writeFileSync("scripts/intelligence-example.mjs", "export function main() { return true; }\n", "utf8");
+    const state = { schemaVersion: 1, missions: [mission({
+      sourcePath: "scripts/intelligence-example.mjs",
+      targetPath: "scripts/intelligence-example.test.mjs"
+    })] };
+    const result = enqueueNextTestAuthoringMission({
+      missionState: state, queuePath: join(root, "queue.json"), currentBaseSha: SHA
+    });
+    const queue = JSON.parse(readFileSync(join(root, "queue.json"), "utf8"));
+    assert.equal(result.enqueued, true);
+    assert.equal(result.reclassified, 0);
+    assert.equal(state.missions[0].lane, "ai_assisted");
+    assert.equal(state.missions[0].requiresAI, true);
+    assert.equal(queue.missions[0].lane, "ai_assisted");
+    assert.equal(queue.missions[0].requiresAI, true);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});

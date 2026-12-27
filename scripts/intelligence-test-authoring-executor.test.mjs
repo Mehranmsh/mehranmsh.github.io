@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertActiveTestAuthoringLease, rollbackUnpublishedTestAuthoringClaim, buildTestContent, buildIsolatedTestCommand, normalizeDuplicateStaticImports, buildIsolatedTestDiagnostics, buildCommandFailureDiagnostics, classifyTestAuthoringFailure, isDockerInfrastructureFailure, persistTestAuthoringQueueAtomically, selectNextTestAuthoringMission, reconcileAwaitingMergeMissions, reconcileQueuedPullRequestMissions, validateOrphanBranchEvidence, recoverExpiredTestAuthoringLeases, reconcileAndPersistMissionLifecycle } from "./intelligence-test-authoring-executor.mjs";
 import { compactTestAuthoringQueue } from "./intelligence-test-authoring-queue-bridge.mjs";
-import { resolvePythonSourceForTestTarget, buildTestAuthoringPatch } from "./intelligence-test-authoring-executor.mjs";
+import { resolvePythonSourceForTestTarget, resolveJavaScriptSourceForTestTarget, buildTestAuthoringPatch } from "./intelligence-test-authoring-executor.mjs";
 
 const SHA="b".repeat(40);
-const PATH="scripts/example.test.mjs";
+const PATH="scripts/intelligence-example.test.mjs";
 const SUMMARY="Add focused regression coverage for the module.";
 
 test("actual executor resolves a sibling Python source and builds a quota-free AST test", async () => {
@@ -125,7 +125,7 @@ test("retries a same-base transient authoring failure during lifecycle reconcili
     const missionStatePath = join(root, "missions.json");
     const missionId = "evolution-abcdef0123456789";
     const backlogId = "test_coverage_abcdef012345";
-    const targetPath = "scripts/example.test.mjs";
+    const targetPath = "scripts/intelligence-example.test.mjs";
     const queue = {schemaVersion: 1, missions: [], history: [{
       missionId, backlogId, baseSha: SHA, targetPath,
       status: "failed", lastError: "generated_test_contract_invalid",
@@ -653,4 +653,62 @@ test("returns lease recovery details when selection is blocked by a live lease",
   assert.equal(result.item, null);
   assert.deepEqual(result.leaseRecovery.activeMissionIds, ["evolution-1234567890abcdef"]);
   assert.deepEqual(result.leaseRecovery.invalidLeaseMissionIds, []);
+});
+
+
+test("actual executor builds deterministic static JavaScript contract tests without AI", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-js-static-source-resolution-"));
+  try {
+    const directory = join(root, "scripts");
+    const sourcePath = "scripts/intelligence-example.mjs";
+    const targetPath = "scripts/intelligence-example.test.mjs";
+    const sourceContent = [
+      "async function main() { return true; }",
+      "function normalizeResult(value) { return value; }"
+    ].join("\n");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(root, sourcePath), sourceContent, "utf8");
+    assert.deepEqual(resolveJavaScriptSourceForTestTarget(root, targetPath), { sourcePath, sourceContent });
+    let aiCalls = 0;
+    const result = await buildTestAuthoringPatch({
+      root, baseSha: SHA,
+      item: {
+        targetPath, sourcePath, lane: "deterministic_static_source_contract",
+        requiresAI: false, objective: "Add focused source-contract tests for scripts/intelligence-example.mjs."
+      },
+      source: null,
+      generateAIProposal: async () => { aiCalls++; throw new Error("AI should not be called"); }
+    });
+    assert.equal(aiCalls, 0);
+    assert.equal(result.aiRequired, false);
+    assert.equal(result.authoringMode, "deterministic_static_source_contract");
+    assert.match(result.content, /readFileSync\(new URL/);
+    assert.match(result.content, /source declares main/);
+    assert.match(result.content, /source declares normalizeResult/);
+    assert.doesNotMatch(result.content, /import .*example\.mjs/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("deterministic static JavaScript lane rejects exported source without calling AI", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-js-static-exported-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    writeFileSync(join(root, "scripts/intelligence-example.mjs"), "export function main() { return true; }\n", "utf8");
+    let aiCalls = 0;
+    await assert.rejects(() => buildTestAuthoringPatch({
+      root, baseSha: SHA,
+      item: {
+        targetPath: "scripts/intelligence-example.test.mjs", sourcePath: "scripts/intelligence-example.mjs",
+        lane: "deterministic_static_source_contract", requiresAI: false,
+        objective: "Add focused tests for the module."
+      },
+      source: null,
+      generateAIProposal: async () => { aiCalls++; throw new Error("AI should not be called"); }
+    }), /deterministic_static_source_has_exports/);
+    assert.equal(aiCalls, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

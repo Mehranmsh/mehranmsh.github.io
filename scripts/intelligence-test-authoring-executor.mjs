@@ -11,9 +11,9 @@ import { join, sep } from "node:path";
 import { generateGithubNativeAIProposal } from "./intelligence-github-native-ai-transport.mjs";
 import { applyValidatedPatchInMemory } from "./intelligence-patch-apply.mjs";
 import { isAllowedTestAuthoringTarget, isAllowedTestAuthoringSource } from "./intelligence-patch-policy.mjs";
-import { generateTestAuthoringArtifact, validatePythonTestContent } from "./intelligence-github-native-test-authoring.mjs";
+import { applyValidatedNewTestFilePatch, generateTestAuthoringArtifact, validatePythonTestContent } from "./intelligence-github-native-test-authoring.mjs";
 import { compactTestAuthoringQueue, persistSelfEvolutionMissionStateAtomically, reconcileTestAuthoringMissionStatuses, validateTestAuthoringCrossStoreState, validateTestAuthoringQueueIdentityUniqueness } from "./intelligence-test-authoring-queue-bridge.mjs";
-import { validateNewTestFileDiff } from "./intelligence-patch-generation-service.mjs";
+import { buildDeterministicStaticSourceTest, hasTestableExports, validateNewTestFileDiff } from "./intelligence-patch-generation-service.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 
 const REPO = "Mehranmsh/mehranmsh.github.io";
@@ -132,6 +132,28 @@ export function resolvePythonSourceForTestTarget(root, targetPath) {
   return { sourcePath, sourceContent };
 }
 
+export function resolveJavaScriptSourceForTestTarget(root, targetPath) {
+  if (typeof targetPath !== "string" || !targetPath.endsWith(".test.mjs") ||
+      !isAllowedTestAuthoringTarget(targetPath)) return null;
+  const sourcePath = targetPath.slice(0, -".test.mjs".length) + ".mjs";
+  if (!isAllowedTestAuthoringSource(sourcePath) ||
+      sourcePath.replace(/\.mjs$/, ".test.mjs") !== targetPath) return null;
+  const base = realpathSync(root);
+  const absolute = join(base, sourcePath);
+  let stat;
+  let real;
+  try {
+    stat = lstatSync(absolute);
+    real = realpathSync(absolute);
+  } catch {
+    return null;
+  }
+  if (!stat.isFile() || stat.isSymbolicLink() || !real.startsWith(base + sep)) return null;
+  const sourceContent = readFileSync(real, "utf8");
+  if (Buffer.byteLength(sourceContent, "utf8") > 512 * 1024) return null;
+  return { sourcePath, sourceContent };
+}
+
 export async function buildTestAuthoringPatch({
   root, baseSha, item, source = null, attempt = 0,
   generateAIProposal = generateGithubNativeAIProposal
@@ -155,6 +177,30 @@ export async function buildTestAuthoringPatch({
       content: outcome.applied.content,
       aiRequired: outcome.aiRequired,
       authoringMode: outcome.generated.executionMode
+    };
+  }
+
+  if (item?.lane === "deterministic_static_source_contract" && item.requiresAI === false) {
+    const sourceInfo = resolveJavaScriptSourceForTestTarget(root, targetPath);
+    if (!sourceInfo || (typeof item.sourcePath === "string" && item.sourcePath !== sourceInfo.sourcePath)) {
+      throw new Error("deterministic_static_source_unavailable");
+    }
+    if (hasTestableExports(sourceInfo.sourceContent)) {
+      throw new Error("deterministic_static_source_has_exports");
+    }
+    const generatedStatic = buildDeterministicStaticSourceTest({
+      source: sourceInfo.sourceContent, sourcePath: sourceInfo.sourcePath, targetPath
+    });
+    if (!generatedStatic.ok) throw new Error(generatedStatic.code || "deterministic_static_source_generation_failed");
+    const applied = applyValidatedNewTestFilePatch({
+      baseSha, expectedBaseSha: baseSha, targetPath,
+      summary: generatedStatic.summary, diff: generatedStatic.diff
+    });
+    if (!applied.ok) throw new Error(applied.code || "deterministic_static_source_patch_invalid");
+    return {
+      content: applied.content,
+      aiRequired: false,
+      authoringMode: "deterministic_static_source_contract"
     };
   }
 
