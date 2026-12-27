@@ -175,7 +175,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     "single_standalone_console_info", "single_standalone_console_warn",
     "single_standalone_console_error"
   ]);
-  const importRepairCodes = new Set(["relative_import_target_missing", "protected_relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
+  const importRepairCodes = new Set(["relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing"]);
   const jsonRepairCodes = new Set(["repository_json_invalid"]);
   const htmlCssRepairCodes = new Set(["css_asset_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
   const htmlControlRepairCode = "html_control_accessible_name_missing";
@@ -227,7 +227,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         : hasExactTarget(group, code, /\.(?:html|css)$/i, isAllowedUIAIPatchTarget)));
     const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code, null, path => isAllowedPatchPath(path) && !isTestSourcePath(path)));
     const nonSourceFailureCodes = new Set([
-      "unclassified_repair_failure", "repository_tests_failed", "recent_github_native_mission_failure",
+      "unclassified_repair_failure", "repository_tests_failed", "recent_github_native_mission_failure",\n      "protected_relative_import_target_missing", "html_media_target_missing",
       "isolated_repair_tests_failed", "isolated_test_authoring_failed",
       "task_checks_failed", "executor_error", "provider_error", "provider_not_configured",
       "test_authoring_stale_base_sha", "stale_repair_mission_base", "legacy_test_authoring_lane_retired",
