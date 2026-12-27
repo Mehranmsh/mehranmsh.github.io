@@ -907,10 +907,60 @@ function auditTaskQueueRecords(scans, now = Date.now()) {
       }
       if (status === "leased") {
         const expiry = Date.parse(record.lease_expires_at || "");
-        if (typeof record.lease_token !== "string" || !record.lease_token || !Number.isFinite(expiry)) {
-          integrityErrors.push({ status, name, reason: "invalid_lease_metadata" });
+        if (typeof record.lease_token !== "string" || !record.lease_token) {
+          integrityErrors.push({ status, name, reason: "lease_token_missing" });
+        }
+        if (!Number.isFinite(expiry)) {
+          integrityErrors.push({ status, name, reason: "lease_expiry_invalid" });
         } else if (expiry <= now) {
           integrityErrors.push({ status, name, reason: "expired_lease_requires_recovery" });
+        }
+
+        const terminalRecords = ["completed", "failed"]
+          .filter(terminalStatus => existsSync(join(dir(terminalStatus), name + ".json")));
+        if (terminalRecords.length > 1) {
+          integrityErrors.push({
+            status, name, reason: "lease_terminal_records_ambiguous",
+            conflicting_statuses: terminalRecords
+          });
+        } else if (terminalRecords.length === 1) {
+          const terminalStatus = terminalRecords[0];
+          try {
+            const terminal = readJson(join(dir(terminalStatus), name + ".json"));
+            if (terminal.id !== record.id ||
+                terminal.idempotency_key !== record.idempotency_key ||
+                terminal.status !== terminalStatus) {
+              integrityErrors.push({
+                status, name, reason: "lease_terminal_record_conflict",
+                conflicting_status: terminalStatus
+              });
+            }
+          } catch {
+            integrityErrors.push({
+              status, name, reason: "lease_terminal_record_unreadable",
+              conflicting_status: terminalStatus
+            });
+          }
+        }
+
+        const queuedPath = join(dir("queued"), name + ".json");
+        if (existsSync(queuedPath)) {
+          try {
+            const queued = readJson(queuedPath);
+            if (queued.id !== record.id ||
+                queued.idempotency_key !== record.idempotency_key ||
+                queued.status !== "queued") {
+              integrityErrors.push({ status, name, reason: "lease_queued_record_conflict" });
+            } else {
+              integrityErrors.push({
+                status, name, reason: "lease_queued_copy_pending_reconciliation",
+                lease_state: Number.isFinite(expiry) && expiry > now ? "active" :
+                  Number.isFinite(expiry) ? "expired" : "unknown"
+              });
+            }
+          } catch {
+            integrityErrors.push({ status, name, reason: "lease_queued_record_unreadable" });
+          }
         }
       }
     }
