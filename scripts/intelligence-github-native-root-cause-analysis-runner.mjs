@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { dirname, relative, resolve } from "node:path";
 
 const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/;
@@ -111,8 +112,6 @@ async function main() {
     .replace(/(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
     .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
     .slice(-3500);
-  const requestId = sha256(baseSha + ":" + testTargetPath + ":" +
-    String(process.env.GITHUB_RUN_ID || "") + ":" + String(Date.now()));
   const body = {
     baseSha, requestId, failureCode, testTargetPath,
     testSourceSha256: testFile.sourceSha256,
@@ -122,6 +121,39 @@ async function main() {
       failed: testCheck.failed },
     failureOutput, files
   };
+  const cacheKey = await createGithubNativeRootCauseCacheKey(body);
+  const cacheDirectory = resolve(root, "intelligence", "github-native", "root-cause-cache");
+  let cachePath = "";
+  try {
+    let current = root;
+    for (const segment of ["intelligence", "github-native", "root-cause-cache"]) {
+      current = resolve(current, segment);
+      try {
+        const stat = lstatSync(current);
+        if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("unsafe_root_cause_cache_directory");
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+        mkdirSync(current);
+      }
+    }
+    cachePath = resolve(cacheDirectory, sha256(testTargetPath) + ".json");
+    const rel = relative(root, cachePath);
+    if (!rel || rel.startsWith("..") || rel.startsWith("/")) cachePath = "";
+    if (cachePath && existsSync(cachePath)) {
+      const stat = lstatSync(cachePath);
+      if (stat.isFile() && !stat.isSymbolicLink()) {
+        const cached = JSON.parse(readFileSync(cachePath, "utf8"));
+        if (isValidGithubNativeRootCauseCacheEntry(cached, body, cacheKey)) {
+          return writeResult(outputPath, {
+            status: "analyzed", baseSha, testTargetPath, failureCode,
+            result: cached.result, patchAuthorized: false, cacheHit: true
+          });
+        }
+      }
+    }
+  } catch { cachePath = ""; }
+  const requestId = cacheKey;
+  body.requestId = requestId;
   try {
     const response = await fetch(workerBase + "/agent/v1/github-native/root-cause/analyze", {
       method: "POST",
@@ -135,6 +167,19 @@ async function main() {
       return writeResult(outputPath, { status: "deferred",
         reason: String(payload?.code || "root_cause_worker_http_" + response.status).slice(0, 100),
         baseSha, testTargetPath, patchAuthorized: false });
+    }
+    if (cachePath && cacheKey && payload?.ok === true &&
+        payload?.baseSha === baseSha && payload?.testTargetPath === testTargetPath &&
+        payload?.patchAuthorized === false) {
+      try {
+        writeFileSync(cachePath, JSON.stringify({
+          schemaVersion: 1, cacheKey, baseSha, failureCode,
+          failureClass: body.failureClass, testTargetPath,
+          testSourceSha256: body.testSourceSha256,
+          failureOutputSha256: sha256(body.failureOutput),
+          result: payload
+        }) + "\\n");
+      } catch {}
     }
     return writeResult(outputPath, {
       status: "analyzed", baseSha, testTargetPath, failureCode,

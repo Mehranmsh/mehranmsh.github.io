@@ -75,6 +75,38 @@ function validateBody(body) {
   return Boolean(testFile && testFile.sourceSha256 === body.testSourceSha256);
 }
 
+
+/** Stable cache identity for the same immutable, reproduced test failure. */
+export async function createGithubNativeRootCauseCacheKey(body) {
+  if (!validateBody(body)) return null;
+  const identity = {
+    baseSha: body.baseSha,
+    failureCode: body.failureCode,
+    failureClass: body.failureClass,
+    testTargetPath: body.testTargetPath,
+    testSourceSha256: body.testSourceSha256,
+    testSummary: body.testSummary,
+    failureOutputSha256: await sha256(body.failureOutput),
+    files: body.files.map(file => ({
+      path: file.path, sourceSha256: file.sourceSha256,
+      contentSha256: file.contentSha256, truncated: file.truncated
+    })).sort((a, b) => a.path.localeCompare(b.path))
+  };
+  return sha256(JSON.stringify(identity));
+}
+
+export function isValidGithubNativeRootCauseCacheEntry(entry, body, cacheKey) {
+  return Boolean(entry && typeof entry === "object" && !Array.isArray(entry) &&
+    entry.schemaVersion === 1 && entry.cacheKey === cacheKey &&
+    entry.baseSha === body.baseSha && entry.failureCode === body.failureCode &&
+    entry.failureClass === body.failureClass && entry.testTargetPath === body.testTargetPath &&
+    entry.testSourceSha256 === body.testSourceSha256 &&
+    entry.failureOutputSha256 && entry.result?.ok === true &&
+    entry.result?.baseSha === body.baseSha &&
+    entry.result?.testTargetPath === body.testTargetPath &&
+    entry.result?.patchAuthorized === false);
+}
+
 function validateAnalysis(value, body, fileMap) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       Object.keys(value).sort().join(",") !== "candidateTargets,causalChain,classification,confidence,missingEvidence,repairDisposition,schemaVersion,summary" ||

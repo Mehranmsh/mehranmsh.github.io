@@ -1778,3 +1778,40 @@ test("JavaScript relative imports do not treat a directory as a resolvable modul
     { target: "./package", present: true }
   ]);
 });
+
+
+test("root-cause cache key is stable for the same immutable test evidence and changes with failure output", async () => {
+  const { createHash } = await import("node:crypto");
+  const { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry } =
+    await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const testContent = 'test("fails", () => { throw new Error("failure"); });';
+  const body = {
+    baseSha: "a".repeat(40), requestId: "b".repeat(64),
+    failureCode: "repository_tests_failed", testTargetPath: "scripts/failure.test.mjs",
+    testSourceSha256: digest(testContent), failureClass: "assertion",
+    testSummary: { total: 1, passed: 0, failed: 1 },
+    failureOutput: "not ok 1 - fails\\nAssertionError: expected true",
+    files: [{ path: "scripts/failure.test.mjs", sourceSha256: digest(testContent),
+      content: testContent, contentSha256: digest(testContent), truncated: false }]
+  };
+  const first = await createGithubNativeRootCauseCacheKey(body);
+  const same = await createGithubNativeRootCauseCacheKey({ ...body, requestId: "c".repeat(64) });
+  const changed = await createGithubNativeRootCauseCacheKey({ ...body, failureOutput: "different failure output" });
+  assert.equal(first, same);
+  assert.notEqual(first, changed);
+  const cachedResult = { ok: true, baseSha: body.baseSha,
+    testTargetPath: body.testTargetPath, patchAuthorized: false };
+  assert.equal(isValidGithubNativeRootCauseCacheEntry({
+    schemaVersion: 1, cacheKey: first, baseSha: body.baseSha,
+    failureCode: body.failureCode, failureClass: body.failureClass,
+    testTargetPath: body.testTargetPath, testSourceSha256: body.testSourceSha256,
+    failureOutputSha256: digest(body.failureOutput), result: cachedResult
+  }, body, first), true);
+  assert.equal(isValidGithubNativeRootCauseCacheEntry({
+    schemaVersion: 1, cacheKey: first, baseSha: "d".repeat(40),
+    failureCode: body.failureCode, failureClass: body.failureClass,
+    testTargetPath: body.testTargetPath, testSourceSha256: body.testSourceSha256,
+    failureOutputSha256: digest(body.failureOutput), result: cachedResult
+  }, body, first), false);
+});
