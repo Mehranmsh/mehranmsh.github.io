@@ -345,6 +345,7 @@ export function analyzeRecentGithubNativeFailures(records, {
       recordsFutureDated += 1;
       continue;
     }
+    const failureObservedAt = new Date(timestamp).toISOString();
     if (timestamp < cutoff) {
       recordsOutsideWindow += 1;
       const historicalCodes = safeFailedChecks(mission);
@@ -376,6 +377,7 @@ export function analyzeRecentGithubNativeFailures(records, {
           severity: "medium",
           code: "recent_github_native_mission_failure",
           failureCode: "repository_tests_failed",
+          failureObservedAt,
           testTargetPath: historicalEvidence.testTargetPath,
           testTargetKind: "test",
           historical: true,
@@ -389,6 +391,7 @@ export function analyzeRecentGithubNativeFailures(records, {
           severity: "medium",
           code: "recent_github_native_mission_failure",
           failureCode: "isolated_repair_tests_failed",
+          failureObservedAt,
           targetPath: historicalEvidence.repairTargetPath,
           targetKind: "source",
           testTargetPath: historicalEvidence.testTargetPath,
@@ -425,6 +428,7 @@ export function analyzeRecentGithubNativeFailures(records, {
           severity: "medium",
           code: "recent_github_native_mission_failure",
           failureCode: "repository_tests_failed",
+          failureObservedAt,
           testTargetPath: staleEvidence.testTargetPath,
           testTargetKind: "test",
           historical: true,
@@ -438,7 +442,6 @@ export function analyzeRecentGithubNativeFailures(records, {
     }
     const id = safeMissionShortId(mission?.id);
     const evidence = safeFailureEvidence(mission);
-    const failureObservedAt = new Date(timestamp).toISOString();
     if (codes.includes("repository_tests_failed") &&
         typeof evidence.repairTargetPath === "string" &&
         typeof evidence.testTargetPath === "string") {
