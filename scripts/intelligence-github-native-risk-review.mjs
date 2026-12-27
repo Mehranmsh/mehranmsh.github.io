@@ -273,6 +273,7 @@ export function persistRootCauseCandidateVerificationResult({
     task_id: task.id,
     base_sha: task.base_sha,
     outcome: evidence.verification.status,
+    reason: typeof evidence.verification.reason === "string" ? evidence.verification.reason.slice(0, 180) : null,
     success,
     source_sha256: evidence.verification.sourceSha256 || null,
     expected_source_sha256: payload.sourceSha256,
