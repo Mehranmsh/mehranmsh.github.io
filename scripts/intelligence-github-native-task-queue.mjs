@@ -267,14 +267,14 @@ function validatePayload(actionType, payload) {
         !/^root-cause-[a-f0-9]{40}$/.test(payload.rootCauseId || "") ||
         typeof payload.candidatePath !== "string" || !PATH.test(payload.candidatePath) ||
         payload.candidatePath.split("/").some(part => !part || part === "." || part === "..") ||
-        !/\\.(?:mjs|js|cjs|py)$/i.test(payload.candidatePath) ||
+        !/\.(?:mjs|js|cjs|py)$/i.test(payload.candidatePath) ||
         !/^[a-f0-9]{64}$/.test(payload.sourceSha256 || "") ||
         !Array.isArray(payload.evidenceLines) || payload.evidenceLines.length < 1 ||
         payload.evidenceLines.length > 8 ||
         !payload.evidenceLines.every((line, index) => Number.isSafeInteger(line) && line > 0 &&
           (index === 0 || line > payload.evidenceLines[index - 1])) ||
         typeof payload.testTargetPath !== "string" ||
-        !/^(?:scripts\\/.+\\.test\\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\\/test_[A-Za-z0-9_]+\\.py)$/.test(payload.testTargetPath) ||
+        !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.testTargetPath) ||
         !["isolated_repair_tests_failed", "repository_tests_failed"].includes(payload.failureCode)) {
       return "invalid_root_cause_candidate_verification_payload";
     }
