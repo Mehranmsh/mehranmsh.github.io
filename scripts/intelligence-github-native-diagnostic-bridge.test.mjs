@@ -655,13 +655,14 @@ test("skips a protected generic target and selects the later repairable target i
       findingGroups: [{
         rootCauseKey: "mixed_generic_targets",
         maxSeverity: "high",
-        findingCodes: ["protected_policy_invariant", "application_service_invariant"],
+        findingCodes: ["protected_policy_invariant", "ai_provider_daily_quota", "application_service_invariant"],
         affectedTargets: [
           "scripts/intelligence-patch-policy.mjs",
           "scripts/application-service.mjs"
         ],
         findingTargets: [
           { code: "protected_policy_invariant", targetPath: "scripts/intelligence-patch-policy.mjs", severity: "high" },
+          { code: "ai_provider_daily_quota", targetPath: "scripts/application-service.mjs", severity: "high" },
           { code: "application_service_invariant", targetPath: "scripts/application-service.mjs", severity: "medium" }
         ]
       }]
