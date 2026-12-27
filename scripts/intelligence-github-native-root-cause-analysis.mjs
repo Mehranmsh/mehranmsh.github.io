@@ -41,7 +41,7 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
 
 function validateBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).sort().join(",") !== "baseSha,failureCode,failureClass,failureOutput,files,requestId,testSourceSha256,testSummary,testTargetPath" ||
+      Object.keys(body).sort().join(",") !== "baseSha,failureClass,failureCode,failureOutput,files,requestId,testSourceSha256,testSummary,testTargetPath" ||
       !SHA40.test(String(body.baseSha || "")) ||
       !SHA64.test(String(body.requestId || "")) ||
       !["repository_tests_failed", "isolated_repair_tests_failed"].includes(body.failureCode) ||

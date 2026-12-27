@@ -1738,7 +1738,7 @@ test("reproduced repository test failures retain AI root-cause findings without 
   const source = readFileSync("scripts/intelligence-github-native-tick.mjs", "utf8");
   assert.match(source, /root_cause_analysis_requires_independent_source_verification/);
   assert.match(source, /rootCause\.result\?\.patchAuthorized === false/);
-  assert.match(source, /diagnosticRootCauseAnalysis: options\.diagnosticRootCauseAnalysis/);
+  assert.match(source, /rootCauseAnalysis: options\.diagnosticRootCauseAnalysis/);
 });
 
 
