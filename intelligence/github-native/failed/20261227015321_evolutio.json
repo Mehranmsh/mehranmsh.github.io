@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "evolution-f54f70241dd42c0f",
+  "backlog_id": "test_coverage_31fe40ace7b3",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-27T01:53:21.862Z",
+  "base_sha": "77d91e89be59848eb98e13b956d9649938218e11",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
+    "test_target_path": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "ai_syntax_correction_used": true,
+  "ai_correction_used": true,
+  "ai_request_attempt": 1,
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-f54f70241dd42c0f",
+    "backlog_id": "test_coverage_31fe40ace7b3",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "new_test_file_must_be_additive_from_line_one",
+    "provider_diagnostic": {
+      "stage": "generated_diff_validation",
+      "shape": {
+        "reason": "contains_non_addition",
+        "lineCount": 252,
+        "additions": 248,
+        "deletions": 0,
+        "contexts": 0,
+        "blankPayloadLines": 0,
+        "metadataLines": 0,
+        "unprefixedPayloadLines": 1,
+        "exactPath": true,
+        "thirdLineLooksLikeHunk": true
+      },
+      "canonicalizerApplied": false
+    },
+    "started_at": "2026-12-27T01:54:06.920Z",
+    "finished_at": "2026-12-27T01:54:46.503Z"
+  }
+}

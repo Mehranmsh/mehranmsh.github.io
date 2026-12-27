@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "id": "repair-failure-repro-52040708298",
+  "idempotency_key": "repair-failure-reproduction:77d91e89be59848eb98e13b956d9649938218e11:386dadf6c0ed9ffed3a4",
+  "title": "Reproduce exact-SHA historical test failure",
+  "objective": "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-github-native-repair-runner.test.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "repair_test_verification",
+      "failureCodes": [
+        "repository_tests_failed"
+      ],
+      "findingCodes": [
+        "recent_github_native_mission_failure"
+      ],
+      "severity": "medium",
+      "digest": "60a43be661393bcb3c397affec8aa88aa9e214c2c9f8762b71ec9eaf9aa2eaf4",
+      "testTargetPath": "scripts/intelligence-github-native-repair-runner.test.mjs"
+    }
+  },
+  "base_sha": "77d91e89be59848eb98e13b956d9649938218e11",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-27T01:53:26.132Z",
+  "status": "completed",
+  "attempts": 1,
+  "max_attempts": 1,
+  "lease_token": null,
+  "lease_started_at": "2026-12-27T01:53:26.335Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": true,
+    "evidence": {
+      "verified": true,
+      "baseSha": "77d91e89be59848eb98e13b956d9649938218e11",
+      "diagnostic": {
+        "rootCauseKey": "repair_test_verification",
+        "failureCodes": [
+          "repository_tests_failed"
+        ],
+        "findingCodes": [
+          "recent_github_native_mission_failure"
+        ],
+        "severity": "medium",
+        "digest": "60a43be661393bcb3c397affec8aa88aa9e214c2c9f8762b71ec9eaf9aa2eaf4",
+        "testTargetPath": "scripts/intelligence-github-native-repair-runner.test.mjs"
+      },
+      "verification": {
+        "status": "not_reproduced",
+        "checks": [
+          {
+            "path": "scripts/intelligence-github-native-repair-runner.test.mjs",
+            "exitCode": 0,
+            "timedOut": false,
+            "total": 63,
+            "passed": 63,
+            "failed": 0,
+            "failureClass": "syntax",
+            "runnerError": null
+          }
+        ]
+      },
+      "files": [
+        {
+          "path": "scripts/intelligence-github-native-repair-runner.test.mjs",
+          "bytes": 94868,
+          "lines": 1896,
+          "sha256": "744721c38d2049decc45b4269ea32d2fe1cd9aed09b87df5c10f9b7db916cc80"
+        }
+      ],
+      "total_files": 1,
+      "total_bytes": 94868
+    }
+  },
+  "finished_at": "2026-12-27T01:53:27.203Z"
+}
