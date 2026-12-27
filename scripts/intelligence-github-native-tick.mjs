@@ -598,6 +598,11 @@ export function inspectHtmlStructure(htmlFiles, readSource = path => readFileSyn
         if (top?.tag === tag) { stack.pop(); continue; }
         const ancestor = stack.map(item => item.tag).lastIndexOf(tag);
         if (ancestor >= 0) {
+          for (const unclosed of stack.slice(ancestor + 1)) {
+            if (!optionalEndTags.has(unclosed.tag)) {
+              pushError("unclosed_element", unclosed.tag, unclosed.index, tag);
+            }
+          }
           pushError("misnested_closing_tag", tag, match.index, top?.tag || null);
           stack.length = ancestor;
         } else if (!optionalEndTags.has(tag)) {
