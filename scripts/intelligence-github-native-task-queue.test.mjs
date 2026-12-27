@@ -1077,3 +1077,55 @@ test("lease recovery rejects queued-status records with partial lease metadata",
   }]);
   assert.deepEqual(readFileSync(path), before);
 }));
+
+
+test("lease recovery preserves a lease when terminal task definition conflicts", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  const completedPath = "intelligence/github-native/tasks/completed/task-001.json";
+  writeFileSync(leasedPath, JSON.stringify({
+    ...valid, status: "leased", lease_token: "expired-owner",
+    lease_expires_at: "2020-01-01T00:00:00.000Z"
+  }));
+  writeFileSync(completedPath, JSON.stringify({
+    ...valid, objective: "A different task definition with same idempotency key",
+    status: "completed", result: { success: true }
+  }));
+  const leaseBefore = readFileSync(leasedPath);
+  const terminalBefore = readFileSync(completedPath);
+  assert.deepEqual(recoverExpiredGithubNativeTaskLeases({ now: Date.now() }), [
+    { taskId: "task-001", status: "recovery_conflict" }
+  ]);
+  assert.deepEqual(readFileSync(leasedPath), leaseBefore);
+  assert.deepEqual(readFileSync(completedPath), terminalBefore);
+  const summary = githubNativeTaskQueueSummary();
+  assert.ok(summary.integrity_errors.some(error =>
+    error.reason === "lease_terminal_record_conflict"
+  ));
+}));
+
+test("active lease recovery does not retire a queued copy with conflicting task definition", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  mkdirSync("intelligence/github-native/tasks/queued", { recursive: true });
+  const leasedPath = "intelligence/github-native/tasks/leased/task-001.json";
+  const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
+  writeFileSync(leasedPath, JSON.stringify({
+    ...valid, status: "leased", attempts: 1, lease_token: "active-owner",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  writeFileSync(queuedPath, JSON.stringify({
+    ...valid, objective: "A different task definition with same idempotency key",
+    status: "queued", attempts: 0
+  }));
+  const queuedBefore = readFileSync(queuedPath);
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
+  assert.deepEqual(recovered, [{
+    taskId: "task-001", status: "recovery_conflict",
+    reason: "lease_queued_record_conflict"
+  }]);
+  assert.deepEqual(readFileSync(queuedPath), queuedBefore);
+  assert.equal(existsSync(leasedPath), true);
+}));
