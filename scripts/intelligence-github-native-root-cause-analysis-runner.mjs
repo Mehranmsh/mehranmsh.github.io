@@ -179,7 +179,7 @@ async function main() {
           testSourceSha256: body.testSourceSha256,
           failureOutputSha256: sha256(body.failureOutput),
           result: payload
-        }) + "\\n");
+        }) + "\n");
       } catch {}
     }
     return writeResult(outputPath, {
