@@ -18,6 +18,7 @@ export const TASK_ACTIONS = Object.freeze([
   "inspect_repository",
   "run_repository_tests",
   "diagnostic_finding_inspection",
+  "verify_root_cause_candidate",
   "inspect_legacy_operational_risk"
 ]);
 const SHA = /^[a-f0-9]{40}$/;
@@ -257,6 +258,25 @@ function validatePayload(actionType, payload) {
     if (keys.length !== 2 || keys.some(key => !["riskCode", "path"].includes(key)) ||
         typeof payload.riskCode !== "string" || allowed[payload.riskCode] !== payload.path) {
       return "invalid_legacy_operational_risk_scope";
+    }
+    return null;
+  }
+  if (actionType === "verify_root_cause_candidate") {
+    const expectedKeys = ["rootCauseId", "candidatePath", "sourceSha256", "evidenceLines", "testTargetPath", "failureCode"];
+    if (keys.length !== expectedKeys.length || keys.some(key => !expectedKeys.includes(key)) ||
+        !/^root-cause-[a-f0-9]{40}$/.test(payload.rootCauseId || "") ||
+        typeof payload.candidatePath !== "string" || !PATH.test(payload.candidatePath) ||
+        payload.candidatePath.split("/").some(part => !part || part === "." || part === "..") ||
+        !/\\.(?:mjs|js|cjs|py)$/i.test(payload.candidatePath) ||
+        !/^[a-f0-9]{64}$/.test(payload.sourceSha256 || "") ||
+        !Array.isArray(payload.evidenceLines) || payload.evidenceLines.length < 1 ||
+        payload.evidenceLines.length > 8 ||
+        !payload.evidenceLines.every((line, index) => Number.isSafeInteger(line) && line > 0 &&
+          (index === 0 || line > payload.evidenceLines[index - 1])) ||
+        typeof payload.testTargetPath !== "string" ||
+        !/^(?:scripts\\/.+\\.test\\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\\/test_[A-Za-z0-9_]+\\.py)$/.test(payload.testTargetPath) ||
+        !["isolated_repair_tests_failed", "repository_tests_failed"].includes(payload.failureCode)) {
+      return "invalid_root_cause_candidate_verification_payload";
     }
     return null;
   }
