@@ -340,6 +340,7 @@ export function executeGithubNativeTask(task) {
             testTargetSha256: testTarget.sha256
           },
           testVerification,
+          testFailureStillReproduced: testVerification.status === "test_failure_reproduced",
           semanticDefectConfirmed: false,
           patchAuthorized: false,
           allowedActions: []
