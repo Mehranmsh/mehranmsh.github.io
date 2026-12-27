@@ -2033,6 +2033,7 @@ test("root-cause verification task rechecks exact source provenance without sema
   const { createHash } = await import("node:crypto");
   const { executeGithubNativeTask } = await import("./intelligence-github-native-task-executor.mjs");
   const { createGithubNativeTask, validateGithubNativeTask } = await import("./intelligence-github-native-task-queue.mjs");
+  const { listOperationalRiskReviews } = await import("./intelligence-github-native-risk-review.mjs");
   const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-task-executor-"));
   const previous = process.cwd();
   const previousSha = process.env.GITHUB_SHA;
@@ -2078,6 +2079,7 @@ test("root-cause verification task rechecks exact source provenance without sema
     assert.equal(result.evidence.testVerification.status, "not_reproduced");
     assert.equal(result.evidence.reviewRecordUpdate.success, true);
     assert.equal(JSON.parse(readFileSync(reviewPath, "utf8")).candidate_task_verification.test_status, "not_reproduced");
+    assert.equal(listOperationalRiskReviews().records[0].candidate_task_verification.test_status, "not_reproduced");
     assert.equal(result.evidence.semanticDefectConfirmed, false);
     assert.equal(result.evidence.patchAuthorized, false);
     assert.deepEqual(result.evidence.allowedActions, []);
