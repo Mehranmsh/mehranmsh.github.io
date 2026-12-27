@@ -594,7 +594,7 @@ export function persistGithubNativeRootCauseReview({
     throw new TypeError("invalid_root_cause_review_failure_code");
   }
   if (typeof testTargetPath !== "string" ||
-      !/^(?:scripts\\/.+\\.test\\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\\/test_[A-Za-z0-9_]+\\.py)$/.test(testTargetPath)) {
+      !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(testTargetPath)) {
     throw new TypeError("invalid_root_cause_review_test_target");
   }
   if (!Number.isFinite(Date.parse(observedAt)) || !analysis || typeof analysis !== "object" ||
@@ -629,7 +629,7 @@ export function persistGithubNativeRootCauseReview({
     };
   });
   const id = "root-cause-" + createHash("sha256")
-    .update(baseSha + "\\n" + requestId).digest("hex").slice(0, 40);
+    .update(baseSha + "\n" + requestId).digest("hex").slice(0, 40);
   for (const status of ["queued", "awaiting_merge", "completed", "failed", "review_required"]) {
     const existing = listGithubNativeMissions(status).find(entry => entry.mission?.id === id);
     if (existing) return { created: false, status, missionId: id, path: existing.path };
