@@ -257,13 +257,14 @@ test("stale-base retirement does not publish a terminal failure over an active l
   assert.equal(existsSync("intelligence/github-native/tasks/queued/task-001.json"), false);
 }));
 
-test("invalid-task retirement does not publish a terminal failure over an active lease", () => isolated(() => {
+test("invalid queued duplicate is preserved when its active lease has a conflicting task definition", () => isolated(() => {
   const original = task();
   enqueueGithubNativeTask(original);
   const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
   const leasePath = "intelligence/github-native/tasks/leased/task-001.json";
   const malformed = { ...original, requires_d1: true };
   writeFileSync(queuedPath, JSON.stringify(malformed));
+  const queuedBefore = readFileSync(queuedPath);
   writeFileSync(leasePath, JSON.stringify({
     ...original, status: "leased", attempts: 1, lease_token: "active-worker",
     lease_expires_at: new Date(Date.now() + 60_000).toISOString()
@@ -271,7 +272,8 @@ test("invalid-task retirement does not publish a terminal failure over an active
   assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
   assert.equal(existsSync("intelligence/github-native/tasks/failed/task-001.json"), false);
   assert.equal(JSON.parse(readFileSync(leasePath, "utf8")).lease_token, "active-worker");
-  assert.equal(existsSync(queuedPath), false);
+  assert.equal(existsSync(queuedPath), true);
+  assert.deepEqual(readFileSync(queuedPath), queuedBefore);
 }));
 
 test("stale-base retirement preserves an existing completed terminal record", () => isolated(() => {
