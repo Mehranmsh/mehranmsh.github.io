@@ -1101,7 +1101,7 @@ test("confirmed missing-script diagnostics return the owner hash and exact refer
 });
 
 
-test("same-base failed repair identity blocks duplicate intake but a new base can retry", () => {
+test("same-base failed repair blocks duplicates but permits one retry after an isolated-suite failure", () => {
   const baseSha = "a".repeat(40);
   const verification = {
     status: "confirmed", base_sha: baseSha,
@@ -1135,6 +1135,29 @@ test("same-base failed repair identity blocks duplicate intake but a new base ca
       ]
     }
   }), false);
+
+  const transientFailure = {
+    mission: {
+      status: "failed", base_sha: baseSha,
+      diagnostic_verification: verification,
+      outcome: { error: "isolated_repository_tests_not_verified_pass:transient" }
+    }
+  };
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic([transientFailure], {
+    baseSha, diagnosticVerification: verification
+  }), false, "one isolated-suite failure permits one fresh bounded attempt");
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic([transientFailure, transientFailure], {
+    baseSha, diagnosticVerification: verification
+  }), true, "a second isolated-suite failure closes the retry gate");
+  const permanentFailure = {
+    mission: {
+      ...transientFailure.mission,
+      outcome: { error: "patch_generation_failed" }
+    }
+  };
+  assert.equal(hasFailedGithubNativeRepairForDiagnostic([permanentFailure], {
+    baseSha, diagnosticVerification: verification
+  }), true, "non-test failures remain fail-closed");
 });
 
 
