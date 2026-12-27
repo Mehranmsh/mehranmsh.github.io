@@ -456,6 +456,7 @@ export function listOperationalRiskReviews({ root = "intelligence/github-native/
       repair_disposition: record.analysis?.repair_disposition || null,
       candidate_verifications: Array.isArray(record.candidate_verifications) ? record.candidate_verifications : [],
       candidate_evidence_verified_at: record.candidate_evidence_verified_at || null,
+      candidate_task_verification: record.candidate_task_verification || null,
       semantic_defect_confirmed: record.semantic_defect_confirmed === true,
       verification_task_id: record.verification_task_id || null,
       verification_task_enqueue_status: record.verification_task_enqueue_status || null,
