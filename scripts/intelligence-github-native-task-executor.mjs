@@ -361,6 +361,7 @@ export function executeGithubNativeTask(task) {
           evidenceLines: [...payload.evidenceLines], lineCount,
           testTargetSha256: testTarget.sha256
         },
+        sourceProvenanceVerified,
         testVerification,
         testFailureStillReproduced: testVerification.status === "test_failure_reproduced",
         semanticDefectConfirmed: false,
