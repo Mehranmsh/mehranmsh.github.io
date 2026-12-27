@@ -2147,7 +2147,8 @@ test("pairs an unclassified reproduced test failure with same-SHA source identit
     baseSha, findings, diagnosticVerification: resolved.repair_verification
   });
   assert.equal(planned.skipped, false);
-  assert.deepEqual(planned.mission.scope.patch_target_paths, [sourceTargetPath]);
+  assert.equal(planned.mission.scope.patch_target_path, sourceTargetPath);
+  assert.equal(planned.mission.scope.patch_target_paths, undefined);
   assert.equal(planned.mission.scope.ai_patch_allowed, true);
   assert.equal(planned.mission.ai_required, true);
   assert.equal(planned.mission.d1_required, false);
