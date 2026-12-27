@@ -197,7 +197,7 @@ test("test-authoring lane permits only test files under approved roots without w
 });
 
 
-test("control-plane recovery lane is limited to exact repair-engine modules and one-file bounded patches", () => {
+test("control-plane recovery lane covers exact repair-engine and autonomy-diagnostic modules with one-file bounded patches", () => {
   const allowed = [
     "scripts/intelligence-github-native-queue.mjs",
     "scripts/intelligence-github-native-repair-runner.mjs",
@@ -205,7 +205,14 @@ test("control-plane recovery lane is limited to exact repair-engine modules and 
     "scripts/intelligence-github-native-patch-generation.mjs",
     "scripts/intelligence-patch-generation-service.mjs",
     "scripts/intelligence-patch-artifact.mjs",
-    "scripts/intelligence-patch-apply.mjs"
+    "scripts/intelligence-patch-apply.mjs",
+    "scripts/intelligence-diagnostic-clustering.mjs",
+    "scripts/intelligence-executor-diagnostics.mjs",
+    "scripts/intelligence-failure-stage.mjs",
+    "scripts/intelligence-github-native-failure-diagnostics.mjs",
+    "scripts/intelligence-github-native-tick.mjs",
+    "scripts/intelligence-repair-routing.mjs",
+    "scripts/intelligence-scheduler-diagnostics.mjs"
   ];
   for (const target of allowed) {
     assert.equal(isAllowedControlPlaneRecoveryTarget(target), true, target);
