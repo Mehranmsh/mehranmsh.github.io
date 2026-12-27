@@ -995,3 +995,36 @@ test("queue summary identifies malformed and expired lease metadata", () => isol
     error.status === "leased" && error.name === "expired-lease" &&
     error.reason === "expired_lease_requires_recovery"));
 }));
+
+
+test("queue summary diagnoses lease recovery collisions without mutating any queue record", () => isolated(() => {
+  const original = task({ id: "lease-audit-collision", idempotency_key: "lease-audit-collision-key" });
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/lease-audit-collision.json";
+  const queuedBytes = readFileSync(queuedPath);
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  const lease = {
+    ...original, status: "leased", lease_token: "lease-audit-token",
+    lease_expires_at: "2027-01-01T00:00:00.000Z"
+  };
+  const leasePath = "intelligence/github-native/tasks/leased/lease-audit-collision.json";
+  writeFileSync(leasePath, JSON.stringify(lease));
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  const terminalPath = "intelligence/github-native/tasks/completed/lease-audit-collision.json";
+  writeFileSync(terminalPath, JSON.stringify({
+    ...original, idempotency_key: "different-idempotency-key", status: "completed"
+  }));
+  const leaseBytes = readFileSync(leasePath);
+  const terminalBytes = readFileSync(terminalPath);
+
+  const summary = githubNativeTaskQueueSummary({ now: Date.parse("2026-12-27T00:00:00.000Z") });
+  assert.ok(summary.integrity_errors.some(error =>
+    error.status === "leased" && error.name === "lease-audit-collision" &&
+    error.reason === "lease_terminal_record_conflict" && error.conflicting_status === "completed"));
+  assert.ok(summary.integrity_errors.some(error =>
+    error.status === "leased" && error.name === "lease-audit-collision" &&
+    error.reason === "lease_queued_copy_pending_reconciliation" && error.lease_state === "active"));
+  assert.deepEqual(readFileSync(queuedPath), queuedBytes);
+  assert.deepEqual(readFileSync(leasePath), leaseBytes);
+  assert.deepEqual(readFileSync(terminalPath), terminalBytes);
+}));
