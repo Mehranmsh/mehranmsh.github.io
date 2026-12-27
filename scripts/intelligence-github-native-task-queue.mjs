@@ -566,6 +566,33 @@ export function enqueueGithubNativeTask(input) {
   return { created: true, duplicate: false, taskId: task.id, status: "queued", path };
 }
 
+export function classifyGithubNativeTaskLeaseRecovery(task, { now = Date.now() } = {}) {
+  if (!task || typeof task !== "object" || Array.isArray(task)) {
+    return { safe: false, reason: "lease_record_invalid" };
+  }
+  const hasLeaseToken = typeof task.lease_token === "string" && task.lease_token.length > 0;
+  const hasLeaseMetadata = (task.lease_token !== undefined && task.lease_token !== null) ||
+    (task.lease_expires_at !== undefined && task.lease_expires_at !== null);
+  const expiry = Date.parse(task.lease_expires_at || "");
+  if (task.status === "queued") {
+    if (hasLeaseMetadata) {
+      return { safe: false, reason: "incomplete_claim_lease_metadata_conflict" };
+    }
+    return { safe: true, action: "recover_incomplete_claim", reason: "incomplete_claim_recovered" };
+  }
+  if (task.status !== "leased") {
+    return { safe: false, reason: "task_status_or_filename_mismatch" };
+  }
+  if (!Number.isFinite(expiry)) {
+    return { safe: false, reason: "lease_expiry_invalid" };
+  }
+  if (expiry > now) {
+    if (!hasLeaseToken) return { safe: false, reason: "lease_token_missing" };
+    return { safe: true, action: "preserve_active_lease", reason: "lease_active" };
+  }
+  return { safe: true, action: "recover_expired_lease", reason: "lease_expired" };
+}
+
 export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) {
   ensureDirs();
   const recovered = [];
@@ -617,10 +644,12 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       recovered.push({ taskId: task.id, status: "recovery_conflict" });
       continue;
     }
-    const expiry = Date.parse(task.lease_expires_at || "");
-    const leaseIsValid = typeof task.lease_token === "string" && task.lease_token.length > 0 &&
-      Number.isFinite(expiry) && expiry > now;
-    if (leaseIsValid) {
+    const recovery = classifyGithubNativeTaskLeaseRecovery(task, { now });
+    if (!recovery.safe) {
+      recovered.push({ taskId: task.id, status: "recovery_conflict", reason: recovery.reason });
+      continue;
+    }
+    if (recovery.action === "preserve_active_lease") {
       // A crash immediately after exclusive lease publication can leave the
       // original queued file beside the live lease. Retire only an exact
       // identity match; never delete a conflicting or non-queued record.
@@ -629,12 +658,12 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
         let queued;
         try { queued = readJson(queuedPath); }
         catch {
-          recovered.push({ taskId: task.id, status: "recovery_conflict" });
+          recovered.push({ taskId: task.id, status: "recovery_conflict", reason: "lease_queued_record_unreadable" });
           continue;
         }
         if (queued.id !== task.id || queued.idempotency_key !== task.idempotency_key ||
             queued.status !== "queued") {
-          recovered.push({ taskId: task.id, status: "recovery_conflict" });
+          recovered.push({ taskId: task.id, status: "recovery_conflict", reason: "lease_queued_record_conflict" });
           continue;
         }
         unlinkSync(queuedPath);
@@ -644,7 +673,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     const nextStatus = task.attempts >= task.max_attempts ? "failed" : "queued";
     const next = {
       ...task, status: nextStatus,
-      last_error_code: task.lease_token ? "lease_expired" : "incomplete_claim_recovered",
+      last_error_code: recovery.reason,
       lease_token: null, lease_expires_at: null
     };
     const destination = join(dir(nextStatus), task.id + ".json");
