@@ -889,6 +889,6 @@ test("queue summary identifies malformed and expired lease metadata", () => isol
   }));
   const summary = githubNativeTaskQueueSummary({ now: Date.parse("2026-12-27T00:00:00.000Z") });
   assert.ok(summary.integrity_errors.some(error =>
-    error.status === "leased" && error.name === "expired-lease.json" &&
+    error.status === "leased" && error.name === "expired-lease" &&
     error.reason === "expired_lease_requires_recovery"));
 }));
