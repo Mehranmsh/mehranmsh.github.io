@@ -2059,7 +2059,7 @@ test("root-cause verification task rechecks exact source provenance without sema
     });
     assert.equal(validateGithubNativeTask(task).valid, true);
     const result = executeGithubNativeTask(task);
-    assert.equal(result.success, true);
+    assert.equal(result.success, true, JSON.stringify(result));
     assert.equal(result.evidence.verification.status, "source_provenance_verified_not_semantic");
     assert.equal(result.evidence.semanticDefectConfirmed, false);
     assert.equal(result.evidence.patchAuthorized, false);
