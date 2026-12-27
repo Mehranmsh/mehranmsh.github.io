@@ -751,11 +751,50 @@ export function failGithubNativeTask(taskId, leaseToken, errorCode, detail = "")
   });
 }
 
-export function githubNativeTaskQueueSummary() {
+function auditTaskQueueRecords(scans, now = Date.now()) {
+  const integrityErrors = [];
+  const taskIds = new Map();
+  const idempotencyKeys = new Map();
+  for (const status of TASK_STATUSES) {
+    for (const path of scans[status].paths) {
+      let record;
+      try { record = readJson(path); }
+      catch { continue; }
+      const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
+      if (record.id !== name) integrityErrors.push({ status, name, reason: "task_filename_identity_mismatch" });
+      const priorId = taskIds.get(record.id);
+      if (priorId && priorId.status !== status) integrityErrors.push({
+        status, name, reason: "duplicate_task_id_across_statuses", conflicting_status: priorId.status
+      });
+      else if (!priorId) taskIds.set(record.id, { status, name });
+      if (typeof record.idempotency_key === "string" && record.idempotency_key) {
+        const priorKey = idempotencyKeys.get(record.idempotency_key);
+        if (priorKey && priorKey.id !== record.id) integrityErrors.push({
+          status, name, reason: "duplicate_task_idempotency_key", conflicting_task_id: priorKey.id
+        });
+        else if (!priorKey) idempotencyKeys.set(record.idempotency_key, { id: record.id, status, name });
+      }
+      if (status === "leased") {
+        const expiry = Date.parse(record.lease_expires_at || "");
+        if (typeof record.lease_token !== "string" || !record.lease_token || !Number.isFinite(expiry)) {
+          integrityErrors.push({ status, name, reason: "invalid_lease_metadata" });
+        } else if (expiry <= now) {
+          integrityErrors.push({ status, name, reason: "expired_lease_requires_recovery" });
+        }
+      }
+    }
+  }
+  return integrityErrors;
+}
+
+export function githubNativeTaskQueueSummary({ now = Date.now() } = {}) {
   ensureDirs();
   const scans = Object.fromEntries(TASK_STATUSES.map(status => [status, scanTaskFiles(status)]));
   const summary = Object.fromEntries(TASK_STATUSES.map(status => [status, scans[status].paths.length]));
-  const integrityErrors = TASK_STATUSES.flatMap(status => scans[status].errors);
+  const integrityErrors = [
+    ...TASK_STATUSES.flatMap(status => scans[status].errors),
+    ...auditTaskQueueRecords(scans, now)
+  ];
   if (integrityErrors.length) summary.integrity_errors = integrityErrors;
   return summary;
 }

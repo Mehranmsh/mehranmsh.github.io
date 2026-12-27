@@ -859,3 +859,36 @@ test("task queue refuses symlinked status directories before reading or writing 
   assert.throws(() => githubNativeTaskQueueSummary(), /unsafe_task_queue_directory/);
   assert.deepEqual(readdirSync("outside-queue"), []);
 }));
+
+test("queue summary detects duplicate identities and idempotency keys across states", () => isolated(() => {
+  const first = task({ id: "duplicate-id", idempotency_key: "shared-idempotency-key" });
+  enqueueGithubNativeTask(first);
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/completed/duplicate-id.json",
+    JSON.stringify({ ...first, status: "completed" }));
+  const second = task({ id: "different-id", idempotency_key: "shared-idempotency-key" });
+  writeFileSync("intelligence/github-native/tasks/queued/different-id.json", JSON.stringify(second));
+  const summary = githubNativeTaskQueueSummary();
+  assert.ok(summary.integrity_errors.some(error =>
+    error.reason === "duplicate_task_id_across_statuses" &&
+    error.name === "duplicate-id" && error.conflicting_status === "queued"));
+  assert.ok(summary.integrity_errors.some(error =>
+    error.reason === "duplicate_task_idempotency_key" &&
+    error.name === "duplicate-id" && error.conflicting_task_id === "different-id"));
+}));
+
+test("queue summary identifies malformed and expired lease metadata", () => isolated(() => {
+  const original = task({ id: "expired-lease", idempotency_key: "expired-lease-key" });
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/expired-lease.json";
+  const queued = JSON.parse(readFileSync(queuedPath, "utf8"));
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/expired-lease.json", JSON.stringify({
+    ...queued, status: "leased", lease_token: "expired-token",
+    lease_expires_at: "2020-01-01T00:00:00.000Z"
+  }));
+  const summary = githubNativeTaskQueueSummary({ now: Date.parse("2026-12-27T00:00:00.000Z") });
+  assert.ok(summary.integrity_errors.some(error =>
+    error.status === "leased" && error.name === "expired-lease" &&
+    error.reason === "expired_lease_requires_recovery"));
+}));
