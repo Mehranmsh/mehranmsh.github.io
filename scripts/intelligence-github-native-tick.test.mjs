@@ -2036,7 +2036,9 @@ test("root-cause verification task rechecks exact source provenance without sema
   const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-task-executor-"));
   const previous = process.cwd();
   const previousSha = process.env.GITHUB_SHA;
-  const baseSha = "a".repeat(40);
+  const { spawnSync } = await import("node:child_process");
+  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: previous, encoding: "utf8" });
+  const baseSha = head.status === 0 ? head.stdout.trim() : (previousSha || "a".repeat(40));
   try {
     process.chdir(root);
     process.env.GITHUB_SHA = baseSha;
