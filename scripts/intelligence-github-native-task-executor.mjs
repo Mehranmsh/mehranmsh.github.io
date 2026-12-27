@@ -11,6 +11,7 @@ import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repa
 import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences, extractCssAssetReferences, extractInlineHtmlStyles, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
 import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
+import { persistRootCauseCandidateVerificationResult } from "./intelligence-github-native-risk-review.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -291,20 +292,32 @@ export function executeGithubNativeTask(task) {
       return { success: quality.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...quality } };
     }
     case "verify_root_cause_candidate": {
+      const payload = task.payload;
+      const persistReviewResult = (success, evidence) => {
+        const reviewRecordUpdate = persistRootCauseCandidateVerificationResult({ task, success, evidence });
+        return { success, evidence: { ...evidence, reviewRecordUpdate } };
+      };
       const currentBaseSha = checkedOutSha();
       if (currentBaseSha !== task.base_sha) {
-        return { success: false, evidence: { verified: true, baseSha: task.base_sha,
+        return persistReviewResult(false, {
+          verified: true, baseSha: task.base_sha,
+          rootCauseId: payload.rootCauseId, candidatePath: payload.candidatePath,
+          testTargetPath: payload.testTargetPath,
           verification: { status: "stale_checkout_sha", currentBaseSha },
-          semanticDefectConfirmed: false, patchAuthorized: false } };
+          semanticDefectConfirmed: false, patchAuthorized: false, allowedActions: []
+        });
       }
-      const payload = task.payload;
       const snapshot = inspect([payload.candidatePath, payload.testTargetPath], { ignoreMissing: true });
       const candidate = snapshot.files.find(file => file.path === payload.candidatePath);
       const testTarget = snapshot.files.find(file => file.path === payload.testTargetPath);
       if (!candidate || !testTarget) {
-        return { success: false, evidence: { verified: true, baseSha: task.base_sha,
+        return persistReviewResult(false, {
+          verified: true, baseSha: task.base_sha,
+          rootCauseId: payload.rootCauseId, candidatePath: payload.candidatePath,
+          testTargetPath: payload.testTargetPath,
           verification: { status: "inconclusive_missing_candidate_or_test", candidateFound: Boolean(candidate), testTargetFound: Boolean(testTarget) },
-          semanticDefectConfirmed: false, patchAuthorized: false } };
+          semanticDefectConfirmed: false, patchAuthorized: false, allowedActions: []
+        });
       }
       const sourceBytes = readFileSync(safeFile(payload.candidatePath));
       const sourceSha256 = createHash("sha256").update(sourceBytes).digest("hex");
@@ -325,27 +338,24 @@ export function executeGithubNativeTask(task) {
         testVerification.status === "test_failure_reproduced" ? "candidate_provenance_verified_test_failure_reproduced" :
         testVerification.status === "not_reproduced" ? "candidate_provenance_verified_test_not_reproduced" :
         "candidate_provenance_verified_test_inconclusive";
-      return {
-        success: verified,
-        evidence: {
-          verified: true, baseSha: task.base_sha,
-          rootCauseId: payload.rootCauseId,
-          failureCode: payload.failureCode,
-          candidatePath: payload.candidatePath,
-          testTargetPath: payload.testTargetPath,
-          verification: {
-            status: verificationStatus,
-            sourceSha256, expectedSourceSha256: payload.sourceSha256, validUtf8,
-            evidenceLines: [...payload.evidenceLines], lineCount,
-            testTargetSha256: testTarget.sha256
-          },
-          testVerification,
-          testFailureStillReproduced: testVerification.status === "test_failure_reproduced",
-          semanticDefectConfirmed: false,
-          patchAuthorized: false,
-          allowedActions: []
-        }
-      };
+      return persistReviewResult(verified, {
+        verified: true, baseSha: task.base_sha,
+        rootCauseId: payload.rootCauseId,
+        failureCode: payload.failureCode,
+        candidatePath: payload.candidatePath,
+        testTargetPath: payload.testTargetPath,
+        verification: {
+          status: verificationStatus,
+          sourceSha256, expectedSourceSha256: payload.sourceSha256, validUtf8,
+          evidenceLines: [...payload.evidenceLines], lineCount,
+          testTargetSha256: testTarget.sha256
+        },
+        testVerification,
+        testFailureStillReproduced: testVerification.status === "test_failure_reproduced",
+        semanticDefectConfirmed: false,
+        patchAuthorized: false,
+        allowedActions: []
+      });
     }
     case "diagnostic_finding_inspection": {
       // A missing exact target is evidence for an inconclusive batch, not a
