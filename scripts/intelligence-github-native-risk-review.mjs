@@ -130,7 +130,21 @@ export function listOperationalRiskReviews({ root = "intelligence/github-native/
     if (!record || typeof record.id !== "string" || !REVIEW_STATUSES.has(record.status) || entry.name !== record.id + ".json") {
       throw new Error("invalid_review_record:" + entry.name);
     }
-    records.push({ id: record.id, status: record.status, risk_code: record.risk_code, source_path: record.source_path, latest_base_sha: record.latest_base_sha, occurrences: record.occurrences, last_seen_at: record.last_seen_at });
+    records.push({
+      id: record.id, status: record.status,
+      review_type: record.source === "github_native_root_cause_analysis" ? "root_cause_analysis" : "operational_risk",
+      risk_code: record.risk_code || null,
+      source_path: record.source_path || record.test_target_path || null,
+      latest_base_sha: record.latest_base_sha || record.base_sha || null,
+      occurrences: Number.isSafeInteger(record.occurrences) ? record.occurrences : 1,
+      last_seen_at: record.last_seen_at || record.observed_at || null,
+      analysis_summary: record.analysis?.summary || null,
+      candidate_targets: Array.isArray(record.analysis?.candidate_targets)
+        ? record.analysis.candidate_targets.map(target => target.path).filter(path => typeof path === "string")
+        : [],
+      repair_disposition: record.analysis?.repair_disposition || null,
+      patch_authorized: record.patch_authorized === true
+    });
   }
   records.sort((a, b) => a.status.localeCompare(b.status) || a.id.localeCompare(b.id));
   return { success: true, count: records.length, records };
