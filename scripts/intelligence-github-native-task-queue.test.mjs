@@ -874,7 +874,7 @@ test("queue summary detects duplicate identities and idempotency keys across sta
     error.name === "duplicate-id" && error.conflicting_status === "queued"));
   assert.ok(summary.integrity_errors.some(error =>
     error.reason === "duplicate_task_idempotency_key" &&
-    error.name === "different-id" && error.conflicting_task_id === "duplicate-id"));
+    error.name === "duplicate-id" && error.conflicting_task_id === "different-id"));
 }));
 
 test("queue summary identifies malformed and expired lease metadata", () => isolated(() => {
