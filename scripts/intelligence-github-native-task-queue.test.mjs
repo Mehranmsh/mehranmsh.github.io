@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { executeGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -839,3 +839,23 @@ test("root-cause candidate verification tasks bind the original failure evidence
   };
   assert.equal(validateGithubNativeTask(malformed).reason, "invalid_root_cause_candidate_verification_payload");
 });
+
+test("unexpected queue artifacts are reported without blocking healthy tasks", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "healthy-artifact-peer", idempotency_key: "healthy-artifact-peer-key" }));
+  writeFileSync("intelligence/github-native/tasks/queued/orphan.tmp", "interrupted atomic write");
+  const summary = githubNativeTaskQueueSummary();
+  assert.ok(summary.integrity_errors.some(error =>
+    error.status === "queued" && error.name === "orphan.tmp" &&
+    error.reason === "unexpected_task_directory_entry"));
+  const claim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(claim.task.id, "healthy-artifact-peer");
+}));
+
+test("task queue refuses symlinked status directories before reading or writing through them", () => isolated(() => {
+  mkdirSync("intelligence/github-native/tasks", { recursive: true });
+  mkdirSync("outside-queue", { recursive: true });
+  symlinkSync(join(process.cwd(), "outside-queue"),
+    "intelligence/github-native/tasks/queued", "dir");
+  assert.throws(() => githubNativeTaskQueueSummary(), /unsafe_task_queue_directory/);
+  assert.deepEqual(readdirSync("outside-queue"), []);
+}));

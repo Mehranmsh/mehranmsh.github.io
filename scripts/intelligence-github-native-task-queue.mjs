@@ -27,7 +27,29 @@ const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
 const PATH = /^(?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9._/-]{1,180}|(?:ai-singer|engine)\/[A-Za-z0-9._/-]{1,180}\.py|(?:index|social|nexus|ai|services|music-studio)\.html)$/i;
 
 function dir(status) { return join(TASK_ROOT, status); }
-function ensureDirs() { for (const status of TASK_STATUSES) mkdirSync(dir(status), { recursive: true }); }
+function ensureSafeDirectory(path) {
+  let current = "";
+  for (const part of path.split(/[\\/]/).filter(Boolean)) {
+    current = current ? join(current, part) : part;
+    let stat;
+    try { stat = lstatSync(current); }
+    catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      try { mkdirSync(current); }
+      catch (mkdirError) {
+        if (mkdirError?.code !== "EEXIST") throw mkdirError;
+      }
+      stat = lstatSync(current);
+    }
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new Error("unsafe_task_queue_directory");
+    }
+  }
+}
+function ensureDirs() {
+  ensureSafeDirectory(TASK_ROOT);
+  for (const status of TASK_STATUSES) ensureSafeDirectory(dir(status));
+}
 function readJson(path) { return JSON.parse(readFileSync(path, "utf8")); }
 function writeAtomic(path, value) {
   const temp = path + "." + randomUUID() + ".tmp";
@@ -46,10 +68,27 @@ function writeAtomicExclusive(path, value) {
   }
 }
 function scanTaskFiles(status) {
-  if (!existsSync(dir(status))) return { paths: [], errors: [] };
   const paths = [];
   const errors = [];
-  for (const name of readdirSync(dir(status)).filter(name => name.endsWith(".json")).sort()) {
+  let names;
+  try {
+    const directoryStat = lstatSync(dir(status));
+    if (directoryStat.isSymbolicLink() || !directoryStat.isDirectory()) {
+      throw new Error("task_status_directory_not_regular_directory");
+    }
+    names = readdirSync(dir(status)).sort();
+  } catch (error) {
+    return { paths, errors: [{
+      status, name: "<directory>",
+      reason: error?.code === "ENOENT" ? "task_status_directory_missing" :
+        String(error?.message || error).slice(0, 160)
+    }] };
+  }
+  for (const name of names) {
+    if (!name.endsWith(".json")) {
+      errors.push({ status, name, reason: "unexpected_task_directory_entry" });
+      continue;
+    }
     const path = join(dir(status), name);
     try {
       const stat = lstatSync(path);
