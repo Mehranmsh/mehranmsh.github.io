@@ -184,7 +184,7 @@ export function verifyRootCauseCandidateEvidence({
     const bytes = readFileSync(realFile);
     const actualSha256 = createHash("sha256").update(bytes).digest("hex");
     const text = bytes.toString("utf8");
-    const lineCount = text.length ? text.split(/\\r?\\n/).length : 0;
+    const lineCount = text.length ? text.split(/\r?\n/).length : 0;
     const evidenceLines = Array.isArray(candidate.evidence_lines) ? candidate.evidence_lines : [];
     if (actualSha256 !== candidate.source_sha256) {
       verifications.push({ path: candidatePath, outcome: "source_hash_mismatch", expected_sha256: candidate.source_sha256, actual_sha256: actualSha256 });
@@ -383,7 +383,12 @@ if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
   } else if (command === "disposition") {
     if (!/^[0-9a-fA-F-]{36}$/.test(args[4] || "")) throw new TypeError("attestation_nonce_required");
     result = applyOperationalRiskDisposition({ root, riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], attestationNonce: args[4], rationale: args.slice(5).join(" ") });
-  } else if (command === "root-cause-verify") {\n    result = verifyRootCauseCandidateEvidence({ root, rootCauseId: args[0], currentBaseSha: args[1], checkoutRoot: process.env.MEHRAN_CHECKOUT_ROOT || process.cwd() });\n  } else if (command === "root-cause-disposition") {\n    if (!/^[0-9a-fA-F-]{36}$/.test(args[5] || "")) throw new TypeError("attestation_nonce_required");\n    result = applyRootCauseReviewDisposition({ root, rootCauseId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], candidatePath: args[4], attestationNonce: args[5], rationale: args.slice(6).join(" ") });\n  } else if (command === "list") {
+  } else if (command === "root-cause-verify") {
+    result = verifyRootCauseCandidateEvidence({ root, rootCauseId: args[0], currentBaseSha: args[1], checkoutRoot: process.env.MEHRAN_CHECKOUT_ROOT || process.cwd() });
+  } else if (command === "root-cause-disposition") {
+    if (!/^[0-9a-fA-F-]{36}$/.test(args[5] || "")) throw new TypeError("attestation_nonce_required");
+    result = applyRootCauseReviewDisposition({ root, rootCauseId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], candidatePath: args[4], attestationNonce: args[5], rationale: args.slice(6).join(" ") });
+  } else if (command === "list") {
     result = listOperationalRiskReviews({ root });
   } else {
     throw new Error("usage: risk-review.mjs list | record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <attestation-nonce> <rationale> | root-cause-verify <root-cause-id> <current-base-sha> | root-cause-disposition <root-cause-id> <decision> <reviewer> <expected-base-sha> <candidate-path> <attestation-nonce> <rationale>");
