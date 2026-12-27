@@ -47,9 +47,10 @@ function makeEvidenceFile(root, path, maxChars) {
   if (!absolute) return null;
   const source = readFileSync(absolute, "utf8");
   const truncated = source.length > maxChars;
-  const content = truncated
-    ? source.slice(0, Math.floor(maxChars * 0.8)) + "\n/* excerpt truncated */\n" + source.slice(-Math.floor(maxChars * 0.2))
-    : source;
+  // Keep excerpts anchored at byte/line zero. Concatenating a tail excerpt
+  // shifts its line numbers and makes model-cited evidence point at the wrong
+  // lines in the immutable source file. A prefix preserves exact source lines.
+  const content = truncated ? source.slice(0, maxChars) : source;
   return {
     path, sourceSha256: sha256(source), content, contentSha256: sha256(content), truncated
   };
