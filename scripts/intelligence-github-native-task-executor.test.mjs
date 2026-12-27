@@ -810,8 +810,12 @@ test("root-cause candidate executor supports causality only when the same failur
     cwd: process.cwd(), encoding: "utf8", env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
   });
   const baselineOutput = String(baselineRun.stdout || "") + "\n" + String(baselineRun.stderr || "");
-  const total = Number(baselineOutput.match(/^# tests (\d+)$/m)?.[1]);
-  const failed = Number(baselineOutput.match(/^# fail (\d+)$/m)?.[1]);
+  const summaryNumber = label => {
+    const match = baselineOutput.match(new RegExp("^(?:#|ℹ) " + label + " (\\d+)$", "m"));
+    return match ? Number(match[1]) : 0;
+  };
+  const total = summaryNumber("tests");
+  const failed = summaryNumber("fail");
   const baselineFailureEvidence = buildRootCauseFailureEvidence({
     output: baselineOutput, failureClass: "type_error", total, failed
   });
