@@ -113,7 +113,7 @@ async function main() {
     .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
     .slice(-3500);
   const body = {
-    baseSha, requestId, failureCode, testTargetPath,
+    baseSha, requestId: sha256(baseSha + ":" + testTargetPath + ":" + testFile.sourceSha256), failureCode, testTargetPath,
     testSourceSha256: testFile.sourceSha256,
     failureClass: String(testCheck.failureClass || "test_failure_unclassified"),
     testSummary: { total: testCheck.total,
