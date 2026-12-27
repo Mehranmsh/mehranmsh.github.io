@@ -642,6 +642,38 @@ test("does not create generic repair inspection tasks when only non-repairable t
   }
 });
 
+test("does not route unsupported HTML media findings into the bounded repair lane", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-html-media-not-repairable-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "0", diagnostics: {
+      baseSha: "e".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "html_media_target_missing",
+        maxSeverity: "high",
+        findingCodes: ["html_media_target_missing"],
+        affectedTargets: ["pages/home.html"],
+        findingTargets: [{
+          code: "html_media_target_missing",
+          targetPath: "pages/home.html",
+          referencedTargetPath: "assets/media/missing.webp",
+          referenceSource: "<img src=assets/media/missing.webp>",
+          referenceIndex: 1,
+          referenceTag: "img",
+          referenceAttribute: "src",
+          severity: "high"
+        }]
+      }]
+    }});
+    assert.equal(result.queued, false);
+    assert.equal(result.reason, "no_actionable_path_scoped_finding");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("queues fixed-scope operational risk inspections even when no finding groups exist", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-operational-risk-bridge-"));
