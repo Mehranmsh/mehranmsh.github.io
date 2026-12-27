@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
 import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
-import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
+import { createGithubNativeTask, enqueueGithubNativeTask, MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } from "./intelligence-github-native-task-queue.mjs";
 
 // Keep producer paths identical to the queue envelope allowlist.
 function isQueueInspectionPath(path) {
@@ -407,12 +407,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
       !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
-  // Generic path-scoped findings can be verified in small same-code batches.
-  // Rotate across the complete target set instead of silently processing only
-  // the first file in a large diagnostic group.
+  // Generic path-scoped findings are verified in bounded same-code batches.
+  // Keep the batch cap aligned with the queue envelope and the executor's
+  // bounded test/inspection workload; rotate across every target without
+  // silently discarding the remainder.
   const genericAiBatches = exactCode === genericFindingCode
-    ? Array.from({ length: Math.ceil(exactTargets.length / 4) }, (_, index) =>
-        exactTargets.slice(index * 4, index * 4 + 4))
+    ? Array.from({ length: Math.ceil(exactTargets.length / MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE) }, (_, index) =>
+        exactTargets.slice(index * MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE,
+          index * MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE + MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE))
     : [];
   const selectedGenericBatchIndex = genericAiBatches.length
     ? Number(BigInt(runId) % BigInt(genericAiBatches.length)) : 0;

@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
+export const MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE = 40;
 export const TASK_ROOT = "intelligence/github-native/tasks";
 export const TASK_STATUSES = Object.freeze(["queued", "leased", "completed", "failed"]);
 export const TASK_ACTIONS = Object.freeze([
@@ -318,15 +319,17 @@ function validatePayload(actionType, payload) {
     const importFinding = payload.diagnostic.findingCodes.length === 1 &&
       importFindingCodes.has(payload.diagnostic.findingCodes[0]);
     const deterministicFinding = payload.diagnostic.findingCodes.some(code => deterministicRuleCodes.has(code));
-    if (!deterministicFinding && payload.paths.length > 6) return "invalid_diagnostic_finding_payload";
     const batchTargets = Array.isArray(payload.diagnostic.targetPaths)
       ? payload.diagnostic.targetPaths
       : (typeof payload.diagnostic.targetPath === "string" ? [payload.diagnostic.targetPath] : []);
     const genericBatchFinding = Array.isArray(payload.diagnostic.targetPaths) &&
       !syntaxFinding && !jsonFinding && !importFinding && !deterministicFinding &&
       !htmlControlFinding && !htmlCssFinding;
+    if (!deterministicFinding && !genericBatchFinding && payload.paths.length > 6) {
+      return "invalid_diagnostic_finding_payload";
+    }
     if (genericBatchFinding && (
-        batchTargets.length < 2 || batchTargets.length > 4 ||
+        batchTargets.length < 2 || batchTargets.length > MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE ||
         payload.paths.length !== batchTargets.length ||
         [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
         payload.diagnostic.targetPath !== batchTargets[0] ||
