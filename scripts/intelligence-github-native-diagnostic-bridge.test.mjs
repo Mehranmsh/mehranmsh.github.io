@@ -645,6 +645,39 @@ test("does not create generic repair inspection tasks when only non-repairable t
   }
 });
 
+test("skips a protected generic target and selects the later repairable target in the same group", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-generic-target-fallback-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "0", diagnostics: {
+      baseSha: "f".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "mixed_generic_targets",
+        maxSeverity: "high",
+        findingCodes: ["protected_policy_invariant", "application_service_invariant"],
+        affectedTargets: [
+          "scripts/intelligence-patch-policy.mjs",
+          "scripts/application-service.mjs"
+        ],
+        findingTargets: [
+          { code: "protected_policy_invariant", targetPath: "scripts/intelligence-patch-policy.mjs", severity: "high" },
+          { code: "application_service_invariant", targetPath: "scripts/application-service.mjs", severity: "medium" }
+        ]
+      }]
+    }});
+    assert.equal(result.queued, true);
+    const files = readdirSync("intelligence/github-native/tasks/queued");
+    assert.equal(files.length, 1);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/application-service.mjs"]);
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["application_service_invariant"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("does not route unsupported HTML media findings into the bounded repair lane", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-html-media-not-repairable-"));
