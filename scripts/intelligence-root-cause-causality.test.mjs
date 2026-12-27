@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildRootCauseFailureEvidence, evaluateRootCauseCausality, validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+
+const root = "/workspace/repo";
+const candidatePath = "scripts/runtime.mjs";
+const output = [
+  "not ok 1 - runtime operation",
+  "  error: AssertionError [ERR_ASSERTION]: expected true",
+  "      at run (/workspace/repo/scripts/runtime.mjs:42:9)",
+  "      at TestContext.<anonymous> (/workspace/repo/scripts/runtime.test.mjs:18:5)"
+].join("\n");
+
+function evidence(overrides = {}) {
+  return buildRootCauseFailureEvidence({
+    output, failureClass: "assertion", total: 1, failed: 1, root, ...overrides
+  });
+}
+
+test("failure evidence stores a stable signature and normalized repository stack frames", () => {
+  const result = evidence();
+  assert.equal(validateRootCauseFailureEvidence(result), true);
+  assert.match(result.signatureSha256, /^[a-f0-9]{64}$/);
+  assert.ok(result.frames.some(frame => frame.path === candidatePath && frame.line === 42));
+  assert.ok(result.frames.some(frame => frame.path === "scripts/runtime.test.mjs" && frame.line === 18));
+});
+
+test("causal verification requires the same reproduced failure signature and candidate frame", () => {
+  const baseline = evidence();
+  const replay = evidence();
+  const result = evaluateRootCauseCausality({
+    baseline, replay, candidatePath, evidenceLines: [41, 42, 43]
+  });
+  assert.equal(result.status, "causal_link_supported");
+  assert.equal(result.semanticDefectConfirmed, false);
+  assert.equal(result.patchAuthorized, false);
+});
+
+test("causal verification remains inconclusive when the replay signature changes", () => {
+  const baseline = evidence();
+  const replay = evidence({ output: output.replace("expected true", "expected false") });
+  assert.deepEqual(evaluateRootCauseCausality({
+    baseline, replay, candidatePath, evidenceLines: [42]
+  }), { status: "inconclusive", reason: "failure_signature_changed" });
+});
+
+test("causal verification remains inconclusive when candidate is absent from either failure trace", () => {
+  const baseline = evidence();
+  const replay = evidence({ output: output.replace("/scripts/runtime.mjs:42:9", "/scripts/other.mjs:42:9") });
+  assert.equal(evaluateRootCauseCausality({
+    baseline, replay, candidatePath, evidenceLines: [42]
+  }).reason, "candidate_not_in_reproduced_failure_trace");
+  const noInitialFrame = evidence({ output: output.replace("/scripts/runtime.mjs:42:9", "/scripts/other.mjs:42:9") });
+  assert.equal(evaluateRootCauseCausality({
+    baseline: noInitialFrame, replay: baseline, candidatePath, evidenceLines: [42]
+  }).reason, "candidate_not_in_initial_failure_trace");
+});
+
+test("causal verification rejects stale evidence line ranges and malformed baseline records", () => {
+  const baseline = evidence();
+  assert.equal(evaluateRootCauseCausality({
+    baseline, replay: baseline, candidatePath, evidenceLines: [80]
+  }).reason, "candidate_not_in_initial_failure_trace");
+  assert.equal(validateRootCauseFailureEvidence({ ...baseline, signatureSha256: "bad" }), false);
+  assert.equal(evidence({ output: "no failure markers", failureClass: "assertion" }), null);
+});

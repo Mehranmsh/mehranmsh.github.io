@@ -2885,7 +2885,8 @@ export function runGithubNativeIntelligenceTick(options = {}) {
             requestId: rootCause.result.requestId,
             failureCode: rootCause.failureCode,
             testTargetPath: resolvedDiagnostic.test_target_path,
-            analysis
+            analysis,
+            failureEvidence: rootCause.result.failureEvidence
           });
           enqueueResult = {
             skipped: true,

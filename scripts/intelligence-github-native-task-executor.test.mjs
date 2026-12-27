@@ -10,6 +10,7 @@ import { executeGithubNativeTask, runOneGithubNativeTask } from "./intelligence-
 import { extractInlineHtmlScripts, resolveConfirmedGithubNativeDiagnostic } from "./intelligence-github-native-tick.mjs";
 import { buildGithubNativeSelfRepairMission } from "./intelligence-github-native-queue.mjs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
+import { buildRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
 const sha = "a".repeat(40);
 const pythonRuntimeAvailable = spawnSync("python3", ["--version"], { encoding: "utf8" }).status === 0;
@@ -787,4 +788,69 @@ test("diagnostic inspection confirms malformed JSONC but accepts valid JSONC syn
   const invalidResult = executeGithubNativeTask(validTask);
   assert.equal(invalidResult.evidence.verification.status, "confirmed");
   assert.equal(invalidResult.evidence.verification.checks[0].invalid, true);
+}));
+
+test("root-cause candidate executor supports causality only when the same failure replays through cited source lines", () => isolated(() => {
+  const testTargetPath = "scripts/runtime.test.mjs";
+  const candidatePath = "scripts/runtime.mjs";
+  writeFileSync(candidatePath, [
+    "export function fail() {",
+    '  throw new TypeError("candidate runtime failure");',
+    "}",
+    ""
+  ].join("\\n"));
+  writeFileSync(testTargetPath, [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'import { fail } from "./runtime.mjs";',
+    'test("runtime fails", () => { assert.equal(fail(), true); });',
+    ""
+  ].join("\\n"));
+  const baselineRun = spawnSync(process.execPath, ["--test", join(process.cwd(), testTargetPath)], {
+    cwd: process.cwd(), encoding: "utf8", env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
+  });
+  const baselineOutput = String(baselineRun.stdout || "") + "\\n" + String(baselineRun.stderr || "");
+  const total = Number(baselineOutput.match(/^# tests (\\d+)$/m)?.[1]);
+  const failed = Number(baselineOutput.match(/^# fail (\\d+)$/m)?.[1]);
+  const baselineFailureEvidence = buildRootCauseFailureEvidence({
+    output: baselineOutput, failureClass: "type_error", total, failed
+  });
+  assert.ok(baselineFailureEvidence);
+  assert.ok(baselineFailureEvidence.frames.some(frame => frame.path === candidatePath && frame.line === 2));
+
+  const rootCauseId = "root-cause-" + "f".repeat(40);
+  const task = makeTask({
+    id: "verify-causality-task",
+    idempotency_key: "verify-causality-task",
+    action_type: "verify_root_cause_candidate",
+    payload: {
+      rootCauseId, candidatePath,
+      sourceSha256: createHash("sha256").update(readFileSync(candidatePath)).digest("hex"),
+      evidenceLines: [2], testTargetPath,
+      failureCode: "repository_tests_failed", baselineFailureEvidence
+    }
+  });
+  mkdirSync("intelligence/github-native/review_required", { recursive: true });
+  writeFileSync(join("intelligence/github-native/review_required", rootCauseId + ".json"), JSON.stringify({
+    id: rootCauseId, source: "github_native_root_cause_analysis",
+    status: "source_defect_confirmed", base_sha: sha,
+    verification_task_id: task.id, failure_code: "repository_tests_failed",
+    test_target_path: testTargetPath, failure_evidence: baselineFailureEvidence,
+    analysis: { candidate_targets: [{
+      path: candidatePath,
+      source_sha256: task.payload.sourceSha256,
+      evidence_lines: [2]
+    }] },
+    patch_authorized: false, scope: { allowed_actions: [] }
+  }));
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true, JSON.stringify(result.evidence));
+  assert.equal(result.evidence.testVerification.status, "test_failure_reproduced");
+  assert.equal(result.evidence.causalVerification.status, "causal_link_supported");
+  assert.equal(result.evidence.causalVerification.semanticDefectConfirmed, false);
+  assert.equal(result.evidence.causalVerification.patchAuthorized, false);
+  const saved = JSON.parse(readFileSync(join("intelligence/github-native/review_required", rootCauseId + ".json"), "utf8"));
+  assert.equal(saved.candidate_causal_verification.status, "causal_link_supported");
+  assert.equal(saved.semantic_defect_confirmed, false);
+  assert.equal(saved.patch_authorized, false);
 }));

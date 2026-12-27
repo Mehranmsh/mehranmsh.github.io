@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyOperationalRiskDisposition, buildOperationalRiskReviewRecords, listOperationalRiskReviews, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
+import { applyOperationalRiskDisposition, applyRootCauseReviewDisposition, persistRootCauseCandidateVerificationResult, buildOperationalRiskReviewRecords, listOperationalRiskReviews, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
 
 test("builds stable human-review records with exact diagnostic SHA provenance", () => {
   const baseSha = "a".repeat(40);
@@ -210,4 +210,83 @@ test("rejects a replayed signed attestation nonce", () => {
     assert.equal(saved.review_history[0].attestation_nonce, args.attestationNonce);
     assert.deepEqual(saved.used_attestation_nonces, [args.attestationNonce]);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("root-cause review passes baseline failure evidence to the verifier and records causal outcome separately", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-causal-review-"));
+  const oldRiskRoot = process.env.MEHRAN_RISK_REVIEW_ROOT;
+  try {
+    process.chdir(root);
+    const stateRoot = join(root, "review_required");
+    mkdirSync(stateRoot, { recursive: true });
+    const id = "root-cause-" + "a".repeat(40);
+    const baseSha = "b".repeat(40);
+    const sourceSha256 = "c".repeat(64);
+    const failureEvidence = {
+      schemaVersion: 1, failureClass: "assertion", total: 2, failed: 1,
+      signatureSha256: "d".repeat(64),
+      frames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }]
+    };
+    const record = {
+      schema_version: 1, id, status: "review_required",
+      source: "github_native_root_cause_analysis", base_sha: baseSha,
+      failure_code: "repository_tests_failed", test_target_path: "scripts/runtime.test.mjs",
+      failure_evidence: failureEvidence,
+      analysis: {
+        classification: "source_defect",
+        candidate_targets: [{ path: "scripts/runtime.mjs", source_sha256: sourceSha256, evidence_lines: [42] }]
+      },
+      candidate_verifications: [{
+        path: "scripts/runtime.mjs", outcome: "source_hash_and_line_provenance_verified",
+        source_sha256: sourceSha256, evidence_lines: [42]
+      }],
+      patch_authorized: false, scope: { allowed_actions: [] }
+    };
+    writeFileSync(join(stateRoot, id + ".json"), JSON.stringify(record));
+    const disposition = applyRootCauseReviewDisposition({
+      root: stateRoot, rootCauseId: id, decision: "source_defect_confirmed",
+      reviewer: "owner-reviewer", expectedBaseSha: baseSha,
+      candidatePath: "scripts/runtime.mjs",
+      rationale: "The exact candidate provenance and historical failure were reviewed.",
+      attestationNonce: "123e4567-e89b-12d3-a456-426614174000"
+    });
+    const taskPath = join(root, "intelligence/github-native/tasks/queued", disposition.verification_task.id + ".json");
+    const task = JSON.parse(readFileSync(taskPath, "utf8"));
+    assert.deepEqual(task.payload.baselineFailureEvidence, failureEvidence);
+    const causalVerification = {
+      status: "causal_link_supported",
+      reason: "same_failure_signature_reproduced_through_candidate_evidence_lines",
+      signatureSha256: failureEvidence.signatureSha256,
+      baselineCandidateFrames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }],
+      replayCandidateFrames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }],
+      semanticDefectConfirmed: false, patchAuthorized: false
+    };
+    persistRootCauseCandidateVerificationResult({
+      root: stateRoot, task, success: true,
+      evidence: {
+        verified: true, baseSha, rootCauseId: id,
+        candidatePath: "scripts/runtime.mjs", testTargetPath: "scripts/runtime.test.mjs",
+        verification: { status: "candidate_provenance_verified_test_failure_reproduced",
+          sourceSha256, lineCount: 60, validUtf8: true },
+        testVerification: { status: "test_failure_reproduced", checks: [
+          { total: 2, passed: 1, failed: 1, failureClass: "assertion" }
+        ] },
+        causalVerification, testFailureStillReproduced: true
+      }
+    });
+    const saved = JSON.parse(readFileSync(join(stateRoot, id + ".json"), "utf8"));
+    assert.equal(saved.candidate_causal_verification.status, "causal_link_supported");
+    assert.equal(saved.candidate_task_verification.causal_link_supported, true);
+    assert.equal(saved.semantic_defect_confirmed, false);
+    assert.equal(saved.patch_authorized, false);
+    assert.deepEqual(saved.scope.allowed_actions, []);
+    const listed = listOperationalRiskReviews({ root: stateRoot });
+    assert.equal(listed.records[0].candidate_causal_verification.status, "causal_link_supported");
+  } finally {
+    process.chdir(previous);
+    if (oldRiskRoot === undefined) delete process.env.MEHRAN_RISK_REVIEW_ROOT;
+    else process.env.MEHRAN_RISK_REVIEW_ROOT = oldRiskRoot;
+    rmSync(root, { recursive: true, force: true });
+  }
 });

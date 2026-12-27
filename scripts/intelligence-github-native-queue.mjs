@@ -19,6 +19,7 @@ import {
 } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
+import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -581,7 +582,7 @@ export function enqueueRepositoryTestMission({ baseSha } = {}) {
  * grants patch authority.
  */
 export function persistGithubNativeRootCauseReview({
-  baseSha, requestId, failureCode, testTargetPath, analysis,
+  baseSha, requestId, failureCode, testTargetPath, analysis, failureEvidence,
   observedAt = new Date().toISOString()
 } = {}) {
   if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
@@ -597,6 +598,7 @@ export function persistGithubNativeRootCauseReview({
       !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(testTargetPath)) {
     throw new TypeError("invalid_root_cause_review_test_target");
   }
+  if (!validateRootCauseFailureEvidence(failureEvidence)) throw new TypeError("invalid_root_cause_review_failure_evidence");
   if (!Number.isFinite(Date.parse(observedAt)) || !analysis || typeof analysis !== "object" ||
       Array.isArray(analysis) ||
       !["source_defect", "test_defect", "environmental", "inconclusive"].includes(analysis.classification) ||
@@ -641,6 +643,7 @@ export function persistGithubNativeRootCauseReview({
     mode: "manual_review",
     base_sha: baseSha, request_id: requestId,
     failure_code: failureCode, test_target_path: testTargetPath,
+    failure_evidence: failureEvidence,
     observed_at: observedAt,
     analysis: {
       classification: analysis.classification, confidence: analysis.confidence,

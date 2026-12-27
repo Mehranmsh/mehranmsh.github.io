@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry } from "./intelligence-github-native-root-cause-analysis.mjs";
+import { buildRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 import { dirname, relative, resolve } from "node:path";
 
 const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/;
@@ -113,6 +114,11 @@ async function main() {
     .replace(/(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
     .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
     .slice(-3500);
+  const failureEvidence = buildRootCauseFailureEvidence({
+    output: failureOutput, failureClass: String(testCheck.failureClass || "test_failure_unclassified"),
+    total: testCheck.total, failed: testCheck.failed, root
+  });
+  if (!failureEvidence) return skip("failure_evidence_unavailable");
   const body = {
     baseSha, requestId: sha256(baseSha + ":" + testTargetPath + ":" + testFile.sourceSha256), failureCode, testTargetPath,
     testSourceSha256: testFile.sourceSha256,
@@ -148,7 +154,7 @@ async function main() {
       if (isValidGithubNativeRootCauseCacheEntry(cached, body, cacheKey)) {
         return writeResult(outputPath, {
           status: "analyzed", baseSha, testTargetPath, failureCode,
-          result: cached.result, patchAuthorized: false, cacheHit: true
+          result: cached.result, failureEvidence, patchAuthorized: false, cacheHit: true
         });
       }
     }
@@ -184,7 +190,7 @@ async function main() {
     }
     return writeResult(outputPath, {
       status: "analyzed", baseSha, testTargetPath, failureCode,
-      result: payload, patchAuthorized: false
+      result: payload, failureEvidence, patchAuthorized: false
     });
   } catch (error) {
     return writeResult(outputPath, {
