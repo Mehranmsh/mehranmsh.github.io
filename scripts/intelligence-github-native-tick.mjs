@@ -2144,7 +2144,7 @@ export function filterResolvedHistoricalRepairFindings(findings = [], taskResult
   return findings.filter(item => {
     if (item?.historical !== true ||
         item?.code !== "recent_github_native_mission_failure" ||
-        !["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode) ||
+        !["isolated_repair_tests_failed", "repository_tests_failed", "unclassified_test_failure"].includes(item?.failureCode) ||
         item?.testTargetPath !== testTargetPath ||
         item?.testTargetKind !== "test") return true;
     // A passing exact-SHA test closes historical records for that exact test
@@ -2152,10 +2152,10 @@ export function filterResolvedHistoricalRepairFindings(findings = [], taskResult
     // failure. It does not close an unrelated source-level repair finding.
     if (item.failureCode === "repository_tests_failed") return false;
     if (typeof sourceTargetPath === "string") {
-      return !(item.failureCode === "isolated_repair_tests_failed" &&
+      return !(["isolated_repair_tests_failed", "unclassified_test_failure"].includes(item.failureCode) &&
         item.targetKind === "source" && item.targetPath === sourceTargetPath);
     }
-    return item.failureCode !== "isolated_repair_tests_failed";
+    return !["isolated_repair_tests_failed", "unclassified_test_failure"].includes(item.failureCode);
   });
 }
 
@@ -2204,13 +2204,15 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     }
     return null;
   }
-  if (Array.isArray(failureCodes) && failureCodes.includes("isolated_repair_tests_failed")) {
+  if (Array.isArray(failureCodes) && failureCodes.length === 1 &&
+      ["isolated_repair_tests_failed", "unclassified_test_failure"].includes(failureCodes[0])) {
+    const failureCode = failureCodes[0];
     const testTargetPath = diagnostic.testTargetPath;
     const sourceTargetPath = diagnostic.sourceTargetPath;
     const expectedTriageDigest = createHash("sha256").update(JSON.stringify({
       baseSha, rootCauseKey: diagnostic.rootCauseKey, testTargetPath,
       ...(typeof sourceTargetPath === "string" ? { sourceTargetPath } : {}),
-      failureCodes: ["isolated_repair_tests_failed"]
+      failureCodes: [failureCode]
     })).digest("hex");
     const testCheck = verification.checks[0];
     const sourceCheck = verification.checks[1];
@@ -2236,27 +2238,27 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
     if (!exactCheck) return null;
     if (verification.status === "not_reproduced") {
       return { status: "not_reproduced", base_sha: baseSha,
-        test_target_path: testTargetPath, failure_code: "isolated_repair_tests_failed" };
+        test_target_path: testTargetPath, failure_code: failureCode };
     }
     if (verification.status === "test_failure_reproduced" && !sourceTargetPath) {
       return { status: "test_failure_reproduced", base_sha: baseSha,
-        test_target_path: testTargetPath, failure_code: "isolated_repair_tests_failed",
+        test_target_path: testTargetPath, failure_code: failureCode,
         failure_class: testCheck.failureClass || "test_failure_unclassified" };
     }
     if (verification.status === "test_failure_reproduced") {
       const sourceFile = Array.isArray(evidence.files)
         ? evidence.files.find(file => file?.path === sourceTargetPath) : null;
       const finding = findings.find(item =>
-        item?.failureCode === "isolated_repair_tests_failed" &&
+        item?.failureCode === failureCode &&
         item?.targetPath === sourceTargetPath &&
         item?.severity === "medium");
       if (!sourceFile || !/^[a-f0-9]{64}$/.test(String(sourceFile.sha256 || "")) ||
           sourceCheck?.path !== sourceTargetPath ||
-          sourceCheck?.findingCode !== "isolated_repair_tests_failed" ||
+          sourceCheck?.findingCode !== failureCode ||
           sourceCheck?.verifier !== "same_sha_source_identity" ||
           sourceCheck?.passed !== true ||
           sourceCheck?.sourceSha256 !== sourceFile.sha256 || !finding) return null;
-      const findingCodes = ["isolated_repair_tests_failed"];
+      const findingCodes = [failureCode];
       const digest = createHash("sha256").update(JSON.stringify({
         baseSha, rootCauseKey: diagnostic.rootCauseKey, findingCodes,
         paths: [sourceTargetPath], targetPath: sourceTargetPath
@@ -2267,12 +2269,12 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
         failure_class: testCheck.failureClass || "test_failure_unclassified",
         repair_verification: {
           status: "confirmed", base_sha: baseSha,
-          target_path: sourceTargetPath, finding_code: "isolated_repair_tests_failed",
+          target_path: sourceTargetPath, finding_code: failureCode,
           digest, verification_method: "same_sha_source_identity",
           test_target_path: testTargetPath,
           failure_class: testCheck.failureClass || "test_failure_unclassified",
           targets: [{ target_path: sourceTargetPath,
-            finding_code: "isolated_repair_tests_failed", source_sha256: sourceFile.sha256 }]
+            finding_code: failureCode, source_sha256: sourceFile.sha256 }]
         }
       };
     }

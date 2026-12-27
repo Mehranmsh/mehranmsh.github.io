@@ -779,12 +779,13 @@ export function executeGithubNativeTask(task) {
         // that the source is defective.
         verification = verifyExactTestTarget(
           task.payload.diagnostic?.testTargetPath, task.payload.paths, task.base_sha);
-        if (task.payload.diagnostic?.failureCodes?.includes("isolated_repair_tests_failed") &&
+        if (task.payload.diagnostic?.failureCodes?.some(code =>
+              code === "isolated_repair_tests_failed" || code === "unclassified_test_failure") &&
             verification.status === "test_failure_reproduced") {
           const sourceTargetPath = task.payload.diagnostic?.sourceTargetPath;
           if (typeof sourceTargetPath !== "string" ||
               !isAllowedInspectionPath(sourceTargetPath) ||
-              !/\.(?:mjs|js|cjs)$/.test(sourceTargetPath) ||
+              !/\.(?:mjs|js|cjs|py)$/.test(sourceTargetPath) ||
               /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath)) {
             verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_target_missing_or_disallowed" };
           } else {
@@ -797,7 +798,7 @@ export function executeGithubNativeTask(task) {
                 ...verification,
                 checks: [...verification.checks, {
                   path: sourceTargetPath,
-                  findingCode: "isolated_repair_tests_failed",
+                  findingCode: task.payload.diagnostic.failureCodes[0],
                   verifier: "same_sha_source_identity",
                   passed: true,
                   sourceSha256: sourceFile.sha256

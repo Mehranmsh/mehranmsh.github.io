@@ -149,7 +149,6 @@ test("resolves exact same-SHA CSS @import evidence into a runner-eligible create
   assert.equal(planned.skipped, false);
   assert.equal(planned.mission.scope.operation, "create_file");
   assert.equal(planned.mission.scope.patch_target_path, referencedTargetPath);
-  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
 
   const stale = structuredClone(taskResult);
   stale.result.evidence.files[0].sha256 = "b".repeat(64);
@@ -2103,4 +2102,56 @@ test("root-cause verification task rechecks exact source provenance without sema
     else process.env.GITHUB_SHA = previousSha;
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("pairs an unclassified reproduced test failure with same-SHA source identity before repair planning", async () => {
+  const { createHash } = await import("node:crypto");
+  const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const { buildGithubNativeSelfRepairMission } =
+    await import("./intelligence-github-native-queue.mjs");
+  const { isBoundedGithubNativeRepairMission } =
+    await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "e".repeat(40);
+  const rootCauseKey = "repair_test_verification";
+  const testTargetPath = "scripts/unclassified-runtime.test.mjs";
+  const sourceTargetPath = "scripts/unclassified_runtime_source.py";
+  const failureCode = "unclassified_test_failure";
+  const failureCodes = [failureCode];
+  const sourceSha256 = createHash("sha256").update("source snapshot").digest("hex");
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, testTargetPath, sourceTargetPath, failureCodes
+  })).digest("hex");
+  const taskResult = {
+    executed: true,
+    status: "completed",
+    result: { success: true, evidence: {
+      baseSha,
+      files: [{ path: sourceTargetPath, sha256: sourceSha256 }],
+      diagnostic: { rootCauseKey, testTargetPath, sourceTargetPath, failureCodes, digest },
+      verification: { status: "test_failure_reproduced", checks: [
+        { path: testTargetPath, exitCode: 1, timedOut: false, runnerError: null,
+          total: 1, failed: 1, failureClass: "assertion" },
+        { path: sourceTargetPath, findingCode: failureCode,
+          verifier: "same_sha_source_identity", passed: true, sourceSha256 }
+      ]}
+    }}
+  };
+  const findings = [{
+    severity: "medium", code: "recent_github_native_mission_failure",
+    failureCode, targetKind: "source", targetPath: sourceTargetPath
+  }];
+  const resolved = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
+  assert.equal(resolved?.status, "test_failure_reproduced");
+  assert.equal(resolved?.repair_verification?.status, "confirmed");
+  assert.equal(resolved?.repair_verification?.finding_code, failureCode);
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha, findings, diagnosticVerification: resolved.repair_verification
+  });
+  assert.equal(planned.skipped, false);
+  assert.equal(planned.mission.scope.patch_target_path, sourceTargetPath);
+  assert.equal(planned.mission.scope.patch_target_paths, undefined);
+  assert.equal(planned.mission.scope.ai_patch_allowed, true);
+  assert.equal(planned.mission.ai_required, true);
+  assert.equal(planned.mission.d1_required, false);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
 });

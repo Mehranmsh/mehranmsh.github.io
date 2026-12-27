@@ -1219,7 +1219,7 @@ test("routes unknown failed-check codes with exact test evidence into read-only 
       status: "failed",
       base_sha: "b".repeat(40),
       created_at: "2026-12-27T15:00:00.000Z",
-      scope: { test_target_path: testTargetPath },
+      scope: { test_target_path: testTargetPath, source_target_path: "scripts/unclassified_runtime_source.py" },
       outcome: {
         success: false,
         checks: [{
@@ -1237,6 +1237,8 @@ test("routes unknown failed-check codes with exact test evidence into read-only 
     item.failureCode === "unclassified_test_failure");
   assert.equal(finding?.testTargetPath, testTargetPath);
   assert.equal(finding?.testTargetKind, "test");
+  assert.equal(finding?.targetPath, "scripts/unclassified_runtime_source.py");
+  assert.equal(finding?.targetKind, "source");
   assert.equal(result.failures[0].failedChecks.includes("unclassified_test_failure"), true);
   assert.equal(JSON.stringify(result).includes("new_unmapped_test_runner_check"), false);
 });

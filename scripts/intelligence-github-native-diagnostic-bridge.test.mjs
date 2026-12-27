@@ -1244,12 +1244,13 @@ test("skips an already queued newest test failure and triages the next sibling",
   }
 });
 
-test("queues exact-SHA test-only reproduction for an unclassified test failure", () => {
+test("queues exact-SHA test reproduction with a paired source snapshot for unclassified failures", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-unclassified-test-triage-"));
   try {
     process.chdir(root);
     const testTargetPath = "scripts/unclassified-runtime.test.cjs";
+    const sourceTargetPath = "scripts/unclassified_runtime_source.py";
     const failureCode = "unclassified_test_failure";
     const result = buildDiagnosticInspectionTask({ runId: "77441", diagnostics: {
       baseSha: "d".repeat(40),
@@ -1258,10 +1259,13 @@ test("queues exact-SHA test-only reproduction for an unclassified test failure",
         maxSeverity: "medium",
         findingCodes: ["recent_github_native_mission_failure"],
         failureCodes: [failureCode],
-        affectedTargets: [testTargetPath],
+        affectedTargets: [testTargetPath, sourceTargetPath],
         findingTargets: [{
           code: "recent_github_native_mission_failure", failureCode,
           targetKind: "test", targetPath: testTargetPath, severity: "medium"
+        }, {
+          code: "recent_github_native_mission_failure", failureCode,
+          targetKind: "source", targetPath: sourceTargetPath, severity: "medium"
         }]
       }]
     }});
@@ -1272,5 +1276,6 @@ test("queues exact-SHA test-only reproduction for an unclassified test failure",
     assert.deepEqual(task.payload.paths, [testTargetPath]);
     assert.deepEqual(task.payload.diagnostic.failureCodes, [failureCode]);
     assert.equal(task.payload.diagnostic.testTargetPath, testTargetPath);
+    assert.equal(task.payload.diagnostic.sourceTargetPath, sourceTargetPath);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });

@@ -439,13 +439,14 @@ function validatePayload(actionType, payload) {
           (payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.testTargetPath)))) return "invalid_exact_test_target_path";
     if (payload.diagnostic.sourceTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.some(code =>
-           isTestAuthoringFailureCode(code) || code === "isolated_repair_tests_failed") ||
+           isTestAuthoringFailureCode(code) || code === "isolated_repair_tests_failed" || code === "unclassified_test_failure") ||
          typeof payload.diagnostic.sourceTargetPath !== "string" ||
          !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs|py)|(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py)$/.test(payload.diagnostic.sourceTargetPath) ||
          /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
          /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(payload.diagnostic.sourceTargetPath) ||
          payload.paths.length !== 1 ||
-         (payload.diagnostic.failureCodes.includes("isolated_repair_tests_failed")
+         (payload.diagnostic.failureCodes.includes("isolated_repair_tests_failed") ||
+           payload.diagnostic.failureCodes.includes("unclassified_test_failure")
            ? payload.paths[0] !== payload.diagnostic.testTargetPath
            : payload.paths[0] !== payload.diagnostic.sourceTargetPath))) return "invalid_exact_test_source_target_path";
     if (payload.diagnostic.failureCodes?.some(isTestTargetFailureCode) &&

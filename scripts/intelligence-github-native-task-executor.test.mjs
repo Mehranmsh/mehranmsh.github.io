@@ -859,26 +859,32 @@ test("root-cause candidate executor supports causality only when the same failur
   assert.equal(saved.patch_authorized, false);
 }));
 
-test("unclassified test failures use exact-test reproduction without source authorization", () => isolated(() => {
+test("unclassified test failures bind an exact source snapshot before repair planning", () => isolated(() => {
   const testTargetPath = "scripts/unclassified-failure.test.mjs";
-  writeFileSync(testTargetPath, 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("reproduces", () => assert.equal(2, 3));\n');
+  const sourceTargetPath = "scripts/unclassified_runtime_source.py";
+  writeFileSync(sourceTargetPath, "def unclassified_runtime_source(): return 1;\\n");
+  writeFileSync(testTargetPath, 'import test from "node:test";\\nimport assert from "node:assert/strict";\\ntest("reproduces", () => assert.equal(2, 3));\\n');
   const rootCauseKey = "repair_test_verification";
   const failureCodes = ["unclassified_test_failure"];
   const digest = createHash("sha256").update(JSON.stringify({
-    baseSha: sha, rootCauseKey, testTargetPath, failureCodes
+    baseSha: sha, rootCauseKey, testTargetPath, sourceTargetPath, failureCodes
   })).digest("hex");
   const task = makeTask({
     action_type: "diagnostic_finding_inspection",
     payload: { paths: [testTargetPath], diagnostic: {
       rootCauseKey, findingCodes: ["recent_github_native_mission_failure"],
-      failureCodes, severity: "medium", digest, testTargetPath
+      failureCodes, severity: "medium", digest, testTargetPath, sourceTargetPath
     }}
   });
   const result = executeGithubNativeTask(task);
   assert.equal(result.success, true);
   assert.equal(result.evidence.verification.status, "test_failure_reproduced");
+  assert.equal(result.evidence.verification.checks.length, 2);
   assert.equal(result.evidence.verification.checks[0].path, testTargetPath);
-  assert.equal(result.evidence.diagnostic.sourceTargetPath, undefined);
+  assert.equal(result.evidence.verification.checks[1].path, sourceTargetPath);
+  assert.equal(result.evidence.verification.checks[1].findingCode, "unclassified_test_failure");
+  assert.equal(result.evidence.verification.checks[1].verifier, "same_sha_source_identity");
+  assert.equal(result.evidence.diagnostic.sourceTargetPath, sourceTargetPath);
 }));
 
 test("verifies all targets in a generic diagnostic batch at the shared 40-file cap", () => isolated(() => {
