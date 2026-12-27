@@ -731,3 +731,19 @@ test("untrusted task IDs cannot escape queue directories during claim or lease r
   assert.equal(existsSync("intelligence/github-native/tasks/escape.json"), false);
   assert.equal(existsSync("intelligence/github-native/escape.json"), false);
 }));
+
+
+test("malformed terminal collisions remain isolated for stale and invalid queued tasks", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "stale-collision", idempotency_key: "stale-collision-key", base_sha: "b".repeat(40) }));
+  enqueueGithubNativeTask(task({ id: "invalid-collision", idempotency_key: "invalid-collision-key" }));
+  const invalidPath = "intelligence/github-native/tasks/queued/invalid-collision.json";
+  const invalid = JSON.parse(readFileSync(invalidPath, "utf8"));
+  invalid.action_type = "not-allowlisted";
+  writeFileSync(invalidPath, JSON.stringify(invalid));
+  mkdirSync("intelligence/github-native/tasks/failed", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/failed/stale-collision.json", "{broken-terminal");
+  writeFileSync("intelligence/github-native/tasks/failed/invalid-collision.json", "{broken-terminal");
+  assert.doesNotThrow(() => assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null));
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/stale-collision.json"), true);
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/invalid-collision.json"), true);
+}));
