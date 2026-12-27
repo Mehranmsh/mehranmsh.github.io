@@ -16,7 +16,8 @@ import { buildRootCauseFailureEvidence, evaluateRootCauseCausality } from "./int
 import { isTestTargetFailureCode } from "./intelligence-test-failure-policy.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
-  recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
+  recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary,
+  MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE
 } from "./intelligence-github-native-task-queue.mjs";
 
 const ROOT = () => process.cwd();
@@ -818,7 +819,7 @@ export function executeGithubNativeTask(task) {
         const targetPath = task.payload.diagnostic?.targetPath;
         const targetPaths = Array.isArray(task.payload.diagnostic?.targetPaths)
           ? task.payload.diagnostic.targetPaths : [targetPath];
-        const candidates = targetPaths.length >= 1 && targetPaths.length <= 6 &&
+        const candidates = targetPaths.length >= 1 && targetPaths.length <= MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE &&
           targetPaths[0] === targetPath && task.payload.paths.length === targetPaths.length &&
           [...task.payload.paths].sort().join("\n") === [...targetPaths].sort().join("\n") &&
           new Set(targetPaths).size === targetPaths.length &&

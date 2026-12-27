@@ -880,3 +880,23 @@ test("unclassified test failures use exact-test reproduction without source auth
   assert.equal(result.evidence.verification.checks[0].path, testTargetPath);
   assert.equal(result.evidence.diagnostic.sourceTargetPath, undefined);
 }));
+
+test("verifies all targets in a generic diagnostic batch at the shared 40-file cap", () => isolated(() => {
+  const targetPaths = Array.from({ length: 40 }, (_, index) =>
+    "scripts/generic-batch-" + String(index).padStart(3, "0") + ".mjs");
+  targetPaths.forEach((path, index) => writeFileSync(path, "export const value = " + index + ";\\n"));
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: targetPaths, diagnostic: {
+      rootCauseKey: "generic_runtime_invariant",
+      findingCodes: ["custom_runtime_invariant_failed"],
+      severity: "high", digest: "f".repeat(64),
+      targetPath: targetPaths[0], targetPaths
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "confirmed");
+  assert.equal(result.evidence.verification.checks.length, 40);
+  assert.deepEqual(result.evidence.verification.checks.map(check => check.path), targetPaths);
+}));
