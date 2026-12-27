@@ -1641,6 +1641,31 @@ test("control-plane recovery missions require one exact allowlisted target and s
   assert.equal(buildRepairTargetValidationCommand(targetPath, { findingCode }), null);
   assert.equal(buildRepairTargetValidationCommand(targetPath, { findingCode, lane: "control_plane_recovery" }), "node --check " + targetPath);
   assert.equal(isBoundedGithubNativeRepairMission(mission), true);
+
+  const autonomyDiagnosticTargets = [
+    "scripts/intelligence-diagnostic-clustering.mjs",
+    "scripts/intelligence-executor-diagnostics.mjs",
+    "scripts/intelligence-failure-stage.mjs",
+    "scripts/intelligence-github-native-failure-diagnostics.mjs",
+    "scripts/intelligence-github-native-tick.mjs",
+    "scripts/intelligence-repair-routing.mjs",
+    "scripts/intelligence-scheduler-diagnostics.mjs"
+  ];
+  for (const autonomyTarget of autonomyDiagnosticTargets) {
+    assert.equal(isAllowedGithubNativeRepairTarget(autonomyTarget, findingCode, "control_plane_recovery"), true, autonomyTarget);
+    assert.equal(
+      buildRepairTargetValidationCommand(autonomyTarget, { findingCode, lane: "control_plane_recovery" }),
+      "node --check " + autonomyTarget,
+      autonomyTarget
+    );
+    const expanded = structuredClone(mission);
+    expanded.scope.patch_target_path = autonomyTarget;
+    expanded.diagnostic_verification.target_path = autonomyTarget;
+    expanded.diagnostic_verification.targets[0].target_path = autonomyTarget;
+    expanded.findings[0].targetPath = autonomyTarget;
+    assert.equal(isBoundedGithubNativeRepairMission(expanded), true, autonomyTarget);
+  }
+
   const multi = structuredClone(mission);
   multi.scope.patch_target_path = undefined;
   multi.scope.patch_target_paths = [targetPath, "scripts/intelligence-github-native-repair-runner.mjs"];
