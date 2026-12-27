@@ -1,27 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T02:34:21.719Z",
-  "missions": [
-    {
-      "missionId": "evolution-e6a0505c353137f3",
-      "backlogId": "test_coverage_31fe40ace7b3",
-      "baseSha": "5382aaa598da39814118a76f3f092852dfc17fdb",
-      "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
-      "priority": "high",
-      "lane": "ai_assisted",
-      "requiresAI": true,
-      "status": "leased",
-      "attempts": 0,
-      "queuedAt": "2026-12-27T02:33:45.608Z",
-      "updatedAt": "2026-12-27T02:34:21.717Z",
-      "leaseToken": "a86dfc87-c23b-471b-84c5-57676f78e130",
-      "leaseRunId": "52045048209",
-      "leaseStartedAt": "2026-12-27T02:34:21.717Z",
-      "leaseExpiresAt": "2026-12-27T03:09:21.717Z"
-    }
-  ],
+  "updatedAt": "2026-12-27T02:34:42.825Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -3937,6 +3917,64 @@
       "leaseRunId": null,
       "leaseStartedAt": null,
       "leaseExpiresAt": null
+    },
+    {
+      "missionId": "evolution-e6a0505c353137f3",
+      "backlogId": "test_coverage_31fe40ace7b3",
+      "baseSha": "5382aaa598da39814118a76f3f092852dfc17fdb",
+      "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
+      "priority": "high",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "status": "failed",
+      "attempts": 0,
+      "queuedAt": "2026-12-27T02:33:45.608Z",
+      "updatedAt": "2026-12-27T02:34:42.822Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null,
+      "aiRequired": true,
+      "aiQuotaConsumed": true,
+      "authoringMode": "workers_ai",
+      "lastError": "isolated_test_suite_failed",
+      "lastDiagnostics": {
+        "exitCode": 1,
+        "signal": null,
+        "spawnError": null,
+        "evidence": {
+          "valid": true,
+          "passed": false,
+          "summary": {
+            "total": 7,
+            "suites": 0,
+            "passed": 0,
+            "failed": 7,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          },
+          "failureClass": "test_failure_unclassified",
+          "failedTests": [
+            "github-native-root-cause-analysis-runner: task_result_unavailable",
+            "github-native-root-cause-analysis-runner: task_result_invalid",
+            "github-native-root-cause-analysis-runner: no_exact_reproduced_test_failure",
+            "github-native-root-cause-analysis-runner: exact_test_source_unavailable",
+            "github-native-root-cause-analysis-runner: root_cause_worker_not_configured",
+            "github-native-root-cause-analysis-runner: root_cause_worker_unavailable",
+            "github-native-root-cause-analysis-runner: root_cause_analysis_script_failed"
+          ]
+        },
+        "stdoutHead": "TAP version 13 # Subtest: github-native-root-cause-analysis-runner: task_result_unavailable not ok 1 - github-native-root-cause-analysis-runner: task_result_unavailable --- duration_ms: 1.311505 type: 'test' location: '/workspace/scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs:5:1' failureType: 'testCodeFailure' error: \"ENOENT: no such file or directory, open 'path/to/task/result.json'\" code: 'ENOENT' stack: |- readFileSync (node:fs:440:20) TestContext.<anonymous> (file:///workspace/scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs:9:33) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (nod",
+        "stdoutTail": "error: \"ENOENT: no such file or directory, open 'path/to/task/result.json'\" code: 'ENOENT' stack: |- readFileSync (node:fs:440:20) TestContext.<anonymous> (file:///workspace/scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs:63:33) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..7 # tests 7 # suites 0 # pass 0 # fail 7 # cancelled 0 # skipped 0 # todo 0 # duration_ms 68.847368",
+        "stderrHead": "",
+        "stderrTail": "",
+        "stdoutExcerpt": "TAP version 13 # Subtest: github-native-root-cause-analysis-runner: task_result_unavailable not ok 1 - github-native-root-cause-analysis-runner: task_result_unavailable --- duration_ms: 1.311505 type: 'test' location: '/workspace/scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs:5:1' failureType: 'testCodeFailure' error: \"ENOENT: no such file or directory, open 'path/to/task/result.json'\" code: 'ENOENT' stack: |- readFileSync (node:fs:440:20) TestContext.<anonymous> (file:///workspace/scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs:9:33) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.start (nod …[middle omitted]… error: \"ENOENT: no such file or directory, open 'path/to/task/result.json'\" code: 'ENOENT' stack: |- readFileSync (node:fs:440:20) TestContext.<anonymous> (file:///workspace/scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs:63:33) Test.runInAsyncScope (node:async_hooks:214:14) Test.run (node:internal/test_runner/test:1047:25) Test.processPendingSubtests (node:internal/test_runner/test:744:18) Test.postRun (node:internal/test_runner/test:1173:19) Test.run (node:internal/test_runner/test:1101:12) async Test.processPendingSubtests (node:internal/test_runner/test:744:7) ... 1..7 # tests 7 # suites 0 # pass 0 # fail 7 # cancelled 0 # skipped 0 # todo 0 # duration_ms 68.847368",
+        "stderrExcerpt": ""
+      },
+      "finishedAt": "2026-12-27T02:34:42.822Z"
     }
   ]
 }
