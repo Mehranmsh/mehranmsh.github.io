@@ -1433,39 +1433,41 @@ test("protected relative imports expose a target only for the exact recovery all
 });
 
 
-test("generic path-scoped findings at medium and low severity can reach quota-gated repair after exact same-SHA verification", async () => {
+test("generic path-scoped batches of 40 targets reach quota-gated repair after exact same-SHA verification", async () => {
   const { createHash } = await import("node:crypto");
+  const { MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } = await import("./intelligence-github-native-task-queue.mjs");
   const { buildGithubNativeSelfRepairMission } = await import("./intelligence-github-native-queue.mjs");
   const baseSha = "a".repeat(40);
-  const targetPath = "scripts/example-runtime-module.mjs";
+  const targetPaths = Array.from({ length: MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE }, (_, index) =>
+    "scripts/example-runtime-module-" + String(index).padStart(3, "0") + ".mjs");
+  const targetPath = targetPaths[0];
   const code = "runtime_contract_violation";
   const rootCauseKey = "runtime_contract";
   const findingCodes = [code];
-  const sourceSha256 = "c".repeat(64);
+  const sourceSha256ByPath = new Map(targetPaths.map(path =>
+    [path, createHash("sha256").update(path).digest("hex")]));
   const digest = createHash("sha256").update(JSON.stringify({
-    baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+    baseSha, rootCauseKey, findingCodes, paths: targetPaths, targetPath, targetPaths
   })).digest("hex");
   const taskResult = {
     executed: true,
     status: "completed",
     result: { success: true, evidence: {
       baseSha,
-      files: [{ path: targetPath, sha256: sourceSha256 }],
-      diagnostic: { rootCauseKey, findingCodes, targetPath, digest },
-      verification: { status: "confirmed", checks: [{
-        path: targetPath,
-        findingCode: code,
-        sourceSha256,
-        verifier: "same_sha_source_identity",
-        passed: true
-      }] }
+      files: targetPaths.map(path => ({ path, sha256: sourceSha256ByPath.get(path) })),
+      diagnostic: { rootCauseKey, findingCodes, targetPath, targetPaths, digest },
+      verification: { status: "confirmed", checks: targetPaths.map(path => ({
+        path, findingCode: code, sourceSha256: sourceSha256ByPath.get(path),
+        verifier: "same_sha_source_identity", passed: true
+      })) }
     } }
   };
 
   for (const severity of ["medium", "low"]) {
-    const findings = [{ severity, code, targetPath }];
+    const findings = targetPaths.map(targetPath => ({ severity, code, targetPath }));
     const verification = resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, findings });
     assert.equal(verification?.status, "confirmed", severity);
+    assert.equal(verification.targets.length, MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE, severity);
     const planned = buildGithubNativeSelfRepairMission({
       baseSha, findings, diagnosticVerification: verification
     });
@@ -1474,16 +1476,19 @@ test("generic path-scoped findings at medium and low severity can reach quota-ga
     assert.equal(planned.mission.scope.ai_patch_allowed, true, severity);
     assert.equal(planned.mission.ai_required, true, severity);
     assert.equal(planned.mission.d1_required, false, severity);
+    assert.deepEqual(planned.mission.scope.patch_target_paths, targetPaths, severity);
+    assert.equal(planned.mission.findings.filter(item => item.code === code).length,
+      MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE, severity);
   }
 
   const invalidSeverity = resolveConfirmedGithubNativeDiagnostic(taskResult, {
-    baseSha, findings: [{ severity: "informational", code, targetPath }]
+    baseSha, findings: targetPaths.map(targetPath => ({ severity: "informational", code, targetPath }))
   });
   assert.equal(invalidSeverity, null);
   const wrongHash = structuredClone(taskResult);
   wrongHash.result.evidence.files[0].sha256 = "d".repeat(64);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(wrongHash, {
-    baseSha, findings: [{ severity: "low", code, targetPath }]
+    baseSha, findings: targetPaths.map(targetPath => ({ severity: "low", code, targetPath }))
   }), null);
 });
 
