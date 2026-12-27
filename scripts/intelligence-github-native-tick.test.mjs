@@ -1905,3 +1905,56 @@ test("review listing exposes root-cause candidates alongside operational risks",
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("root-cause review dispositions are audited, SHA-bound, candidate-bound, and never authorize patches", async () => {
+  const { applyRootCauseReviewDisposition, listOperationalRiskReviews } =
+    await import("./intelligence-github-native-risk-review.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-disposition-"));
+  const baseSha = "c".repeat(40);
+  const candidatePath = "scripts/runtime.mjs";
+  const makeRecord = id => writeFileSync(join(root, id + ".json"), JSON.stringify({
+    id, status: "review_required", source: "github_native_root_cause_analysis",
+    base_sha: baseSha, patch_authorized: false,
+    scope: { allowed_actions: [] },
+    analysis: { candidate_targets: [{ path: candidatePath, source_sha256: "d".repeat(64) }] }
+  }));
+  const nonce = "11111111-1111-4111-8111-111111111111";
+  try {
+    const confirmedId = "root-cause-" + "a".repeat(40);
+    makeRecord(confirmedId);
+    const confirmed = applyRootCauseReviewDisposition({
+      root, rootCauseId: confirmedId, decision: "source_defect_confirmed",
+      reviewer: "reviewer.one", expectedBaseSha: baseSha, candidatePath,
+      rationale: "Candidate matches the recorded failure evidence.",
+      attestationNonce: nonce
+    });
+    assert.equal(confirmed.status, "source_defect_confirmed");
+    assert.equal(confirmed.patch_authorized, false);
+    assert.deepEqual(confirmed.allowed_actions, []);
+    const listed = listOperationalRiskReviews({ root });
+    assert.equal(listed.records[0].status, "source_defect_confirmed");
+    assert.equal(listed.records[0].patch_authorized, false);
+
+    const evidenceId = "root-cause-" + "b".repeat(40);
+    makeRecord(evidenceId);
+    const pending = {
+      root, rootCauseId: evidenceId, decision: "needs_more_evidence",
+      reviewer: "reviewer.one", expectedBaseSha: baseSha, candidatePath,
+      rationale: "The causal link needs one more independent check.",
+      attestationNonce: "22222222-2222-4222-8222-222222222222"
+    };
+    applyRootCauseReviewDisposition(pending);
+    assert.throws(() => applyRootCauseReviewDisposition(pending), /attestation_replayed/);
+    assert.throws(() => applyRootCauseReviewDisposition({
+      ...pending, rootCauseId: "root-cause-" + "c".repeat(40),
+      expectedBaseSha: "e".repeat(40), attestationNonce: "33333333-3333-4333-8333-333333333333"
+    }), /stale_root_cause_review_base_sha/);
+    assert.throws(() => applyRootCauseReviewDisposition({
+      ...pending, rootCauseId: "root-cause-" + "d".repeat(40),
+      candidatePath: "../outside.mjs", attestationNonce: "44444444-4444-4444-8444-444444444444"
+    }), /invalid_root_cause_candidate_path/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
