@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "repair-failure-repro-52029278162",
+  "idempotency_key": "repair-failure-reproduction:e4190bdba22950ea19eb44de9af1eb3835df158f:76f81be3988bdfd007b8",
+  "title": "Reproduce exact-SHA historical test failure",
+  "objective": "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-github-native-queue.test.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "repair_test_verification",
+      "failureCodes": [
+        "repository_tests_failed"
+      ],
+      "findingCodes": [
+        "recent_github_native_mission_failure"
+      ],
+      "severity": "medium",
+      "digest": "8e3d31cb702f61e6a1c82c206675ddc636500ad9473f128804ff1d09c73af732",
+      "testTargetPath": "scripts/intelligence-github-native-queue.test.mjs"
+    }
+  },
+  "base_sha": "e4190bdba22950ea19eb44de9af1eb3835df158f",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-27T00:07:52.508Z",
+  "status": "failed",
+  "attempts": 1,
+  "max_attempts": 1,
+  "lease_token": null,
+  "lease_started_at": "2026-12-27T00:07:52.717Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": false,
+    "error_code": "task_checks_failed",
+    "detail": "{\"verified\":false,\"baseSha\":\"e4190bdba22950ea19eb44de9af1eb3835df158f\",\"diagnostic\":{\"rootCauseKey\":\"repair_test_verification\",\"failureCodes\":[\"repository_tests_failed\"],\"findingCodes\":[\"recent_github_native_mission_failure\"],\"severity\":\"medium\",\"digest\":\"8e3d31cb702f61e6a1c82c206675ddc636500ad9473f128804ff1d09c73af732\",\"testTargetPath\":\"scripts/intelligence-github-native-queue.test.mjs\"},\"verification\":{\"status\":\"inconclusive\",\"checks\":[],\"reason\":\"generic_exact_target_missing_or_unsafe\"},\"file"
+  },
+  "finished_at": "2026-12-27T00:07:52.723Z"
+}
