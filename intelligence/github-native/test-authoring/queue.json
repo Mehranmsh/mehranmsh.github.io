@@ -1,7 +1,22 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T01:55:50.221Z",
-  "missions": [],
+  "updatedAt": "2026-12-27T01:56:17.074Z",
+  "missions": [
+    {
+      "missionId": "evolution-f54f70241dd42c0f",
+      "backlogId": "test_coverage_31fe40ace7b3",
+      "baseSha": "77d91e89be59848eb98e13b956d9649938218e11",
+      "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
+      "priority": "high",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-27T01:56:17.074Z"
+    }
+  ],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
