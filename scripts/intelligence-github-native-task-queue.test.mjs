@@ -698,6 +698,64 @@ test("a corrupt task record is isolated, reported, and does not block healthy qu
 }));
 
 
+test("malformed queued JSON is durably quarantined with byte-exact recovery content", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "healthy-after-quarantine", idempotency_key: "healthy-after-quarantine-key" }));
+  const raw = Buffer.from('{"truncated": ');
+  const source = "intelligence/github-native/tasks/queued/corrupt.json";
+  writeFileSync(source, raw);
+  const claim = claimNextGithubNativeTask({ baseSha: sha, now: Date.parse("2026-12-27T00:00:00.000Z") });
+  assert.equal(claim.task.id, "healthy-after-quarantine");
+  assert.equal(existsSync(source), false);
+  const archiveDir = "intelligence/github-native/tasks/quarantined";
+  const archiveName = readdirSync(archiveDir).find(name => name.startsWith("corrupt.json."));
+  assert.ok(archiveName);
+  const archive = JSON.parse(readFileSync(join(archiveDir, archiveName), "utf8"));
+  assert.equal(archive.reason, "malformed_json");
+  assert.equal(archive.original_filename, "corrupt.json");
+  assert.equal(archive.raw_content_base64, raw.toString("base64"));
+  assert.equal(createHash("sha256").update(Buffer.from(archive.raw_content_base64, "base64")).digest("hex"), archive.sha256);
+}));
+
+test("malformed queued JSON is preserved when a matching lease path exists", () => isolated(() => {
+  mkdirSync("intelligence/github-native/tasks/queued", { recursive: true });
+  const source = "intelligence/github-native/tasks/queued/lease-owner.json";
+  const raw = "{broken-owner";
+  writeFileSync(source, raw);
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/lease-owner.json", "{malformed-lease");
+  claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(readFileSync(source, "utf8"), raw);
+  assert.equal(existsSync("intelligence/github-native/tasks/quarantined"), false);
+}));
+
+test("quarantine destination conflicts preserve the malformed source", () => isolated(() => {
+  mkdirSync("intelligence/github-native/tasks/queued", { recursive: true });
+  const source = "intelligence/github-native/tasks/queued/conflict.json";
+  const raw = "{broken-conflict";
+  writeFileSync(source, raw);
+  const digest = createHash("sha256").update(Buffer.from(raw)).digest("hex");
+  mkdirSync("intelligence/github-native/tasks/quarantined", { recursive: true });
+  const destination = join("intelligence/github-native/tasks/quarantined", "conflict.json." + digest + ".json");
+  writeFileSync(destination, JSON.stringify({ sha256: "different", raw_content_base64: "different" }));
+  claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(readFileSync(source, "utf8"), raw);
+  assert.equal(JSON.parse(readFileSync(destination, "utf8")).sha256, "different");
+}));
+
+test("symlinked and oversized malformed queue entries are preserved", () => isolated(() => {
+  mkdirSync("intelligence/github-native/tasks/queued", { recursive: true });
+  mkdirSync("outside-queue", { recursive: true });
+  writeFileSync("outside-queue/target.json", "{outside-malformed");
+  symlinkSync(join(process.cwd(), "outside-queue/target.json"),
+    "intelligence/github-native/tasks/queued/symlink.json");
+  const oversized = "intelligence/github-native/tasks/queued/oversized.json";
+  writeFileSync(oversized, "x".repeat(1024 * 1024 + 1));
+  assert.doesNotThrow(() => claimNextGithubNativeTask({ baseSha: sha }));
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/symlink.json"), true);
+  assert.equal(existsSync(oversized), true);
+  assert.equal(existsSync("intelligence/github-native/tasks/quarantined"), false);
+}));
+
 test("a malformed lease collision is isolated and cannot crash or steal a queued task", () => isolated(() => {
   enqueueGithubNativeTask(task({ id: "lease-collision", idempotency_key: "lease-collision-key" }));
   mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
