@@ -21,7 +21,7 @@ import { runGithubNativePythonTestSuites } from "./intelligence-github-native-py
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission, enqueueRepositoryTestMission,
   claimNextGithubNativeMission, executeGithubNativeMission,
-  githubNativeQueueDigest, listGithubNativeMissions
+  githubNativeQueueDigest, listGithubNativeMissions, persistGithubNativeRootCauseReview
 } from "./intelligence-github-native-queue.mjs";
 
 function runGit(args) {
@@ -2871,22 +2871,47 @@ export function runGithubNativeIntelligenceTick(options = {}) {
         rootCause?.result?.ok === true && rootCause.result?.baseSha === baseSha &&
         rootCause.result?.testTargetPath === resolvedDiagnostic.test_target_path &&
         rootCause.result?.patchAuthorized === false;
-      enqueueResult = verifiedRootCause ? {
-        skipped: true, reason: "root_cause_analysis_requires_independent_source_verification",
-        testTargetPath: resolvedDiagnostic.test_target_path,
-        failureClass: resolvedDiagnostic.failure_class,
-        rootCauseAnalysis: {
-          classification: rootCause.result.analysis?.classification || "inconclusive",
-          confidence: rootCause.result.analysis?.confidence ?? null,
-          candidateTargets: rootCause.result.analysis?.candidateTargets || [],
-          repairDisposition: rootCause.result.analysis?.repairDisposition || "manual_review"
+      if (verifiedRootCause) {
+        const analysis = rootCause.result.analysis;
+        const rootCauseSummary = {
+          classification: analysis?.classification || "inconclusive",
+          confidence: analysis?.confidence ?? null,
+          candidateTargets: analysis?.candidateTargets || [],
+          repairDisposition: analysis?.repairDisposition || "manual_review"
+        };
+        try {
+          const reviewRecord = persistGithubNativeRootCauseReview({
+            baseSha,
+            requestId: rootCause.result.requestId,
+            failureCode: rootCause.failureCode,
+            testTargetPath: resolvedDiagnostic.test_target_path,
+            analysis
+          });
+          enqueueResult = {
+            skipped: true,
+            reason: "root_cause_candidate_recorded_for_independent_source_review",
+            reviewRecord,
+            testTargetPath: resolvedDiagnostic.test_target_path,
+            failureClass: resolvedDiagnostic.failure_class,
+            rootCauseAnalysis: rootCauseSummary
+          };
+        } catch (error) {
+          enqueueResult = {
+            skipped: true, reason: "root_cause_review_persistence_failed",
+            detail: String(error?.message || error).slice(0, 180),
+            testTargetPath: resolvedDiagnostic.test_target_path,
+            failureClass: resolvedDiagnostic.failure_class,
+            rootCauseAnalysis: rootCauseSummary
+          };
         }
-      } : {
-        skipped: true, reason: "exact_test_failure_reproduced_requires_root_cause_analysis",
-        testTargetPath: resolvedDiagnostic.test_target_path,
-        failureClass: resolvedDiagnostic.failure_class,
-        rootCauseAnalysisStatus: rootCause?.status || "not_provided"
-      };
+      } else {
+        enqueueResult = {
+          skipped: true, reason: "exact_test_failure_reproduced_requires_root_cause_analysis",
+          testTargetPath: resolvedDiagnostic.test_target_path,
+          failureClass: resolvedDiagnostic.failure_class,
+          rootCauseAnalysisStatus: rootCause?.status || "not_provided"
+        };
+      }
     } else if (hasFailedGithubNativeRepairForDiagnostic(failedMissions, {
       baseSha, diagnosticVerification
     })) {
