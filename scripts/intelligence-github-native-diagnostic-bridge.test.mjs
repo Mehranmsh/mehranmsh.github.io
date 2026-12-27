@@ -1064,3 +1064,50 @@ test("prioritizes the newest exact repository test failure over older same-SHA f
     assert.equal(task.payload.diagnostic.testTargetPath, "scripts/current.test.mjs");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("skips an already queued newest test failure and triages the next sibling", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-repair-failure-fairness-"));
+  try {
+    process.chdir(root);
+    const baseSha = "7".repeat(40);
+    const older = {
+      rootCauseKey: "repair_test_verification", maxSeverity: "medium",
+      findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["repository_tests_failed"],
+      affectedTargets: ["scripts/older.test.mjs"],
+      findingTargets: [{ code: "recent_github_native_mission_failure",
+        failureCode: "repository_tests_failed", targetPath: "scripts/older.test.mjs",
+        targetKind: "test", severity: "medium", failureObservedAt: "2026-12-27T01:00:00.000Z" }]
+    };
+    const newest = {
+      rootCauseKey: "repair_test_verification", maxSeverity: "medium",
+      findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["repository_tests_failed"],
+      affectedTargets: ["scripts/newest.test.mjs"],
+      findingTargets: [{ code: "recent_github_native_mission_failure",
+        failureCode: "repository_tests_failed", targetPath: "scripts/newest.test.mjs",
+        targetKind: "test", severity: "medium", failureObservedAt: "2026-12-27T02:00:00.000Z" }]
+    };
+    const first = buildDiagnosticInspectionTask({ runId: "97532", diagnostics: {
+      baseSha, findingGroups: [newest]
+    }});
+    const second = buildDiagnosticInspectionTask({ runId: "97533", diagnostics: {
+      baseSha, findingGroups: [older, newest]
+    }});
+    assert.equal(first.repair_failure_triage_queued, true);
+    assert.equal(second.repair_failure_triage_queued, true);
+    assert.equal(second.repair_failure_triage_task_id, "repair-failure-repro-97533");
+    const queued = readdirSync("intelligence/github-native/tasks/queued")
+      .filter(name => name.startsWith("repair-failure-repro-")).sort();
+    assert.deepEqual(queued, ["repair-failure-repro-97532.json", "repair-failure-repro-97533.json"]);
+    const nextTask = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued",
+      "repair-failure-repro-97533.json"), "utf8"));
+    assert.deepEqual(nextTask.payload.paths, ["scripts/older.test.mjs"]);
+    assert.equal(nextTask.payload.diagnostic.testTargetPath, "scripts/older.test.mjs");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
