@@ -731,14 +731,35 @@ export function validateGeneratedTestContent({ content, source, sourcePath, targ
     if (!hasReadFileImport || (!content.includes(exactDoubleQuotedUrl) && !content.includes(exactSingleQuotedUrl))) {
       return { ok: false, code: "generated_test_contract_invalid", diagnostic: { stage: "generated_test_contract", reason: "static_source_read_contract_required" } };
     }
-    const imports = [...content.matchAll(/^\s*import\s+([\s\S]*?)\s+from\s*(['"])([^'"]+)\2\s*;?\s*$/gm)];
+    const importStatements = [];
+    let pendingImport = [];
+    for (const line of content.split(/\r?\n/)) {
+      if (/^[ \t]*import[ \t]+/.test(line)) {
+        if (pendingImport.length) importStatements.push(pendingImport.join("\n"));
+        pendingImport = [line];
+      } else if (pendingImport.length) {
+        pendingImport.push(line);
+      }
+      if (pendingImport.length && /\bfrom\s*(['"])[^'"]+\1\s*;?[ \t]*$/.test(pendingImport[pendingImport.length - 1])) {
+        importStatements.push(pendingImport.join("\n"));
+        pendingImport = [];
+      }
+    }
+    if (pendingImport.length) importStatements.push(pendingImport.join("\n"));
+    const parsedImports = importStatements.map(statement => {
+      const match = statement.match(/\bfrom\s*(['"])([^'"]+)\1\s*;?[ \t]*$/s);
+      const clause = statement.replace(/^[ \t]*import[ \t]+/, "")
+        .replace(/\s+from\s*(['"])[^'"]+\1\s*;?[ \t]*$/s, "")
+        .replace(/\s+/g, " ").trim();
+      return { specifier: match?.[2] || "", clause };
+    });
     const allowedImports = new Set(["node:test", "node:assert/strict", "node:fs"]);
-    if (imports.some(match => !allowedImports.has(match[3]))) {
+    if (parsedImports.some(item => !allowedImports.has(item.specifier))) {
       return { ok: false, code: "generated_test_contract_invalid",
         diagnostic: { stage: "generated_test_contract", reason: "static_source_test_unsafe_import" } };
     }
-    const fsImports = [...content.matchAll(/^\s*import\s+([\s\S]*?)\s+from\s*(['"])node:fs\2\s*;?\s*$/gm)];
-    if (fsImports.length !== 1 || fsImports[0][1].replace(/\s+/g, " ").trim() !== "{ readFileSync }") {
+    const fsImports = parsedImports.filter(item => item.specifier === "node:fs");
+    if (fsImports.length !== 1 || fsImports[0].clause !== "{ readFileSync }") {
       return { ok: false, code: "generated_test_contract_invalid",
         diagnostic: { stage: "generated_test_contract", reason: "static_source_test_filesystem_api_not_allowlisted" } };
     }
