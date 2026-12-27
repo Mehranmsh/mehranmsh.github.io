@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enqueueGithubNativeMission, enqueueRepositoryTestMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
+import { enqueueGithubNativeMission, enqueueRepositoryTestMission, claimNextGithubNativeMission, executeGithubNativeMission, buildGithubNativeSelfRepairMission, classifyGithubNativeFinding, listGithubNativeMissions, inspectGithubNativeQueueIntegrity, GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_COMPLETED_DIR } from "./intelligence-github-native-queue.mjs";
 import { readdirSync } from "node:fs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
@@ -1174,6 +1174,124 @@ test("enqueues one full repository test mission per immutable SHA and prioritize
     assert.deepEqual(claimed.mission.scope.allowed_actions, ["run_repository_tests"]);
     const nextSha = "b".repeat(40);
     assert.equal(enqueueRepositoryTestMission({ baseSha: nextSha }).created, true);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("combines verified same-code generic findings into one multi-file AI repair mission", async () => {
+  const { isBoundedGithubNativeRepairMission } = await import("./intelligence-github-native-repair-runner.mjs");
+  const baseSha = "a".repeat(40);
+  const code = "custom_runtime_invariant_failed";
+  const targetPaths = ["scripts/first.mjs", "scripts/second.mjs"];
+  const findings = targetPaths.map(targetPath => ({
+    severity: "high", code, targetPath, detail: "The same custom invariant failed."
+  }));
+  const targets = targetPaths.map((target_path, index) => ({
+    target_path, finding_code: code, source_sha256: String(index + 1).repeat(64)
+  }));
+  const result = buildGithubNativeSelfRepairMission({
+    baseSha, findings,
+    diagnosticVerification: {
+      status: "confirmed", verification_method: "same_sha_source_identity",
+      base_sha: baseSha, target_path: targetPaths[0], finding_code: code,
+      digest: "b".repeat(64), targets
+    }
+  });
+  assert.equal(result.skipped, false);
+  assert.deepEqual(result.mission.scope.patch_target_paths, targetPaths);
+  assert.equal(result.mission.scope.ai_patch_allowed, true);
+  assert.equal(result.mission.ai_required, true);
+  assert.equal(result.mission.findings.filter(item => item.code === code).length, 2);
+  assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+});
+
+
+test("a corrupt mission record is isolated and reported without blocking healthy queued missions", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-queue-corrupt-record-"));
+  try {
+    process.chdir(root);
+    enqueueGithubNativeMission({
+      id: "healthy-mission", mode: "read_only_diagnostic",
+      scope: { allowed_actions: ["inspect_repository"] }
+    });
+    writeFileSync(join("intelligence/github-native/queue", "broken.json"), "{not-json");
+    const listed = listGithubNativeMissions("queued");
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].mission.id, "healthy-mission");
+    const integrity = inspectGithubNativeQueueIntegrity();
+    assert.equal(integrity.valid, 1);
+    assert.equal(integrity.errors.length, 1);
+    assert.equal(integrity.errors[0].name, "broken.json");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("operational and provider failures cannot enter the generic AI source repair lane", () => {
+  const codes = [
+    "ai_model_request_failed", "ai_provider_authentication_failed",
+    "ai_provider_daily_quota", "ai_patch_artifact_verification_failed",
+    "repair_branch_integrity_conflict", "repair_pull_request_unverified",
+    "unclassified_repair_failure", "repository_tests_failed"
+  ];
+  for (const code of codes) {
+    const classification = classifyGithubNativeFinding({
+      severity: "high", code, targetPath: "scripts/intelligence-github-native-queue.mjs"
+    });
+    assert.equal(classification.lane, "manual_review", code);
+    assert.equal(classification.automated, false, code);
+  }
+});
+
+
+test("root-cause analysis is persisted once in the non-executable review queue", async () => {
+  const { persistGithubNativeRootCauseReview, listGithubNativeMissions } =
+    await import("./intelligence-github-native-queue.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-review-"));
+  const input = {
+    baseSha: "a".repeat(40), requestId: "b".repeat(64),
+    failureCode: "repository_tests_failed",
+    testTargetPath: "scripts/failure.test.mjs",
+    analysis: {
+      classification: "source_defect", confidence: 0.91,
+      summary: "A source-level defect explains the reproduced assertion failure.",
+      causalChain: ["The test imports the affected module.", "The module returns an invalid result."],
+      candidateTargets: [{
+        path: "scripts/runtime.mjs", sourceSha256: "c".repeat(64),
+        rationale: "The failing return value is produced in this function.",
+        evidenceLines: [12, 14]
+      }],
+      missingEvidence: ["Independent source-level confirmation is still required."],
+      repairDisposition: "separate_source_verification_required"
+    }
+  };
+  try {
+    process.chdir(root);
+    const first = persistGithubNativeRootCauseReview(input);
+    const second = persistGithubNativeRootCauseReview(input);
+    assert.equal(first.created, true);
+    assert.equal(first.status, "review_required");
+    assert.equal(second.created, false);
+    assert.equal(second.missionId, first.missionId);
+    const records = listGithubNativeMissions("review_required")
+      .filter(entry => entry.mission.id === first.missionId);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].mission.patch_authorized, false);
+    assert.deepEqual(records[0].mission.scope.allowed_actions, []);
+    assert.equal(records[0].mission.analysis.candidate_targets[0].path, "scripts/runtime.mjs");
+    assert.equal(records[0].mission.base_sha, input.baseSha);
+    assert.throws(() => persistGithubNativeRootCauseReview({
+      ...input, analysis: { ...input.analysis, candidateTargets: [{
+        ...input.analysis.candidateTargets[0], path: "../outside.mjs"
+      }] }
+    }), /invalid_root_cause_review_candidate/);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });

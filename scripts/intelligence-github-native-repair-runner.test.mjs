@@ -29,6 +29,8 @@ import {
   isCompletedGithubNativeRepairOutcome,
   shouldContinueGithubNativeRepairQueue,
   hasQueuedGithubNativeRepairMission,
+  isGithubNativeRepairMissionDue,
+  prioritizeGithubNativeRepairCandidates,
   validateRepairCommitEvidence,
   shouldUseGithubNativeRepairAI
 } from "./intelligence-github-native-repair-runner.mjs";
@@ -115,7 +117,7 @@ test("isolated Docker test timeouts are separately classified and retain stage d
 
 test("deferred AI retry metadata uses atomic queue persistence", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
-  assert.match(source, /if \(error\?\.advanceRequestId === true\)[\s\S]{0,1200}persistQueuedMission\(entry, mission\);/);
+  assert.match(source, /if \(error\?\.advanceRequestId === true\)[\s\S]{0,2600}persistQueuedMission\(entry, mission\);/);
   assert.doesNotMatch(source, /writeFileSync\(entry\.path, JSON\.stringify\(\{ \.\.\.mission, status: "queued" \}/);
 });
 
@@ -277,7 +279,8 @@ test("resumes PR creation from a durable checkpoint after the repair branch was 
 
 test("a deferred push checkpoint does not starve independent queued repair missions", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
-  assert.ok(source.includes("const deferredCheckpointMissionIds = new Set();"));
+  assert.ok(source.includes("const deferredCheckpointMissionIds = new Set(queuedEntries"));
+  assert.ok(source.includes("!isGithubNativeRepairMissionDue(entry.mission)"));
   assert.ok(source.includes("deferredCheckpointMissionIds.add(String(checkpointEntry.mission.id))"));
   assert.ok(source.includes("!deferredCheckpointMissionIds.has(String(entry.mission?.id))"));
 });
@@ -1208,8 +1211,13 @@ test("PR reconciliation refuses a changed head SHA or changed target paths", () 
       headRefOid: "e".repeat(40), headRefName: identity.branch, baseRefName: "main",
       files: [{ path: "scripts/other.js" }]
     }) });
-    assert.deepEqual(result, { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 1 });
-    assert.equal(existsSync("intelligence/github-native/awaiting_merge/mismatch.json"), true);
+    assert.deepEqual(result, { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 0, manual_review_required: 1 });
+    assert.equal(existsSync("intelligence/github-native/awaiting_merge/mismatch.json"), false);
+    assert.equal(existsSync("intelligence/github-native/review_required/mismatch.json"), true);
+    const saved = JSON.parse(readFileSync("intelligence/github-native/review_required/mismatch.json", "utf8"));
+    assert.equal(saved.status, "review_required");
+    assert.equal(saved.outcome.manual_review_required, true);
+    assert.equal(saved.outcome.error, "pull_request_provenance_mismatch");
     assert.equal(readdirSync("intelligence/github-native/completed").length, 0);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
@@ -1735,6 +1743,151 @@ test("test-authoring PRs remain pending merge without entering repair reconcilia
       deferred_test_authoring: 1, unavailable: 0
     });
     assert.equal(existsSync("intelligence/github-native/awaiting_merge/authoring.json"), true);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("missing PR identity is moved to the dedicated review queue and releases the merge gate", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-review-required-pr-"));
+  try {
+    process.chdir(root);
+    const identity = {
+      branch: "intelligence/github-native-review-check",
+      branch_commit_sha: "a".repeat(40), base_ref: "main",
+      head_repository: "Mehranmsh/mehranmsh.github.io",
+      target_paths: ["scripts/fix.js"]
+    };
+    mkdirSync("intelligence/github-native/awaiting_merge", { recursive: true });
+    writeFileSync("intelligence/github-native/awaiting_merge/missing.json", JSON.stringify({
+      id: "missing", status: "awaiting_merge", outcome: { ...identity, pr_url: null }
+    }));
+    const result = reconcileAwaitingMergeMissions({ lookupPullRequest: () => {
+      throw new Error("must not lookup an invalid PR number");
+    } });
+    assert.equal(result.manual_review_required, 1);
+    assert.equal(existsSync("intelligence/github-native/awaiting_merge/missing.json"), false);
+    assert.equal(existsSync("intelligence/github-native/review_required/missing.json"), true);
+    const saved = JSON.parse(readFileSync("intelligence/github-native/review_required/missing.json", "utf8"));
+    assert.equal(saved.outcome.error, "pull_request_number_missing_or_invalid");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("repeated transient PR lookup failures eventually release the merge gate into manual review", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-review-required-retries-"));
+  try {
+    process.chdir(root);
+    const identity = {
+      branch: "intelligence/github-native-review-check",
+      branch_commit_sha: "a".repeat(40), base_ref: "main",
+      head_repository: "Mehranmsh/mehranmsh.github.io",
+      target_paths: ["scripts/fix.js"]
+    };
+    mkdirSync("intelligence/github-native/awaiting_merge", { recursive: true });
+    writeFileSync("intelligence/github-native/awaiting_merge/retry.json", JSON.stringify({
+      id: "retry", status: "awaiting_merge", outcome: { ...identity, pr_number: 77 }
+    }));
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      reconcileAwaitingMergeMissions({ lookupPullRequest: () => { throw new Error("temporary API failure"); } });
+    }
+    assert.equal(existsSync("intelligence/github-native/awaiting_merge/retry.json"), false);
+    assert.equal(existsSync("intelligence/github-native/review_required/retry.json"), true);
+    const saved = JSON.parse(readFileSync("intelligence/github-native/review_required/retry.json", "utf8"));
+    assert.equal(saved.outcome.error, "pull_request_lookup_repeatedly_unavailable");
+    assert.equal(saved.outcome.pr_lookup_failures, 3);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("deferred AI missions back off without blocking new intake or deterministic repairs", async () => {
+  const previous = process.cwd();
+  const previousBase = process.env.MEHRAN_WORKER_BASE_URL;
+  const previousToken = process.env.MEHRAN_ORCHESTRATOR_TOKEN;
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-ai-backoff-"));
+  try {
+    delete process.env.MEHRAN_WORKER_BASE_URL;
+    delete process.env.MEHRAN_ORCHESTRATOR_TOKEN;
+    process.chdir(root);
+    for (const dir of ["queue", "completed", "awaiting_merge", "failed", "review_required"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    mkdirSync("scripts", { recursive: true });
+    writeFileSync("scripts/example.js", "export const value = 1;\n");
+    const baseSha = "a".repeat(40);
+    writeFileSync("intelligence/github-native/queue/mission.json", JSON.stringify({
+      id: "legacy-ai-mission", mode: "bounded_app_repair", base_sha: baseSha,
+      objective: "Repair a complex source issue", ai_required: true,
+      diagnostic_verification: { status: "confirmed", base_sha: baseSha,
+        target_path: "scripts/example.js", finding_code: "critical_source_syntax_invalid",
+        digest: "d".repeat(64) },
+      findings: [{ code: "critical_source_syntax_invalid", targetPath: "scripts/example.js" }],
+      scope: { ai_patch_allowed: true, patch_target_path: "scripts/example.js",
+        allowed_actions: ["propose_code_patch"] }
+    }));
+    const first = await executeNextGithubNativeRepair({ baseSha });
+    assert.equal(first.deferred, true);
+    assert.equal(first.retry, "after_backoff");
+    const queued = JSON.parse(readFileSync("intelligence/github-native/queue/mission.json", "utf8"));
+    assert.equal(queued.deferred_attempts, 1);
+    assert.ok(Date.parse(queued.retry_after) > Date.now());
+    assert.equal(isGithubNativeRepairMissionDue(queued), false);
+    assert.equal(hasQueuedGithubNativeRepairMission(), false);
+    const second = await executeNextGithubNativeRepair({ baseSha });
+    assert.equal(second.reason, "all_bounded_repair_missions_deferred");
+    assert.equal(second.deferred_missions, 1);
+  } finally {
+    if (previousBase === undefined) delete process.env.MEHRAN_WORKER_BASE_URL; else process.env.MEHRAN_WORKER_BASE_URL = previousBase;
+    if (previousToken === undefined) delete process.env.MEHRAN_ORCHESTRATOR_TOKEN; else process.env.MEHRAN_ORCHESTRATOR_TOKEN = previousToken;
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("due deterministic repair candidates are prioritized ahead of AI-dependent candidates", () => {
+  const now = Date.now();
+  const ai = { mission: { id: "ai", ai_required: true, created_at: "2026-01-01T00:00:00.000Z" } };
+  const deterministic = { mission: { id: "deterministic", ai_required: false, created_at: "2026-12-01T00:00:00.000Z" } };
+  const deferred = { mission: { id: "deferred", ai_required: false, retry_after: new Date(now + 60_000).toISOString() } };
+  const selected = prioritizeGithubNativeRepairCandidates([ai, deferred, deterministic], now);
+  assert.deepEqual(selected.map(item => item.mission.id), ["deterministic", "ai"]);
+  assert.equal(isGithubNativeRepairMissionDue(deferred.mission, now), false);
+});
+
+
+test("CSS structural repair is limited to explicitly allowlisted stylesheet targets", () => {
+  assert.equal(isAllowedGithubNativeRepairTarget("assets/css/site.css", "css_structure_invalid"), true);
+  assert.equal(isAllowedGithubNativeRepairTarget("public/css/theme.css", "css_structure_invalid"), true);
+  assert.equal(isAllowedGithubNativeRepairTarget("styles/site.css", "css_structure_invalid"), false);
+  assert.equal(isAllowedGithubNativeRepairTarget("assets/js/site.js", "css_structure_invalid"), false);
+});
+
+
+test("a deferred remote-branch checkpoint does not block new diagnostic intake", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-checkpoint-backoff-"));
+  try {
+    process.chdir(root);
+    mkdirSync("intelligence/github-native/queue", { recursive: true });
+    const future = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    writeFileSync("intelligence/github-native/queue/checkpoint.json", JSON.stringify({
+      id: "checkpoint", status: "queued", base_sha: "a".repeat(40),
+      retry_after: future,
+      repair_checkpoint: { status: "branch_pushed", branch: "intelligence/github-native-checkpoint" }
+    }));
+    assert.equal(hasQueuedGithubNativeRepairMission(), false);
+    assert.equal(isGithubNativeRepairMissionDue({
+      repair_checkpoint: { status: "branch_pushed" }, retry_after: future
+    }), false);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });

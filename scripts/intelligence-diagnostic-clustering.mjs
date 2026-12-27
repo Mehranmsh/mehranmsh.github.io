@@ -83,7 +83,9 @@ export function groupDiagnosticFindings(findings = []) {
     recurrence: group.count >= 3 ? "frequent" : group.count === 2 ? "repeated" : "single",
     findingCodes: [...group.findingCodes].sort(),
     ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort().slice(0, 20) } : {}),
-    affectedTargets: [...group.affectedTargets].sort().slice(0, 20),
+    // Retain every affected path so a large group cannot hide eligible targets
+    // beyond an arbitrary display cap before the repair bridge evaluates it.
+    affectedTargets: [...group.affectedTargets].sort(),
     ...(group.findingTargets.length ? { findingTargets: group.findingTargets
       .sort((a, b) => a.code.localeCompare(b.code) ||
         (a.targetKind || "").localeCompare(b.targetKind || "") || a.targetPath.localeCompare(b.targetPath))

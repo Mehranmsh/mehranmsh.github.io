@@ -14,6 +14,8 @@ on:
       - "scripts/intelligence-diagnostic-clustering.mjs"
       - "scripts/intelligence-diagnostic-clustering.test.mjs"
       - "scripts/intelligence-github-native-tick.mjs"
+      - "scripts/intelligence-github-native-root-cause-analysis.mjs"
+      - "scripts/intelligence-github-native-root-cause-analysis-runner.mjs"
       - "scripts/intelligence-github-native-tick.test.mjs"
       - "scripts/intelligence-github-native-queue.mjs"
       - "scripts/intelligence-github-native-task-queue.mjs"
@@ -310,12 +312,16 @@ jobs:
         env:
           GITHUB_NATIVE_TICK_OUT: ${{ runner.temp }}/github-native-tick.json
           GITHUB_NATIVE_TASK_RESULT_PATH: ${{ runner.temp }}/github-native-task-executor.json
+          GITHUB_NATIVE_ROOT_CAUSE_RESULT_PATH: ${{ runner.temp }}/github-native-root-cause.json
           GITHUB_NATIVE_DIAGNOSTICS_INPUT: ${{ runner.temp }}/github-native-diagnostics.json
           GITHUB_RUN_ID: ${{ github.run_id }}
+          MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
+          MEHRAN_ORCHESTRATOR_TOKEN: ${{ secrets.MEHRAN_ORCHESTRATOR_TOKEN }}
           MEHRAN_ENQUEUE_REPOSITORY_TEST_MISSION: "true"
           GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"
         run: |
           set -euo pipefail
+          node scripts/intelligence-github-native-root-cause-analysis-runner.mjs
           node scripts/intelligence-github-native-tick.mjs > "$RUNNER_TEMP/github-native-tick.stdout.json"
           echo "## Diagnosis and repair-mission intake" >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
@@ -325,6 +331,8 @@ jobs:
       - name: Preflight repair orchestration syntax (no test execution)
         id: certify_lanes
         run: >-
+          node --check scripts/intelligence-github-native-root-cause-analysis.mjs &&
+          node --check scripts/intelligence-github-native-root-cause-analysis-runner.mjs &&
           node --check scripts/intelligence-github-native-task-executor.mjs &&
           node --check scripts/intelligence-github-native-diagnostic-bridge.mjs &&
           node --check scripts/intelligence-github-native-risk-review.mjs &&
@@ -490,7 +498,7 @@ jobs:
           from pathlib import Path
           baseline = Path(os.environ["RUNNER_TEMP"]) / "mehran-state-baseline" / "github-native"
           working = Path(os.environ["GITHUB_WORKSPACE"]) / "intelligence" / "github-native"
-          allowed = re.compile(r"^(queue|awaiting_merge|completed|failed|review_required)/[^/]+\.json$|^tasks/(queued|leased|completed|failed)/[^/]+\.json(?:\.finished)?$|^test-authoring/queue\.json$")
+          allowed = re.compile(r"^(queue|awaiting_merge|completed|failed|review_required)/[^/]+\.json$|^tasks/(queued|leased|completed|failed)/[^/]+\.json(?:\.finished)?$|^test-authoring/queue\.json$|^root-cause-cache/[a-f0-9]{64}\.json$")
           def snapshot(root):
               out = {}
               if not root.exists(): return out

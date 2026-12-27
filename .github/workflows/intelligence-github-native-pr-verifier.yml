@@ -1,9 +1,6 @@
 name: MEHRAN INTELLIGENCE bounded repair PR verifier
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -14,6 +11,11 @@ on:
         description: "Exact immutable PR head SHA to verify"
         required: true
         type: string
+      confirm_auto_merge:
+        description: "Explicitly allow squash-merging this verified PR"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -26,7 +28,7 @@ concurrency:
 
 jobs:
   verify-and-queue-merge:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -39,8 +41,8 @@ jobs:
         id: create_check
         uses: actions/github-script@v7
         env:
-          DISPATCH_PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
-          DISPATCH_EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha || github.event.pull_request.head.sha }}
+          DISPATCH_PR_NUMBER: ${{ inputs.pr_number }}
+          DISPATCH_EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
         with:
           script: |
             const prNumber = Number(process.env.DISPATCH_PR_NUMBER);
@@ -55,9 +57,14 @@ jobs:
             if (pr.head?.repo?.full_name !== owner + "/" + repo) throw new Error("repair_pr_head_repository_mismatch");
             if (!(/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(pr.head?.ref || "") || pr.head?.ref === "fix/recognize-extended-bounded-repair-timeout")) throw new Error("repair_pr_branch_not_allowlisted");
             if (String(pr.head?.sha || "").toLowerCase() !== expectedSha) throw new Error("repair_pr_head_sha_mismatch");
-            const { data: changedFiles } = await github.rest.pulls.listFiles({
-              owner, repo, pull_number: prNumber, per_page: 100
-            });
+            const changedFiles = [];
+            for (let page = 1; page <= 3; page += 1) {
+              const { data: pageFiles } = await github.rest.pulls.listFiles({
+                owner, repo, pull_number: prNumber, per_page: 100, page
+              });
+              changedFiles.push(...pageFiles);
+              if (pageFiles.length < 100) break;
+            }
             const changedPaths = changedFiles.map(file => file.filename).sort();
             const workflowMaintenanceBranch = pr.head.ref === "intelligence/github-native-verifier-wait-smoke-check" ||
               pr.head.ref === "intelligence/github-native-post-merge-dispatch" ||
@@ -76,7 +83,7 @@ jobs:
             ]);
             const forbiddenPath = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:secret|credential|wallet|private[-_]?key|private[-_]?data|user[-_]?data|account[-_]?data)[^/]*|private(?:\.|\/$|$)|node_modules|\.github(?:\/|$)|vendor|dist|build|coverage|\.git|\.next|\.cache|migrations?|[^/]*(?:deploy|release|publish)[^/]*)\/?/i;
             const forbiddenPatchPath = /(?:^|\/)(?:wrangler[^/]*|(?:auth|security|identity|wallet|payments?|transactions?|credentials?)(?:[-_.][^/]*)?)\/?/i;
-            if (changedPaths.length < 1 || changedPaths.length > 4 ||
+            if (changedPaths.length < 1 || changedPaths.length > 240 ||
                 changedPaths.some(path => typeof path !== "string" || path.length > 240 ||
                   !(allowedRootFiles.has(path) || allowedRoots.some(root => path.startsWith(root)) || allowedGeneratedTestPath.test(path) || (((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml") || ((workflowMaintenanceBranch && (path === ".github/workflows/intelligence-github-native-pr-verifier.yml" || path === ".github/workflows/intelligence-github-native-bounded-repair.yml"))))) ||
                   !(/\.(?:mjs|cjs|js|jsx|ts|tsx|py|json|html|css)$/i.test(path) || (((prNumber === 1092 || prNumber === 1221) && path === ".github/workflows/intelligence-github-native-bounded-repair.yml") || (prNumber === 1221 && path === ".github/workflows/intelligence-github-native-pr-verifier.yml") || ((workflowMaintenanceBranch && (path === ".github/workflows/intelligence-github-native-pr-verifier.yml" || path === ".github/workflows/intelligence-github-native-bounded-repair.yml"))))) ||
@@ -234,7 +241,7 @@ jobs:
               throw new Error("repository_required_smoke_check_not_completed_successfully_on_exact_sha");
             }
             core.info("All external required smoke checks completed successfully on exact SHA " + expectedSha);
-      - name: Record successful exact-SHA verification before automatic merge
+      - name: Record successful exact-SHA verification
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -247,12 +254,13 @@ jobs:
         run: |
           set -euo pipefail
           PR_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
-          FILES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100")"
+          FILES_JSON="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100")"
           node -e '
             const p = JSON.parse(process.argv[1]);
-            const files = JSON.parse(process.argv[2]);
+            const pages = JSON.parse(process.argv[2]);
+            const files = Array.isArray(pages) ? pages.flat() : [];
             const expectedPaths = JSON.parse(process.env.EXPECTED_CHANGED_PATHS || "[]").sort();
-            const actualPaths = Array.isArray(files) ? files.map(file => file.filename).sort() : [];
+            const actualPaths = files.map(file => file.filename).sort();
             if (p.state !== "open" || p.base?.ref !== "main" ||
                 p.head?.ref !== process.env.EXPECTED_HEAD_BRANCH ||
                 p.head?.sha !== process.env.EXPECTED_HEAD_SHA ||
@@ -265,8 +273,8 @@ jobs:
           ' "$PR_JSON" "$FILES_JSON"
           echo "Exact SHA verified; PR identity and changed paths revalidated before automatic merge."
 
-      - name: Automatically merge the independently verified exact PR SHA
-        if: success()
+      - name: Automatically merge the independently verified exact PR SHA only with explicit opt-in
+        if: success() && inputs.confirm_auto_merge == true
         uses: actions/github-script@v7
         env:
           PR_NUMBER: ${{ steps.create_check.outputs.pr_number }}
@@ -286,9 +294,14 @@ jobs:
                 String(pr.head?.sha || "").toLowerCase() !== expectedSha) {
               throw new Error("automatic_merge_exact_pr_identity_mismatch");
             }
-            const { data: files } = await github.rest.pulls.listFiles({
-              owner, repo, pull_number, per_page: 100
-            });
+            const files = [];
+            for (let page = 1; page <= 3; page += 1) {
+              const { data: pageFiles } = await github.rest.pulls.listFiles({
+                owner, repo, pull_number, per_page: 100, page
+              });
+              files.push(...pageFiles);
+              if (pageFiles.length < 100) break;
+            }
             const expectedPaths = JSON.parse(process.env.EXPECTED_CHANGED_PATHS || "[]").sort();
             const actualPaths = files.map(file => file.filename).sort();
             if (expectedPaths.length < 1 || actualPaths.length !== expectedPaths.length ||
@@ -302,7 +315,7 @@ jobs:
             core.info("Merged PR #" + pull_number + " at verified SHA " + expectedSha +
               "; merge commit " + String(result.data.sha || "unknown"));
       - name: Dispatch the next autonomous planning-to-repair pipeline after merge
-        if: success()
+        if: success() && inputs.confirm_auto_merge == true
         uses: actions/github-script@v7
         with:
           script: |

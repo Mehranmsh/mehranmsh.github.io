@@ -288,9 +288,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const importFindings = (candidate.findingTargets || []).filter(item =>
     importRepairCodes.has(diagnosticTargetCode(item)) && typeof item?.targetPath === "string" &&
     isQueueInspectionPath(item.targetPath) &&
-    (item.code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
+    (diagnosticTargetCode(item).startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
     typeof item?.missingSpecifier === "string");
-  const importCode = importFindings[0]?.code;
+  const importCode = importFindings.length ? diagnosticTargetCode(importFindings[0]) : undefined;
   // Repairable lanes must win over inspection-only HTML/CSS findings in a
   // mixed root-cause group; otherwise a manual-review code can shadow a
   // deterministic, AI-assisted, or create-file mission indefinitely.
@@ -339,7 +339,19 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
       !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
-  const targetPath = exactCode ? selectedExactTarget : undefined;
+  // Generic path-scoped findings can be verified in small same-code batches.
+  // Rotate across the complete target set instead of silently processing only
+  // the first file in a large diagnostic group.
+  const genericAiBatches = exactCode === genericFindingCode
+    ? Array.from({ length: Math.ceil(exactTargets.length / 4) }, (_, index) =>
+        exactTargets.slice(index * 4, index * 4 + 4))
+    : [];
+  const selectedGenericBatchIndex = genericAiBatches.length
+    ? Number(BigInt(runId) % BigInt(genericAiBatches.length)) : 0;
+  const selectedGenericBatch = genericAiBatches[selectedGenericBatchIndex] || [];
+  const targetPath = exactCode
+    ? (selectedGenericBatch.length ? selectedGenericBatch[0] : selectedExactTarget)
+    : undefined;
   // Bind the missing specifier to the same rotated target path. Taking the
   // first import in a cluster can pair another file's specifier with this file.
   const selectedImportFinding = importFindings.find(item =>
@@ -372,7 +384,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const testTargetPath = testAuthoringFailure ? testTargets[0] : undefined;
   const sourceTargetPath = testAuthoringFailure ? sourceTargets[0] : undefined;
   const eligibleTargets = [...new Set(candidate.affectedTargets.filter(path => isQueueInspectionPath(path)))].sort();
-  const paths = exactCode ? (batchTargets.length ? batchTargets : (targetPath ? [targetPath] : []))
+  const paths = exactCode
+    ? (batchTargets.length ? batchTargets :
+        (selectedGenericBatch.length ? selectedGenericBatch : (targetPath ? [targetPath] : [])))
     : testAuthoringFailure ? (sourceTargetPath ? [sourceTargetPath] : []) : eligibleTargets;
   if (exactCode && provenanceFindingCodes.length !== 1) return { queued: false, reason: "diagnostic_code_not_isolated" };
   if (testAuthoringFailure && (!testTargetPath || testTargets.length !== 1 ||
@@ -397,7 +411,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ...(sourceTargetPath ? { sourceTargetPath } : {}),
     ...(missingSpecifier ? { missingSpecifier } : {}),
     ...referenceEvidence,
-    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(batchTargets.length > 1 ? { targetPaths: batchTargets } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}), ...referenceEvidence })).digest("hex")
+    digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(paths.length > 1 ? { targetPaths: paths } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}), ...referenceEvidence })).digest("hex")
   };
   // The workflow executor intentionally claims one task per run. Enqueue
   // only one deterministic batch for this run; round-robin by the unique
@@ -439,7 +453,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       idempotency_key: "diagnostic-inspection:" + runId + ":attempt:" + runAttempt,
       title: deterministicBatches.length
         ? "Inspect deterministic repair batch " + (selectedBatchIndex + 1) + " of " + deterministicBatches.length
-        : (batch.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding"),
+        : (genericAiBatches.length > 1
+            ? "Inspect generic repair batch " + (selectedGenericBatchIndex + 1) + " of " + genericAiBatches.length
+            : (batch.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding")),
       objective: "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
       action_type: "diagnostic_finding_inspection",
       payload: { paths: batch, diagnostic: batchProvenance },
@@ -458,8 +474,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     task_ids: results.map(result => result.taskId),
     statuses: results.map(result => result.status),
     queued_batches: results.filter(result => result.created).length,
-    total_batches: deterministicBatches.length || 1,
-    selected_batch: deterministicBatches.length ? selectedBatchIndex + 1 : 1,
+    total_batches: deterministicBatches.length || genericAiBatches.length || 1,
+    selected_batch: deterministicBatches.length ? selectedBatchIndex + 1 :
+      (genericAiBatches.length ? selectedGenericBatchIndex + 1 : 1),
     base_sha: baseSha, root_cause: provenance.rootCauseKey,
     inspected_paths: taskBatches.reduce((total, batch) => total + batch.length, 0),
     repair_failure_triage_queued: Boolean(repairFailureTriage?.created),

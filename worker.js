@@ -4,6 +4,7 @@ import { storePrivatePatchArtifact, verifyPrivatePatchArtifactAtPath, getPrivate
 import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";
 import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";
 import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";
+import { analyzeGithubNativeRootCause } from "./scripts/intelligence-github-native-root-cause-analysis.mjs";
 import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";
 import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";
 import { isAllowedPatchPath, isAllowedTestAuthoringTarget, isAllowedInspectionPath, normalizeInspectionPaths } from "./scripts/intelligence-patch-policy.mjs";
@@ -8421,6 +8422,8 @@ export default {
     try {
       const githubNativePatchGenerationRoute =
         path === "/agent/v1/github-native/patch-proposals/generate" && method === "POST";
+      const githubNativeRootCauseAnalysisRoute =
+        path === "/agent/v1/github-native/root-cause/analyze" && method === "POST";
       const statelessRiskReviewRoute =
         (path === "/intelligence/risk-review" && method === "GET") ||
         (path === "/intelligence/risk-review/disposition" && method === "POST");
@@ -8430,7 +8433,7 @@ export default {
         path.startsWith("/music/") ||
         path.startsWith("/admin/") ||
         (path.startsWith("/intelligence/") && !statelessRiskReviewRoute) ||
-        (path.startsWith("/agent/v1/") && !githubNativePatchGenerationRoute) ||
+        (path.startsWith("/agent/v1/") && !githubNativePatchGenerationRoute && !githubNativeRootCauseAnalysisRoute) ||
         path === "/mcp" ||
         path === "/auth";
 
@@ -8439,7 +8442,7 @@ export default {
       }
 
       if (path.startsWith("/agent/v1/")) {
-        const ownerOrchestrationRoute = (path === "/agent/v1/github-native/patch-proposals/generate" && method === "POST") || (path === "/agent/v1/d1/self-diagnostics" && method === "GET") || (path === "/agent/v1/patch-proposals/pending" && method === "GET") || (path === "/agent/v1/patch-proposals/claim" && method === "POST") || (path === "/agent/v1/patch-proposals/complete" && method === "POST") || (path === "/agent/v1/repository/analyze" && method === "POST") || (path === "/agent/v1/missions/plan" && method === "POST") || (path === "/agent/v1/missions/generate" && method === "POST") || (path === "/agent/v1/work-packages" && method === "POST") || (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") || (path.startsWith("/agent/v1/work-packages/") && method === "GET") || (path === "/agent/v1/notifications/next" && method === "GET") || (path === "/agent/v1/notifications/status" && method === "GET") || (path.startsWith("/agent/v1/notifications/") && method === "POST");
+        const ownerOrchestrationRoute = githubNativeRootCauseAnalysisRoute || (path === "/agent/v1/github-native/patch-proposals/generate" && method === "POST") || (path === "/agent/v1/d1/self-diagnostics" && method === "GET") || (path === "/agent/v1/patch-proposals/pending" && method === "GET") || (path === "/agent/v1/patch-proposals/claim" && method === "POST") || (path === "/agent/v1/patch-proposals/complete" && method === "POST") || (path === "/agent/v1/repository/analyze" && method === "POST") || (path === "/agent/v1/missions/plan" && method === "POST") || (path === "/agent/v1/missions/generate" && method === "POST") || (path === "/agent/v1/work-packages" && method === "POST") || (path === "/agent/v1/work-packages/pending-finalization" && method === "GET") || (path.startsWith("/agent/v1/work-packages/") && method === "GET") || (path === "/agent/v1/notifications/next" && method === "GET") || (path === "/agent/v1/notifications/status" && method === "GET") || (path.startsWith("/agent/v1/notifications/") && method === "POST");
         const configuredToken = ownerOrchestrationRoute
           ? (typeof env.MEHRAN_ORCHESTRATOR_TOKEN === "string" ? env.MEHRAN_ORCHESTRATOR_TOKEN : "")
           : (typeof env.MEHRAN_AGENT_TOKEN === "string" ? env.MEHRAN_AGENT_TOKEN : "");
@@ -8454,6 +8457,36 @@ export default {
           mismatch |= (expectedHash.charCodeAt(i) || 0) ^ (suppliedHash.charCodeAt(i) || 0);
         }
         if (mismatch !== 0) return error(ownerOrchestrationRoute ? "Owner orchestration authentication required." : "Agent authentication required.", 401);
+        if (githubNativeRootCauseAnalysisRoute) {
+          const body = await readBody(request);
+          const result = await analyzeGithubNativeRootCause({
+            body,
+            runAI: async ({ messages, responseSchema, maxTokens, temperature }) => {
+              try {
+                const routed = await runIntelligenceAI(env, {
+                  messages, purpose: "repository_analysis", jsonMode: true,
+                  jsonSchema: responseSchema, temperature, maxTokens,
+                  cloudflareReservation: 160,
+                  automatic: true,
+                  operation: "root_cause_analysis"
+                });
+                const text = extractPatchModelText(routed?.result);
+                return typeof text === "string" && text.trim()
+                  ? { ok: true, text, provider: routed.provider, model: routed.model }
+                  : { ok: false, code: "model_output_invalid" };
+              } catch (error) {
+                const attempts = Array.isArray(error?.providerAttempts) ? error.providerAttempts : [];
+                if (attempts.length) {
+                  await recordIntelligenceAIProviderDiagnostics(env, body?.requestId, attempts).catch(() => {});
+                }
+                return { ok: false, code: /^[a-z0-9_]{1,80}$/.test(String(error?.code || ""))
+                  ? String(error.code) : "root_cause_analysis_provider_failed" };
+              }
+            }
+          });
+          return json(result, result.ok ? 200 :
+            result.code === "invalid_root_cause_analysis_request" ? 400 : 503);
+        }
         if (path === "/agent/v1/d1/self-diagnostics" && method === "GET") {
           const diagnostic = await runIntelligenceD1ReadOnlySelfDiagnostic(env.DB);
           return json(diagnostic, diagnostic.success ? 200 : 503);

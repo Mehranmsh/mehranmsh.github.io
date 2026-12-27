@@ -58,7 +58,7 @@ export function isAllowedPatchPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
       path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..") ||
       FORBIDDEN_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) || PROTECTED_RECOVERY_SUPERVISOR.test(path) || PROTECTED_QUALITY_GATE.test(path) || PROTECTED_DURABLE_STATE.test(path) ||
-      !/\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path)) return false;
+      !/\.(?:mjs|js|jsx|ts|tsx|html|css|jsonc?|py)$/i.test(path)) return false;
   return ALLOWED_ROOT_FILES.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix));
 }
 function count(value) {
@@ -107,14 +107,14 @@ export function validatePatchProposal(input, options = {}) {
 
 export function isAllowedAIPatchTarget(path) {
   if (typeof path !== "string" ||
-      !/\.(?:mjs|js|cjs|py|json)$/i.test(path) ||
+      !/\.(?:mjs|js|cjs|py|jsonc?)$/i.test(path) ||
       !isAllowedPatchPath(path) || isTestSourcePath(path) ||
       path.split("/").some(part => !part || part === "." || part === "..")) return false;
   // All ordinary Intelligence/application modules under supported source roots
   // are eligible; explicitly protected control-plane and trust-boundary modules
   // are denied by isAllowedPatchPath above.
-  const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
-  const applicationTarget = /^(?:src|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|ai-singer|engine|intelligence|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
+  const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|jsonc?)$/i.test(path);
+  const applicationTarget = /^(?:src|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|ai-singer|engine|intelligence|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|jsonc?)$/i.test(path);
   return scriptTarget || applicationTarget;
 }
 
@@ -170,7 +170,7 @@ export function isAllowedInspectionPath(path) {
       !/^[A-Za-z0-9_./-]+$/.test(path) || path.includes("\\") ||
       path.split("/").some(part => !part || part === "." || part === "..") ||
       FORBIDDEN_PATH.test(path) ||
-      (/\.(?:mjs|js|jsx|ts|tsx|html|css|json|py)$/i.test(path) === false &&
+      (/\.(?:mjs|js|jsx|ts|tsx|html|css|jsonc?|py)$/i.test(path) === false &&
        !(path.startsWith("docs/") && /\.(?:md|txt)$/i.test(path)))) return false;
   return true;
 }

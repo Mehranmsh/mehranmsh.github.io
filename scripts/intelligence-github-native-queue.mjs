@@ -5,7 +5,7 @@
  * The Actions runner is the executor; Git is the durable store.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -18,14 +18,25 @@ import {
   writeFileSync
 } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
 export const GITHUB_NATIVE_COMPLETED_DIR = join(GITHUB_NATIVE_ROOT, "completed");
 export const GITHUB_NATIVE_AWAITING_MERGE_DIR = join(GITHUB_NATIVE_ROOT, "awaiting_merge");
 export const GITHUB_NATIVE_FAILED_DIR = join(GITHUB_NATIVE_ROOT, "failed");
+export const GITHUB_NATIVE_REVIEW_REQUIRED_DIR = join(GITHUB_NATIVE_ROOT, "review_required");
 
+const OPERATIONAL_FAILURE_CODES = new Set([
+  "ai_model_request_failed", "ai_model_output_invalid", "ai_provider_daily_quota",
+  "ai_provider_authentication_failed", "ai_provider_rate_limited",
+  "ai_budget_reservation_failed", "ai_patch_request_failed",
+  "ai_patch_response_invalid", "ai_patch_artifact_verification_failed",
+  "repair_branch_integrity_conflict", "repair_pull_request_closed_unmerged",
+  "repair_pull_request_unverified", "unclassified_repair_failure",
+  "repository_tests_failed", "isolated_test_authoring_failed",
+  "isolated_repair_tests_failed", "task_checks_failed", "executor_error", "recent_github_native_mission_failure"
+]);
 const BLOCKED_REPAIR_CODES = new Set(["queue_directory_unreadable", "queue_read_failed", "queue_mission_unreadable", "queue_scan_limit_exceeded", "queue_json_corrupt", "queue_status_mismatch", "failed_mission_inventory_truncated", "failed_mission_inventory_unreadable", "source_scan_limit_exceeded", "repository_scan_incomplete", "repair_isolation_contract_broken", "ai_budget_policy_invalid", "github_native_workflow_invalid", "workflow_yaml_invalid", "wrangler_config_invalid", "high_frequency_worker_cron", "critical_path_missing"]);
 
 /** Explicit repairability gate: unsupported findings never enter an automatic patch lane. */
@@ -52,6 +63,13 @@ export function classifyGithubNativeFinding(finding = {}, { baseSha = "", diagno
       reason: "exact_allowlisted_control_plane_target_with_same_sha_source_identity" };
   }
   if (BLOCKED_REPAIR_CODES.has(code)) return { code, lane: "blocked", automated: false, reason: "integrity_or_infrastructure_recovery_required" };
+  // Operational, provider, quota, test and PR failures are not source-code
+  // findings. A stale patch_target_path must never turn them into AI repairs.
+  if (OPERATIONAL_FAILURE_CODES.has(code) || /^ai_/.test(code) ||
+      /^repair_(?:branch|pull_request)_/.test(code)) {
+    return { code, lane: "manual_review", automated: false,
+      reason: "operational_failure_requires_retry_or_manual_review_not_source_patch" };
+  }
   if (["standalone_debugger_statement", "single_trailing_whitespace_line", "single_standalone_console_debug", "single_standalone_console_log", "single_standalone_console_info", "single_standalone_console_warn", "single_standalone_console_error"].includes(code) && allowed) return { code, lane: "deterministic", automated: true, reason: "allowlisted_single_source_cleanup" };
   if (["critical_source_syntax_invalid", "relative_import_target_missing", "python_relative_import_target_missing", "python_absolute_import_target_missing", "repository_json_invalid"].includes(code) && isAllowedAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "bounded_worker_ai_patch_with_cloudflare_quota_gate" };
   if (code === "embedded_html_script_syntax_invalid" && /\.html$/i.test(targetPath) && isAllowedUIAIPatchTarget(targetPath)) return { code, lane: "ai_assisted", automated: true, reason: "verified_embedded_script_syntax_repair_with_quota_gate" };
@@ -116,7 +134,7 @@ const ALLOWED_ACTIONS = Object.freeze([
 
 function ensureDirs() {
   const root = realpathSync(process.cwd());
-  for (const dir of [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR]) {
+  for (const dir of [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR, GITHUB_NATIVE_REVIEW_REQUIRED_DIR]) {
     const relativeDir = relative(root, dir);
     if (!relativeDir || relativeDir.startsWith("..") || relativeDir.includes("\\\\")) {
       throw new Error("queue_directory_outside_workspace");
@@ -157,36 +175,61 @@ function writeJson(path, value) {
   }
 }
 
-export function listGithubNativeMissions(status = "queued") {
+function scanGithubNativeMissions(status = "queued") {
   ensureDirs();
   const dir =
     status === "completed" ? GITHUB_NATIVE_COMPLETED_DIR :
     status === "awaiting_merge" ? GITHUB_NATIVE_AWAITING_MERGE_DIR :
     status === "failed" ? GITHUB_NATIVE_FAILED_DIR :
+    status === "review_required" ? GITHUB_NATIVE_REVIEW_REQUIRED_DIR :
     GITHUB_NATIVE_QUEUE_DIR;
-  return readdirSync(dir)
-    .filter(name => name.endsWith(".json"))
-    // A terminal record wins if a process stopped after writing it but before
-    // retiring the original queued file.
-    .filter(name => status !== "queued" || ![
-      GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR
-    ].some(terminalDir => {
-      const terminalPath = join(terminalDir, name);
-      try {
-        const stat = lstatSync(terminalPath);
-        if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("queue_terminal_not_regular_file");
-        return true;
-      } catch (error) {
-        if (error?.code === "ENOENT") return false;
-        throw error;
+  const entries = [];
+  const errors = [];
+  for (const name of readdirSync(dir).filter(name => name.endsWith(".json")).sort()) {
+    const path = join(dir, name);
+    try {
+      // A terminal record wins if a process stopped after writing it but before
+      // retiring the original queued file. Isolate a bad record to this file.
+      if (status === "queued") {
+        let terminal = false;
+        for (const terminalDir of [GITHUB_NATIVE_AWAITING_MERGE_DIR,
+          GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR, GITHUB_NATIVE_REVIEW_REQUIRED_DIR]) {
+          try {
+            const stat = lstatSync(join(terminalDir, name));
+            if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("queue_terminal_not_regular_file");
+            terminal = true;
+            break;
+          } catch (error) {
+            if (error?.code !== "ENOENT") throw error;
+          }
+        }
+        if (terminal) continue;
       }
-    }))
-    .sort()
-    .map(name => {
-      const path = join(dir, name);
       const mission = readJson(path);
-      return { path, name, mission };
-    });
+      if (!mission || typeof mission !== "object" || Array.isArray(mission) ||
+          typeof mission.id !== "string" || !mission.id) {
+        throw new Error("queue_mission_schema_invalid");
+      }
+      entries.push({ path, name, mission });
+    } catch (error) {
+      errors.push({ status, name, reason: String(error?.message || error).slice(0, 160) });
+    }
+  }
+  return { entries, errors };
+}
+
+export function listGithubNativeMissions(status = "queued") {
+  return scanGithubNativeMissions(status).entries;
+}
+
+export function inspectGithubNativeQueueIntegrity() {
+  const scans = ["queued", "awaiting_merge", "completed", "failed", "review_required"]
+    .map(status => scanGithubNativeMissions(status));
+  return {
+    checked: scans.reduce((total, scan) => total + scan.entries.length + scan.errors.length, 0),
+    valid: scans.reduce((total, scan) => total + scan.entries.length, 0),
+    errors: scans.flatMap(scan => scan.errors)
+  };
 }
 
 export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], runId = "", diagnosticVerification = null } = {}) {
@@ -197,6 +240,22 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   const effectiveFindingCode = item => typeof item?.failureCode === "string" ? item.failureCode : item?.code;
   const repairability = summarizeGithubNativeRepairability(actionable, classificationOptions);
   const single = actionable.length === 1 ? actionable[0] : null;
+  const verifiedGenericTargets = Array.isArray(diagnosticVerification?.targets)
+    ? diagnosticVerification.targets : [];
+  const genericBatchCode = diagnosticVerification?.finding_code;
+  const genericBatchFindings = diagnosticVerification?.status === "confirmed" &&
+    diagnosticVerification?.verification_method === "same_sha_source_identity" &&
+    verifiedGenericTargets.length >= 2 && verifiedGenericTargets.length <= 6 &&
+    verifiedGenericTargets.every(target => target?.finding_code === genericBatchCode &&
+      typeof target?.target_path === "string")
+    ? verifiedGenericTargets.map(target => actionable.find(item =>
+        effectiveFindingCode(item) === genericBatchCode && item.targetPath === target.target_path &&
+        classifyGithubNativeFinding(item, classificationOptions).lane === "generic_ai_assisted"))
+    : [];
+  const genericBatchValid = genericBatchFindings.length === verifiedGenericTargets.length &&
+    genericBatchFindings.every(Boolean) &&
+    new Set(genericBatchFindings.map(item => item.targetPath)).size === genericBatchFindings.length;
+  const selectedGenericBatch = genericBatchValid ? genericBatchFindings : [];
   const ruleByCode = {
     standalone_debugger_statement: "remove-standalone-debugger-v1",
     single_trailing_whitespace_line: "trim-single-line-trailing-whitespace-v1",
@@ -216,7 +275,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
   // unrelated issues. Prefer deterministic work (zero AI quota), then select
   // exactly one allowlisted AI-assisted finding. Homogeneous deterministic
   // batches retain their existing all-or-nothing path.
-  const selected = batchRuleId ? null : (single ||
+  const selected = batchRuleId ? null : (selectedGenericBatch[0] || single ||
     actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "deterministic") ||
     actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "ai_assisted") ||
     actionable.find(item => classifyGithubNativeFinding(item, classificationOptions).lane === "generic_ai_assisted") ||
@@ -252,7 +311,8 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         /\.css$/i.test(String(selected?.referencedTargetPath || "")));
   const createFileTarget = createFileEvidenceValid ? selected.referencedTargetPath : null;
   const repairTargetPaths = batchRuleId ? actionable.map(item => item.targetPath).sort() :
-    (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : (createFileTarget ? [createFileTarget] : [])));
+    (selectedGenericBatch.length > 1 ? selectedGenericBatch.map(item => item.targetPath).sort() :
+      (deterministicTarget ? [deterministicTarget] : (aiTarget ? [aiTarget] : (createFileTarget ? [createFileTarget] : []))));
   const repairTarget = repairTargetPaths[0] || null;
   const repairable = repairTargetPaths.length > 0 &&
     /^[a-f0-9]{40}$/.test(String(baseSha || ""));
@@ -272,7 +332,11 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
         ". Preserve the owner HTML unchanged and implement the required entry point; do not create a placeholder.").slice(0, 780);
   } else if (aiTarget) {
     const specifier = String(selected.missingSpecifier || "").replace(/[^a-zA-Z0-9._/@+-]/g, "").slice(0, 120);
-    if (classification?.lane === "generic_ai_assisted" || classification?.lane === "control_plane_recovery") {
+    if (selectedGenericBatch.length > 1) {
+      repairObjective = ("Investigate and repair the same independently confirmed finding " +
+        selectedCode + " across these exact source files: " + repairTargetPaths.join(", ") +
+        ". Preserve unrelated behavior in every file, make the smallest safe change per file, and add or update focused regression tests.").slice(0, 780);
+    } else if (classification?.lane === "generic_ai_assisted" || classification?.lane === "control_plane_recovery") {
       repairObjective = ("Investigate and repair the independently confirmed repository finding " +
         selectedCode + " in " + aiTarget + ". Root cause evidence: " +
         String(selected.detail || selected.evidenceSummary || "See verified diagnostic evidence.") +
@@ -320,9 +384,11 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
 
   // Keep the selected repair finding inside the bounded mission evidence even
   // when earlier, non-repairable findings precede it in the diagnostic list.
-  const missionFindingItems = selected
-    ? [selected, ...actionable.filter(item => item !== selected).slice(0, 4)]
-    : actionable.slice(0, batchRuleId ? 240 : 5);
+  const missionFindingItems = selectedGenericBatch.length > 1
+    ? [...selectedGenericBatch, ...actionable.filter(item => !selectedGenericBatch.includes(item)).slice(0, 4)]
+    : selected
+      ? [selected, ...actionable.filter(item => item !== selected).slice(0, 4)]
+      : actionable.slice(0, batchRuleId ? 240 : 5);
 
   const mission = {
     schema_version: 1,
@@ -349,7 +415,7 @@ export function buildGithubNativeSelfRepairMission({ baseSha, findings = [], run
       ...(repairable ? {
         ...(classification?.lane === "control_plane_recovery" ? { patch_lane: "control_plane_recovery" } : {}),
         ...(repairTargetPaths.length > 1
-        ? { patch_target_paths: repairTargetPaths, deterministic_rule_id: batchRuleId }
+        ? { patch_target_paths: repairTargetPaths, ...(batchRuleId ? { deterministic_rule_id: batchRuleId } : {}) }
         : {
             patch_target_path: repairTarget,
             ...(deterministicTarget && ruleByCode[selectedCode]
@@ -507,6 +573,93 @@ export function enqueueRepositoryTestMission({ baseSha } = {}) {
   };
   const queued = enqueueGithubNativeMission(mission);
   return { created: true, status: "queued", missionId: id, path: queued.path };
+}
+
+/**
+ * Persist a root-cause candidate as a non-executable human-review record.
+ * The record is idempotent for the same immutable analysis request and never
+ * grants patch authority.
+ */
+export function persistGithubNativeRootCauseReview({
+  baseSha, requestId, failureCode, testTargetPath, analysis,
+  observedAt = new Date().toISOString()
+} = {}) {
+  if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
+    throw new TypeError("invalid_root_cause_review_base_sha");
+  }
+  if (!/^[a-f0-9]{64}$/.test(String(requestId || ""))) {
+    throw new TypeError("invalid_root_cause_review_request_id");
+  }
+  if (!["repository_tests_failed", "isolated_repair_tests_failed"].includes(failureCode)) {
+    throw new TypeError("invalid_root_cause_review_failure_code");
+  }
+  if (typeof testTargetPath !== "string" ||
+      !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(testTargetPath)) {
+    throw new TypeError("invalid_root_cause_review_test_target");
+  }
+  if (!Number.isFinite(Date.parse(observedAt)) || !analysis || typeof analysis !== "object" ||
+      Array.isArray(analysis) ||
+      !["source_defect", "test_defect", "environmental", "inconclusive"].includes(analysis.classification) ||
+      typeof analysis.confidence !== "number" || analysis.confidence < 0 || analysis.confidence > 1 ||
+      typeof analysis.summary !== "string" || analysis.summary.length < 12 || analysis.summary.length > 600 ||
+      !Array.isArray(analysis.causalChain) || analysis.causalChain.length < 1 || analysis.causalChain.length > 6 ||
+      !analysis.causalChain.every(item => typeof item === "string" && item.length >= 8 && item.length <= 300) ||
+      !Array.isArray(analysis.candidateTargets) || analysis.candidateTargets.length > 4 ||
+      !Array.isArray(analysis.missingEvidence) || analysis.missingEvidence.length > 6 ||
+      !analysis.missingEvidence.every(item => typeof item === "string" && item.length >= 4 && item.length <= 240) ||
+      !["separate_source_verification_required", "manual_review", "no_repair"].includes(analysis.repairDisposition)) {
+    throw new TypeError("invalid_root_cause_review_analysis");
+  }
+  const seenTargets = new Set();
+  const candidates = analysis.candidateTargets.map(target => {
+    if (!target || typeof target !== "object" || Array.isArray(target) ||
+        typeof target.path !== "string" || target.path === testTargetPath ||
+        !isAllowedInspectionPath(target.path) ||
+        !/^[a-f0-9]{64}$/.test(String(target.sourceSha256 || "")) ||
+        typeof target.rationale !== "string" || target.rationale.length < 8 || target.rationale.length > 300 ||
+        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 8 ||
+        !target.evidenceLines.every(line => Number.isSafeInteger(line) && line >= 1) ||
+        seenTargets.has(target.path)) {
+      throw new TypeError("invalid_root_cause_review_candidate");
+    }
+    seenTargets.add(target.path);
+    return {
+      path: target.path, source_sha256: target.sourceSha256,
+      rationale: target.rationale, evidence_lines: [...target.evidenceLines]
+    };
+  });
+  const id = "root-cause-" + createHash("sha256")
+    .update(baseSha + "\n" + requestId).digest("hex").slice(0, 40);
+  for (const status of ["queued", "awaiting_merge", "completed", "failed", "review_required"]) {
+    const existing = listGithubNativeMissions(status).find(entry => entry.mission?.id === id);
+    if (existing) return { created: false, status, missionId: id, path: existing.path };
+  }
+  ensureDirs();
+  const record = {
+    schema_version: 1, id, status: "review_required",
+    source: "github_native_root_cause_analysis",
+    mode: "manual_review",
+    base_sha: baseSha, request_id: requestId,
+    failure_code: failureCode, test_target_path: testTargetPath,
+    observed_at: observedAt,
+    analysis: {
+      classification: analysis.classification, confidence: analysis.confidence,
+      summary: analysis.summary, causal_chain: [...analysis.causalChain],
+      candidate_targets: candidates, missing_evidence: [...analysis.missingEvidence],
+      repair_disposition: analysis.repairDisposition
+    },
+    patch_authorized: false,
+    scope: {
+      allowed_actions: [],
+      forbidden: ["source_changes", "patch_application", "branch_creation",
+        "pull_request_creation", "merge", "deployment", "secret_access",
+        "arbitrary_shell", "ai_inference"]
+    },
+    d1_required: false, ai_required: false
+  };
+  const path = join(GITHUB_NATIVE_REVIEW_REQUIRED_DIR, id + ".json");
+  writeJson(path, record);
+  return { created: true, status: "review_required", missionId: id, path };
 }
 
 export function claimNextGithubNativeMission() {
@@ -718,15 +871,23 @@ export function executeGithubNativeMission(entry, { baseSha, diagnostics = {} } 
 
 export function githubNativeQueueDigest() {
   ensureDirs();
-  const queued = listGithubNativeMissions("queued");
-  const completed = listGithubNativeMissions("completed");
-  const awaitingMerge = listGithubNativeMissions("awaiting_merge");
-  const failed = listGithubNativeMissions("failed");
+  const queuedScan = scanGithubNativeMissions("queued");
+  const completedScan = scanGithubNativeMissions("completed");
+  const awaitingMergeScan = scanGithubNativeMissions("awaiting_merge");
+  const failedScan = scanGithubNativeMissions("failed");
+  const reviewRequiredScan = scanGithubNativeMissions("review_required");
+  const queued = queuedScan.entries;
+  const integrityErrors = [
+    ...queuedScan.errors, ...completedScan.errors,
+    ...awaitingMergeScan.errors, ...failedScan.errors, ...reviewRequiredScan.errors
+  ];
   return {
     queued: queued.length,
-    awaiting_merge: awaitingMerge.length,
-    completed: completed.length,
-    failed: failed.length,
-    nextMissionId: queued[0]?.mission?.id || null
+    awaiting_merge: awaitingMergeScan.entries.length,
+    completed: completedScan.entries.length,
+    failed: failedScan.entries.length,
+    review_required: reviewRequiredScan.entries.length,
+    nextMissionId: queued[0]?.mission?.id || null,
+    ...(integrityErrors.length ? { integrity_errors: integrityErrors } : {})
   };
 }

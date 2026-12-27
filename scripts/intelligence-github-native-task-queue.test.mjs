@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { executeGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
@@ -678,6 +679,133 @@ test("Python diagnostic tasks validate exact paths and reproduce one same-SHA un
     assert.equal(result.evidence.verification.status, "not_reproduced");
     assert.equal(result.evidence.verification.checks[0].path, "ai-singer/test_contract.py");
     assert.equal(result.evidence.verification.checks[0].total, 1);
+  } finally {
+    if (previousSha === undefined) delete process.env.GITHUB_SHA;
+    else process.env.GITHUB_SHA = previousSha;
+  }
+}));
+
+
+test("a corrupt task record is isolated, reported, and does not block healthy queued work", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "healthy-task", idempotency_key: "healthy-task-key" }));
+  writeFileSync("intelligence/github-native/tasks/queued/corrupt.json", "{not-json");
+  const summary = githubNativeTaskQueueSummary();
+  assert.equal(summary.queued, 1);
+  assert.equal(summary.integrity_errors.length, 1);
+  assert.equal(summary.integrity_errors[0].name, "corrupt.json");
+  const claim = claimNextGithubNativeTask({ baseSha: sha });
+  assert.equal(claim.task.id, "healthy-task");
+}));
+
+
+test("a malformed lease collision is isolated and cannot crash or steal a queued task", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "lease-collision", idempotency_key: "lease-collision-key" }));
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/lease-collision.json", "{not-json");
+  assert.doesNotThrow(() => {
+    const claim = claimNextGithubNativeTask({ baseSha: sha });
+    assert.equal(claim, null);
+  });
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/lease-collision.json"), true);
+  const summary = githubNativeTaskQueueSummary();
+  assert.ok(summary.integrity_errors.some(error => error.status === "leased" && error.name === "lease-collision.json"));
+}));
+
+
+test("untrusted task IDs cannot escape queue directories during claim or lease recovery", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "identity-mismatch", idempotency_key: "identity-mismatch-key" }));
+  const queuedPath = "intelligence/github-native/tasks/queued/identity-mismatch.json";
+  const record = JSON.parse(readFileSync(queuedPath, "utf8"));
+  record.id = "../outside";
+  writeFileSync(queuedPath, JSON.stringify(record));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync("intelligence/github-native/tasks/outside.json"), false);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/outside.json"), false);
+
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/unsafe-lease.json", JSON.stringify({
+    ...task({ id: "safe-lease", idempotency_key: "unsafe-lease-key" }), id: "../escape",
+    status: "leased", lease_token: "lease-token", lease_expires_at: "2020-01-01T00:00:00.000Z"
+  }));
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
+  assert.ok(recovered.some(item => item.taskId === "unsafe-lease" && item.status === "recovery_conflict"));
+  assert.equal(existsSync("intelligence/github-native/tasks/escape.json"), false);
+  assert.equal(existsSync("intelligence/github-native/escape.json"), false);
+}));
+
+
+test("malformed terminal collisions remain isolated for stale and invalid queued tasks", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "stale-collision", idempotency_key: "stale-collision-key", base_sha: "b".repeat(40) }));
+  enqueueGithubNativeTask(task({ id: "invalid-collision", idempotency_key: "invalid-collision-key" }));
+  const invalidPath = "intelligence/github-native/tasks/queued/invalid-collision.json";
+  const invalid = JSON.parse(readFileSync(invalidPath, "utf8"));
+  invalid.action_type = "not-allowlisted";
+  writeFileSync(invalidPath, JSON.stringify(invalid));
+  mkdirSync("intelligence/github-native/tasks/failed", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/failed/stale-collision.json", "{broken-terminal");
+  writeFileSync("intelligence/github-native/tasks/failed/invalid-collision.json", "{broken-terminal");
+  assert.doesNotThrow(() => assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null));
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/stale-collision.json"), true);
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/invalid-collision.json"), true);
+}));
+
+
+test("root-cause candidate verification checks exact source provenance but never confirms semantics or authorizes patches", () => isolated(() => {
+  const previousSha = process.env.GITHUB_SHA;
+  const baseSha = previousSha || sha;
+  process.env.GITHUB_SHA = baseSha;
+  try {
+    mkdirSync("scripts", { recursive: true });
+    const source = "export function calculate() { return 7; }\n// causal evidence\n";
+    writeFileSync("scripts/runtime.mjs", source);
+    writeFileSync("scripts/runtime.test.mjs", "import test from \"node:test\";\ntest(\"runtime\", () => {});\n");
+    const sourceSha256 = createHash("sha256").update(source).digest("hex");
+    const candidateTask = createGithubNativeTask({
+      id: "root-cause-verify-runtime",
+      idempotency_key: "root-cause-verify-runtime-key",
+      title: "Verify root-cause candidate provenance",
+      objective: "Verify source hash and evidence line provenance at the recorded base SHA.",
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: "root-cause-" + "a".repeat(40),
+        candidatePath: "scripts/runtime.mjs",
+        sourceSha256,
+        evidenceLines: [2],
+        testTargetPath: "scripts/runtime.test.mjs",
+        failureCode: "isolated_repair_tests_failed"
+      },
+      base_sha: baseSha,
+      max_attempts: 1
+    });
+    assert.equal(validateGithubNativeTask(candidateTask).valid, true);
+    mkdirSync("intelligence/github-native/review_required", { recursive: true });
+    writeFileSync(join("intelligence/github-native/review_required", candidateTask.payload.rootCauseId + ".json"), JSON.stringify({
+      id: candidateTask.payload.rootCauseId, status: "source_defect_confirmed",
+      source: "github_native_root_cause_analysis", base_sha: baseSha,
+      failure_code: candidateTask.payload.failureCode, test_target_path: candidateTask.payload.testTargetPath,
+      verification_task_id: candidateTask.id, patch_authorized: false, scope: { allowed_actions: [] },
+      analysis: { classification: "source_defect", candidate_targets: [{
+        path: candidateTask.payload.candidatePath, source_sha256: sourceSha256,
+        evidence_lines: [2]
+      }] }
+    }));
+    const result = executeGithubNativeTask(candidateTask);
+    assert.equal(result.success, true);
+    assert.equal(result.evidence.verification.status, "candidate_provenance_verified_test_not_reproduced");
+    assert.equal(result.evidence.testVerification.status, "not_reproduced");
+    assert.equal(result.evidence.reviewRecordUpdate.success, true);
+    const reviewPath = join("intelligence/github-native/review_required", candidateTask.payload.rootCauseId + ".json");
+    assert.equal(JSON.parse(readFileSync(reviewPath, "utf8")).candidate_task_verification.test_status, "not_reproduced");
+    assert.equal(result.evidence.semanticDefectConfirmed, false);
+    assert.equal(result.evidence.patchAuthorized, false);
+    assert.deepEqual(result.evidence.allowedActions, []);
+
+    writeFileSync("scripts/runtime.mjs", "export function calculate() { return 8; }\n// changed evidence\n");
+    const mismatch = executeGithubNativeTask(candidateTask);
+    assert.equal(mismatch.success, false);
+    assert.equal(mismatch.evidence.verification.status, "source_hash_mismatch");
+    assert.equal(mismatch.evidence.patchAuthorized, false);
+    assert.equal(JSON.parse(readFileSync(reviewPath, "utf8")).candidate_task_verification.outcome, "source_hash_mismatch");
   } finally {
     if (previousSha === undefined) delete process.env.GITHUB_SHA;
     else process.env.GITHUB_SHA = previousSha;

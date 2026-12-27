@@ -10,6 +10,8 @@ import { runGithubNativePythonTestSuites } from "./intelligence-github-native-py
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences, extractCssAssetReferences, extractInlineHtmlStyles, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
+import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
+import { persistRootCauseCandidateVerificationResult } from "./intelligence-github-native-risk-review.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -174,11 +176,22 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
       : /TypeError/i.test(output) ? "type_error"
       : /ReferenceError/i.test(output) ? "reference_error"
       : timedOut ? "timeout" : failed > 0 ? "test_failure_unclassified" : "none";
-  const check = { path: testTargetPath, exitCode: Number.isInteger(result.status) ? result.status : null,
-    timedOut, total, passed, failed, failureClass,
-    runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null };
+  const safeOutput = output.slice(-6000)
+    .replace(/(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
+    .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/(token|secret|password)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[redacted]");
+  const failureDetails = safeOutput.split(/\r?\n/)
+    .filter(line => /(?:not ok |AssertionError|ERR_ASSERTION|SyntaxError|ReferenceError|TypeError|ModuleNotFoundError|ImportError|Error:)/i.test(line))
+    .slice(0, 12).map(line => line.slice(0, 300));
   const status = result.status === 0 && !result.error && total > 0 ? "not_reproduced"
     : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "test_failure_reproduced" : "inconclusive";
+  const check = { path: testTargetPath, exitCode: Number.isInteger(result.status) ? result.status : null,
+    timedOut, total, passed, failed, failureClass,
+    runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null,
+    ...(status === "test_failure_reproduced" ? {
+      outputExcerpt: safeOutput,
+      failureDetails
+    } : {}) };
   return { status, checks: [check], ...(status === "inconclusive" ? {
     reason: timedOut ? "exact_test_timeout" : spawnFailed ? "exact_test_runner_error" : "test_failure_not_proven_by_runner_summary"
   } : {}) };
@@ -278,15 +291,93 @@ export function executeGithubNativeTask(task) {
       const quality = qualityCheck();
       return { success: quality.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...quality } };
     }
+    case "verify_root_cause_candidate": {
+      const payload = task.payload;
+      const persistReviewResult = (success, evidence) => {
+        const reviewRecordUpdate = persistRootCauseCandidateVerificationResult({ task, success, evidence });
+        return { success, evidence: { ...evidence, reviewRecordUpdate } };
+      };
+      const currentBaseSha = checkedOutSha();
+      if (currentBaseSha !== task.base_sha) {
+        return persistReviewResult(false, {
+          verified: true, baseSha: task.base_sha,
+          rootCauseId: payload.rootCauseId, candidatePath: payload.candidatePath,
+          testTargetPath: payload.testTargetPath,
+          verification: { status: "stale_checkout_sha", currentBaseSha },
+          semanticDefectConfirmed: false, patchAuthorized: false, allowedActions: []
+        });
+      }
+      let snapshot;
+      try {
+        snapshot = inspect([payload.candidatePath, payload.testTargetPath], { ignoreMissing: true });
+      } catch (error) {
+        return persistReviewResult(false, {
+          verified: true, baseSha: task.base_sha,
+          rootCauseId: payload.rootCauseId, candidatePath: payload.candidatePath,
+          testTargetPath: payload.testTargetPath,
+          verification: { status: "unsafe_candidate_or_test_path", reason: String(error?.message || error).slice(0, 180) },
+          semanticDefectConfirmed: false, patchAuthorized: false, allowedActions: []
+        });
+      }
+      const candidate = snapshot.files.find(file => file.path === payload.candidatePath);
+      const testTarget = snapshot.files.find(file => file.path === payload.testTargetPath);
+      if (!candidate || !testTarget) {
+        return persistReviewResult(false, {
+          verified: true, baseSha: task.base_sha,
+          rootCauseId: payload.rootCauseId, candidatePath: payload.candidatePath,
+          testTargetPath: payload.testTargetPath,
+          verification: { status: "inconclusive_missing_candidate_or_test", candidateFound: Boolean(candidate), testTargetFound: Boolean(testTarget) },
+          semanticDefectConfirmed: false, patchAuthorized: false, allowedActions: []
+        });
+      }
+      const sourceBytes = readFileSync(safeFile(payload.candidatePath));
+      const sourceSha256 = createHash("sha256").update(sourceBytes).digest("hex");
+      const sourceText = sourceBytes.toString("utf8");
+      const validUtf8 = Buffer.from(sourceText, "utf8").equals(sourceBytes);
+      const sourceLines = sourceText.split(/\r?\n/);
+      const lineCount = sourceText.length ? sourceLines.length : 0;
+      const linesInRange = validUtf8 && payload.evidenceLines.every(line => line >= 1 && line <= lineCount);
+      const hashMatches = sourceSha256 === payload.sourceSha256 && sourceSha256 === candidate.sha256;
+      const sourceProvenanceVerified = hashMatches && linesInRange;
+      const testVerification = verifyExactTestTarget(
+        payload.testTargetPath, [payload.testTargetPath], task.base_sha);
+      const testOutcomeConclusive = ["test_failure_reproduced", "not_reproduced"].includes(testVerification.status);
+      const verified = sourceProvenanceVerified && testOutcomeConclusive;
+      const verificationStatus = !validUtf8 ? "invalid_utf8_source" :
+        !hashMatches ? "source_hash_mismatch" :
+        !linesInRange ? "evidence_lines_out_of_range" :
+        testVerification.status === "test_failure_reproduced" ? "candidate_provenance_verified_test_failure_reproduced" :
+        testVerification.status === "not_reproduced" ? "candidate_provenance_verified_test_not_reproduced" :
+        "candidate_provenance_verified_test_inconclusive";
+      return persistReviewResult(verified, {
+        verified: true, baseSha: task.base_sha,
+        rootCauseId: payload.rootCauseId,
+        failureCode: payload.failureCode,
+        candidatePath: payload.candidatePath,
+        testTargetPath: payload.testTargetPath,
+        verification: {
+          status: verificationStatus,
+          sourceSha256, expectedSourceSha256: payload.sourceSha256, validUtf8,
+          evidenceLines: [...payload.evidenceLines], lineCount,
+          testTargetSha256: testTarget.sha256
+        },
+        sourceProvenanceVerified,
+        testVerification,
+        testFailureStillReproduced: testVerification.status === "test_failure_reproduced",
+        semanticDefectConfirmed: false,
+        patchAuthorized: false,
+        allowedActions: []
+      });
+    }
     case "diagnostic_finding_inspection": {
       // A missing exact target is evidence for an inconclusive batch, not a
       // runner crash. Other unsafe-path failures remain fail-closed exceptions.
       const codes = task.payload.diagnostic?.findingCodes || [];
-      const isTestAuthoringFailure = task.payload.diagnostic?.failureCodes?.some(code =>
-        ["isolated_test_authoring_failed", "isolated_repair_tests_failed"].includes(code)) === true;
+      const isExactTestFailureTriage = task.payload.diagnostic?.failureCodes?.some(code =>
+        ["isolated_test_authoring_failed", "isolated_repair_tests_failed", "repository_tests_failed"].includes(code)) === true;
       // The exact-test verifier owns missing-file and symlink classification for this lane.
       // Do not let an inventory read throw before it can return a safe inconclusive result.
-      let inspected = isTestAuthoringFailure
+      let inspected = isExactTestFailureTriage
         ? { files: [], total_files: 0, total_bytes: 0 }
         : inspect(task.payload.paths, { ignoreMissing: true });
       let verification = { status: "inconclusive", checks: [], reason: "no_supported_verifier_for_finding_code" };
@@ -417,14 +508,17 @@ export function executeGithubNativeTask(task) {
       } else if (codes.length === 1 && codes[0] === "repository_json_invalid") {
         const targetPath = task.payload.diagnostic?.targetPath;
         const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
-          task.payload.paths[0] === targetPath && /\.json$/i.test(targetPath)
+          task.payload.paths[0] === targetPath && /\.jsonc?$/i.test(targetPath)
           ? inspected.files.find(file => file.path === targetPath) : null;
         if (candidate) {
           const raw = readFileSync(safeFile(candidate.path));
           let invalid = false;
           let detail = "";
-          try { JSON.parse(raw.toString("utf8")); }
-          catch (error) { invalid = true; detail = String(error?.message || "json_parse_failed").slice(0, 300); }
+          try {
+            const source = raw.toString("utf8");
+            if (/\.jsonc$/i.test(candidate.path)) parseJsoncSource(source);
+            else JSON.parse(source);
+          } catch (error) { invalid = true; detail = String(error?.message || "json_parse_failed").slice(0, 300); }
           verification = {
             status: invalid ? "confirmed" : "not_reproduced",
             checks: [{
@@ -658,7 +752,7 @@ export function executeGithubNativeTask(task) {
         } else {
           verification = { status: "inconclusive", checks: [], reason: "exact_syntax_target_missing_or_uninspected" };
         }
-      } else if (isTestAuthoringFailure) {
+      } else if (isExactTestFailureTriage) {
         // Reproduce only against the exact test artifact. For an isolated repair
         // failure, also bind the paired source snapshot so a reproduced failure
         // can enter root-cause analysis without treating the test alone as proof
@@ -703,31 +797,37 @@ export function executeGithubNativeTask(task) {
         // snapshot. The resolver separately requires the same finding in the
         // current diagnostic report and verifies this exact source hash.
         const targetPath = task.payload.diagnostic?.targetPath;
-        const candidate = task.payload.paths.length === 1 &&
-          task.payload.paths[0] === targetPath
-          ? inspected.files.find(file => file.path === targetPath) : null;
-        if (candidate && /^[a-z0-9_:-]{1,100}$/.test(String(codes[0] || "")) &&
+        const targetPaths = Array.isArray(task.payload.diagnostic?.targetPaths)
+          ? task.payload.diagnostic.targetPaths : [targetPath];
+        const candidates = targetPaths.length >= 1 && targetPaths.length <= 6 &&
+          targetPaths[0] === targetPath && task.payload.paths.length === targetPaths.length &&
+          [...task.payload.paths].sort().join("\n") === [...targetPaths].sort().join("\n") &&
+          new Set(targetPaths).size === targetPaths.length &&
+          targetPaths.every(path => typeof path === "string" && task.payload.paths.includes(path))
+          ? targetPaths.map(path => inspected.files.find(file => file.path === path)) : [];
+        if (targetPaths[0] === targetPath && candidates.length === targetPaths.length &&
+            candidates.every(Boolean) && /^[a-z0-9_:-]{1,100}$/.test(String(codes[0] || "")) &&
             ["critical", "high", "medium", "low"].includes(task.payload.diagnostic?.severity)) {
-          const source = readFileSync(safeFile(targetPath));
-          const sourceSha256 = createHash("sha256").update(source).digest("hex");
-          verification = sourceSha256 === candidate.sha256 ? {
-            status: "confirmed",
-            checks: [{
-              path: targetPath, findingCode: codes[0],
-              sourceSha256, passed: true,
-              verifier: "same_sha_source_identity"
-            }]
-          } : { status: "inconclusive", checks: [], reason: "generic_source_sha_mismatch" };
+          const checks = candidates.map(candidate => {
+            const source = readFileSync(safeFile(candidate.path));
+            const sourceSha256 = createHash("sha256").update(source).digest("hex");
+            return { path: candidate.path, findingCode: codes[0], sourceSha256,
+              passed: sourceSha256 === candidate.sha256,
+              verifier: "same_sha_source_identity" };
+          });
+          verification = checks.every(check => check.passed)
+            ? { status: "confirmed", checks }
+            : { status: "inconclusive", checks, reason: "generic_source_sha_mismatch" };
         } else {
           verification = { status: "inconclusive", checks: [], reason: "generic_exact_target_missing_or_unsafe" };
         }
       }
       const verificationAccepted = Boolean(
-        (verification.status === "confirmed" && !isTestAuthoringFailure) ||
-        (isTestAuthoringFailure === true &&
+        (verification.status === "confirmed" && !isExactTestFailureTriage) ||
+        (isExactTestFailureTriage === true &&
           ["test_failure_reproduced", "not_reproduced"].includes(verification.status))
       );
-      if (isTestAuthoringFailure && verificationAccepted) {
+      if (isExactTestFailureTriage && verificationAccepted) {
         const sourceTargetPath = verification.status === "test_failure_reproduced"
           ? task.payload.diagnostic?.sourceTargetPath : null;
         inspected = inspect([

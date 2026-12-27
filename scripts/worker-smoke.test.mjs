@@ -35,6 +35,7 @@ const recoveryPolicyImport = 'import { isAllowedControlPlaneRecoveryTarget } fro
 const patchGenerationImport = 'import { extractPatchModelText, generatePatchArtifact } from "./scripts/intelligence-patch-generation-service.mjs";';
 const patchResponseSchemaImport = 'import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "./scripts/intelligence-patch-response-schema.mjs";';
 const githubNativePatchGenerationImport = 'import { generateGithubNativePatchProposal } from "./scripts/intelligence-github-native-patch-generation.mjs";';
+const rootCauseAnalysisImport = 'import { analyzeGithubNativeRootCause } from "./scripts/intelligence-github-native-root-cause-analysis.mjs";';
 const deterministicRepairImport = 'import { listDeterministicRepairRules } from "./scripts/intelligence-deterministic-repair.mjs";';
 const repairRoutingImport = 'import { selectDeterministicRepairRuleForObjective } from "./scripts/intelligence-repair-routing.mjs";';
 const inboxSchemaImport = 'import { validatePrivateIntelligenceMission, classifyPrivateIntelligenceMission, resolvePrivateIntelligenceInspectionPaths } from "./scripts/intelligence-inbox-schema.mjs";';
@@ -61,7 +62,7 @@ const schemaCacheImport = 'import { runIntelligenceD1SchemaOnce } from "./script
 const d1SelfDiagnosticImport = 'import { runIntelligenceD1ReadOnlySelfDiagnostic } from "./scripts/intelligence-d1-readonly-diagnostic.mjs";';
 const packageCompletionImport = 'import { areRequiredIntelligenceTasksComplete } from "./scripts/intelligence-package-completion.mjs";';
 if (!workerSource.includes(capabilityImport) || !workerSource.includes(patchStoreImport) || !workerSource.includes(patchPolicyImport) || !workerSource.includes(recoveryPolicyImport) ||
-    !workerSource.includes(patchGenerationImport) || !workerSource.includes(githubNativePatchGenerationImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(repairRoutingImport) || !workerSource.includes(inboxSchemaImport) ||
+    !workerSource.includes(patchGenerationImport) || !workerSource.includes(githubNativePatchGenerationImport) || !workerSource.includes(rootCauseAnalysisImport) || !workerSource.includes(deterministicRepairImport) || !workerSource.includes(repairRoutingImport) || !workerSource.includes(inboxSchemaImport) ||
     !workerSource.includes(routinePlannerImport) || !workerSource.includes(memoryRankingImport) || !workerSource.includes(answerQualityImport) || !workerSource.includes(retryPolicyImport) || !workerSource.includes(githubApiErrorsImport) || !workerSource.includes(quarantineImport) || !workerSource.includes(resultCheckpointPolicyImport) || !workerSource.includes(taskNextErrorClassifierImport) || !workerSource.includes(feedbackReviewImport) || !workerSource.includes(planHistoryImport) || !workerSource.includes(planLearningImport) || !workerSource.includes(analysisValidationImport) || !workerSource.includes(objectiveVerificationImport) || !workerSource.includes(remediationPlannerImport) || !workerSource.includes(aiBudgetPolicyImport) || !workerSource.includes(aiBudgetStoreImport) || !workerSource.includes(providerDiagnosticsImport) || !workerSource.includes(packageCompletionImport) || !workerSource.includes(d1RetryImport) || !workerSource.includes(schemaCacheImport) || !workerSource.includes(d1SelfDiagnosticImport)) {
   throw new Error("Worker capability, patch storage, or private inbox schema imports were not found");
 }
@@ -204,6 +205,13 @@ export async function generatePatchArtifact(args) {
   return hook(args);
 }
 `);
+const rootCauseAnalysisTestUrl = moduleUrl(`
+export async function analyzeGithubNativeRootCause(args) {
+  const hook = globalThis.__MEHRAN_ROOT_CAUSE_TEST_HOOKS?.analyze;
+  if (typeof hook !== "function") return { ok: false, code: "root_cause_test_hook_missing" };
+  return hook(args);
+}
+`);
 const githubNativePatchGenerationTestUrl = moduleUrl(`
 export async function generateGithubNativePatchProposal(args) {
   const hook = globalThis.__MEHRAN_PATCH_TEST_HOOKS?.generateGithubNative;
@@ -219,6 +227,7 @@ const workerRest = workerSource.replace(taskNextErrorClassifierImport, "")
   .replace(patchGenerationImport, "")
   .replace(patchResponseSchemaImport, `import { buildCreateFileResponseSchema, buildPatchGenerationResponseSchema } from "${patchResponseSchemaUrl}";`)
   .replace(githubNativePatchGenerationImport, "")
+   .replace(rootCauseAnalysisImport, `import { analyzeGithubNativeRootCause } from "${rootCauseAnalysisTestUrl}";`)
   .replace(deterministicRepairImport, "")
   .replace(repairRoutingImport, "")
   .replace(inboxSchemaImport, "")
@@ -5035,4 +5044,29 @@ test("Worker recovery privilege is derived from the exact trusted request and re
   assert.match(workerSource, /const controlPlaneRecoveryRequest = requestKeys === "baseSha,lane,objective,requestId,targetPath" && body\?\.lane === "control_plane_recovery"/);
   assert.match(workerSource, /controlPlaneRecoveryRequest\s*\?\s*targetPaths\.length === 1/);
   assert.match(workerSource, /allowControlPlaneRecovery:\s*Object\.keys\(body \|\| \{\}\)\.sort\(\)\.join\(\",\"\) === "baseSha,lane,objective,requestId,targetPath" && body\?\.lane === "control_plane_recovery"/);
+});
+
+
+test("GitHub-native root-cause analysis route is D1-exempt and never authorizes patches", async () => {
+  const token = "root-cause-owner-token-".repeat(3);
+  globalThis.__MEHRAN_ROOT_CAUSE_TEST_HOOKS = {
+    analyze: async ({ body }) => ({
+      ok: true, baseSha: body.baseSha, patchAuthorized: false,
+      sourceVerificationRequired: true, analysis: { classification: "inconclusive" }
+    })
+  };
+  try {
+    const response = await request("/agent/v1/github-native/root-cause/analyze", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: { baseSha: "a".repeat(40), requestId: "b".repeat(64) }
+    }, { MEHRAN_ORCHESTRATOR_TOKEN: token });
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.ok, true);
+    assert.equal(payload.patchAuthorized, false);
+    assert.equal(payload.sourceVerificationRequired, true);
+  } finally {
+    delete globalThis.__MEHRAN_ROOT_CAUSE_TEST_HOOKS;
+  }
 });

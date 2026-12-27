@@ -20,7 +20,7 @@ import { validateInlineHtmlScriptPatch } from "./intelligence-html-inline-script
 import { extractExternalHtmlScripts, extractCssAssetReferences, extractInlineHtmlStyles } from "./intelligence-github-native-tick.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import {
-  GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR,
+  GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, GITHUB_NATIVE_COMPLETED_DIR, GITHUB_NATIVE_FAILED_DIR, GITHUB_NATIVE_REVIEW_REQUIRED_DIR,
   listGithubNativeMissions
 } from "./intelligence-github-native-queue.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
@@ -89,9 +89,16 @@ export function isAllowedGithubNativeRepairTarget(path, findingCode, lane = "rep
     typeof path === "string" && /\.(?:mjs|js)$/i.test(path) && isAllowedAIPatchTarget(path);
   const verifiedMissingCssImportTarget = findingCode === "css_asset_target_missing" &&
     typeof path === "string" && /\.css$/i.test(path) && isAllowedPatchPath(path);
+  const verifiedCssStructureTarget = findingCode === "css_structure_invalid" &&
+    typeof path === "string" && /\.css$/i.test(path) &&
+    /^(?:assets\/css|public\/css)\//i.test(path) && isAllowedUIAIPatchTarget(path);
+  if (findingCode === "css_structure_invalid") {
+    return verifiedCssStructureTarget && isAllowedPatchPath(path) &&
+      !isTestSourcePath(path);
+  }
   return typeof path === "string" &&
     (isAllowedAIPatchTarget(path) || verifiedInlineHtmlTarget || verifiedMissingScriptTarget ||
-      verifiedMissingCssImportTarget || verifiedAccessibleNameHtmlTarget) &&
+      verifiedMissingCssImportTarget || verifiedCssStructureTarget || verifiedAccessibleNameHtmlTarget) &&
     isAllowedPatchPath(path) &&
     !isTestSourcePath(path);
 }
@@ -247,6 +254,9 @@ export function buildRepairTargetValidationCommand(targetPath, {
   if (extension === ".json") {
     return "node -e 'JSON.parse(require(\"node:fs\").readFileSync(process.argv[1], \"utf8\"))' " + targetPath;
   }
+  if (extension === ".jsonc") {
+    return "node --input-type=module -e 'import { readFileSync } from \"node:fs\"; import { parseJsoncSource } from \"./scripts/intelligence-jsonc-parser.mjs\"; parseJsoncSource(readFileSync(process.argv[1], \"utf8\"));' " + targetPath;
+  }
   return null;
 }
 
@@ -387,7 +397,7 @@ export function isBoundedGithubNativeRepairMission(mission) {
     (targetPaths.length === 1 || typeof mission.scope?.deterministic_rule_id === "string" ||
       (mission.ai_required === true && mission.scope?.ai_patch_allowed === true &&
        verifiedTargets.every(target => target?.rule_id === undefined &&
-         aiVerifiedFindingCodes.has(target?.finding_code)))));
+         (aiVerifiedFindingCodes.has(target?.finding_code) || isVerifiedGenericAiFinding(target))))));
 }
 
 export function assertNoSymlinkPathComponents(root, relativePath, { allowMissingLeaf = false } = {}) {
@@ -534,6 +544,11 @@ function missionTerminalOutcomeMatches(existing, outcome, status) {
       sameRepairProvenance(prior, outcome) &&
       prior.pr_number === outcome.pr_number && prior.pr_url === outcome.pr_url;
   }
+  if (status === "review_required") {
+    return prior.manual_review_required === true && outcome?.manual_review_required === true &&
+      sameRepairProvenance(prior, outcome) &&
+      prior.error === outcome.error && prior.review_reason === outcome.review_reason;
+  }
   if (status === "completed" && outcome?.repair_merged === true) {
     return prior.success === true && prior.repair_merged === true &&
       sameRepairProvenance(prior, outcome) &&
@@ -548,7 +563,8 @@ function moveMissionState(entry, status, outcome) {
   const directories = {
     awaiting_merge: GITHUB_NATIVE_AWAITING_MERGE_DIR,
     completed: GITHUB_NATIVE_COMPLETED_DIR,
-    failed: GITHUB_NATIVE_FAILED_DIR
+    failed: GITHUB_NATIVE_FAILED_DIR,
+    review_required: GITHUB_NATIVE_REVIEW_REQUIRED_DIR
   };
   const targetDir = directories[status];
   if (!targetDir) throw new Error("invalid_repair_mission_state");
@@ -621,6 +637,16 @@ function persistQueuedMission(entry, mission) {
   const temporaryPath = entry.path + "." + randomUUID() + ".tmp";
   try {
     writeFileSync(temporaryPath, JSON.stringify({ ...mission, status: "queued" }, null, 2) + "\n", { flag: "wx" });
+    renameSync(temporaryPath, entry.path);
+  } finally {
+    if (existsSync(temporaryPath)) rmSync(temporaryPath, { force: true });
+  }
+}
+
+function persistAwaitingMergeMission(entry, mission) {
+  const temporaryPath = entry.path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporaryPath, JSON.stringify({ ...mission, status: "awaiting_merge" }, null, 2) + "\n", { flag: "wx" });
     renameSync(temporaryPath, entry.path);
   } finally {
     if (existsSync(temporaryPath)) rmSync(temporaryPath, { force: true });
@@ -856,32 +882,61 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
   });
   const entries = listGithubNativeMissions("awaiting_merge");
   const summary = { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 0 };
+  let manualReviewRequired = 0;
   for (const entry of entries) {
     if (entry.mission?.source === "github_native_self_evolution_test_authoring" ||
         entry.mission?.mode === "bounded_test_authoring" || entry.mission?.scope?.lane === "test_authoring") {
-      // Test-authoring records use a different PR provenance contract. Keep
-      // them pending merge without misclassifying them as unavailable repairs.
       summary.deferred_test_authoring += 1;
       continue;
     }
-    const outcome = entry.mission?.outcome || {};
+    const mission = entry.mission || {};
+    const outcome = mission.outcome || {};
     const number = Number(outcome.pr_number);
     if (!Number.isSafeInteger(number) || number < 1) {
-      summary.unavailable += 1;
+      moveMissionState(entry, "review_required", {
+        ...outcome, success: false, manual_review_required: true,
+        repair_status: "manual_review_required",
+        error: "pull_request_number_missing_or_invalid",
+        review_reason: "The repair proposal has no verifiable pull request number."
+      });
+      manualReviewRequired += 1;
       continue;
     }
     let pr;
     try {
       pr = lookup(number);
-      const normalizedState = String(pr?.state || "").toLowerCase();
-      if (!pr || !["open", "closed", "merged"].includes(normalizedState)) {
-        throw new Error("invalid_pull_request_state");
-      }
-      pr = { ...pr, state: normalizedState };
-    } catch {
+    } catch (error) {
       summary.unavailable += 1;
+      mission.pr_lookup_failures = Math.min(100, (Number.isSafeInteger(mission.pr_lookup_failures) ? mission.pr_lookup_failures : 0) + 1);
+      mission.last_pr_lookup_error = String(error?.message || error).slice(0, 160);
+      mission.last_pr_lookup_at = new Date().toISOString();
+      if (mission.pr_lookup_failures >= 3) {
+        moveMissionState(entry, "review_required", {
+          ...outcome, success: false, manual_review_required: true,
+          repair_status: "manual_review_required",
+          error: "pull_request_lookup_repeatedly_unavailable",
+          review_reason: "GitHub could not verify this PR after three reconciliation attempts.",
+          pr_lookup_failures: mission.pr_lookup_failures,
+          last_pr_lookup_error: mission.last_pr_lookup_error
+        });
+        manualReviewRequired += 1;
+      } else {
+        persistAwaitingMergeMission(entry, mission);
+      }
       continue;
     }
+    const normalizedState = String(pr?.state || "").toLowerCase();
+    if (!pr || !["open", "closed", "merged"].includes(normalizedState)) {
+      moveMissionState(entry, "review_required", {
+        ...outcome, success: false, manual_review_required: true,
+        repair_status: "manual_review_required",
+        error: "pull_request_state_invalid",
+        review_reason: "GitHub returned a PR record without a recognized state."
+      });
+      manualReviewRequired += 1;
+      continue;
+    }
+    pr = { ...pr, state: normalizedState };
     const expectedSha = String(outcome.branch_commit_sha || "").toLowerCase();
     const expectedBranch = String(outcome.branch || "");
     const expectedPaths = Array.isArray(outcome.target_paths) ? [...outcome.target_paths].sort() : [];
@@ -895,7 +950,13 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
         pr.baseRefName !== "main" || expectedPaths.length < 1 ||
         actualPaths.length !== expectedPaths.length ||
         actualPaths.some((path, index) => path !== expectedPaths[index])) {
-      summary.unavailable += 1;
+      moveMissionState(entry, "review_required", {
+        ...outcome, success: false, manual_review_required: true,
+        repair_status: "manual_review_required",
+        error: "pull_request_provenance_mismatch",
+        review_reason: "The PR identity, branch SHA, base branch, repository, or changed paths do not match the repair mission."
+      });
+      manualReviewRequired += 1;
       continue;
     }
     summary.checked += 1;
@@ -917,12 +978,31 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
       summary.still_open += 1;
     }
   }
-  return summary;
+  return { ...summary, ...(manualReviewRequired ? { manual_review_required: manualReviewRequired } : {}) };
+}
+
+export function isGithubNativeRepairMissionDue(mission, now = Date.now()) {
+  const retryAt = Date.parse(String(mission?.retry_after || ""));
+  return !Number.isFinite(retryAt) || retryAt <= now;
+}
+
+export function prioritizeGithubNativeRepairCandidates(entries = [], now = Date.now()) {
+  return entries.filter(entry => isGithubNativeRepairMissionDue(entry?.mission, now))
+    .sort((left, right) => {
+      const leftAI = left?.mission?.ai_required === true || left?.mission?.scope?.ai_patch_allowed === true;
+      const rightAI = right?.mission?.ai_required === true || right?.mission?.scope?.ai_patch_allowed === true;
+      if (leftAI !== rightAI) return leftAI ? 1 : -1;
+      const leftCreated = Date.parse(String(left?.mission?.created_at || ""));
+      const rightCreated = Date.parse(String(right?.mission?.created_at || ""));
+      return (Number.isFinite(leftCreated) ? leftCreated : 0) -
+        (Number.isFinite(rightCreated) ? rightCreated : 0);
+    });
 }
 
 export function hasQueuedGithubNativeRepairMission() {
   return listGithubNativeMissions("queued").some(entry => {
     const mission = entry.mission;
+    if (!isGithubNativeRepairMissionDue(mission)) return false;
     if (["branch_push_pending", "branch_pushed"].includes(mission?.repair_checkpoint?.status)) return true;
     if (!isBoundedGithubNativeRepairMission(mission)) return false;
     const targetPaths = Array.isArray(mission.scope?.patch_target_paths)
@@ -947,8 +1027,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   // A checkpoint that cannot be reconciled in this run must not block
   // independent queued repairs. Skip only that mission for this invocation;
   // its durable state remains available to the next scheduled recovery run.
-  const deferredCheckpointMissionIds = new Set();
+  const deferredCheckpointMissionIds = new Set(queuedEntries
+    .filter(entry => ["branch_push_pending", "branch_pushed"].includes(entry.mission?.repair_checkpoint?.status) &&
+      !isGithubNativeRepairMissionDue(entry.mission))
+    .map(entry => String(entry.mission?.id)));
   const checkpointEntry = queuedEntries.find(entry =>
+    isGithubNativeRepairMissionDue(entry.mission) &&
     ["branch_push_pending", "branch_pushed"].includes(entry.mission?.repair_checkpoint?.status));
   if (checkpointEntry) {
     try {
@@ -965,6 +1049,12 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         }
         persistQueuedMission(checkpointEntry, checkpointEntry.mission);
         if (recovery === "remote_branch_absent") {
+          const attempts = Math.min(20, (Number.isSafeInteger(checkpointEntry.mission.checkpoint_recovery_attempts)
+            ? checkpointEntry.mission.checkpoint_recovery_attempts : 0) + 1);
+          checkpointEntry.mission.checkpoint_recovery_attempts = attempts;
+          checkpointEntry.mission.retry_after = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+          checkpointEntry.mission.last_checkpoint_recovery_error = "remote_branch_absent";
+          persistQueuedMission(checkpointEntry, checkpointEntry.mission);
           deferredCheckpointMissionIds.add(String(checkpointEntry.mission.id));
         } else {
           return resumePushedRepairMission(checkpointEntry);
@@ -973,6 +1063,14 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         return resumePushedRepairMission(checkpointEntry);
       }
     } catch (error) {
+      const attempts = Math.min(20, (Number.isSafeInteger(checkpointEntry.mission.checkpoint_recovery_attempts)
+        ? checkpointEntry.mission.checkpoint_recovery_attempts : 0) + 1);
+      checkpointEntry.mission.checkpoint_recovery_attempts = attempts;
+      checkpointEntry.mission.retry_after = new Date(Date.now() + Math.min(30 * 60 * 1000,
+        60 * 1000 * (2 ** Math.min(attempts - 1, 5)))).toISOString();
+      checkpointEntry.mission.last_checkpoint_recovery_error =
+        String(error?.code || error?.message || "checkpoint_recovery_unavailable").slice(0, 120);
+      try { persistQueuedMission(checkpointEntry, checkpointEntry.mission); } catch {}
       deferredCheckpointMissionIds.add(String(checkpointEntry.mission.id));
     }
   }
@@ -985,8 +1083,17 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
   // Stale bounded missions have already been retired; only current-base
   // executable repair missions can remain eligible here.
   const currentBaseCandidates = boundedCandidates.filter(entry => entry.mission.base_sha === baseSha);
-  const candidates = currentBaseCandidates.length ? currentBaseCandidates : boundedCandidates;
-  if (!candidates.length) return { success: true, skipped: true, reason: "no_bounded_repair_mission" };
+  const candidates = prioritizeGithubNativeRepairCandidates(
+    currentBaseCandidates.length ? currentBaseCandidates : boundedCandidates);
+  if (!candidates.length) {
+    const deferredMissions = boundedCandidates.filter(entry =>
+      !isGithubNativeRepairMissionDue(entry.mission)).length;
+    return {
+      success: true, skipped: true,
+      reason: deferredMissions ? "all_bounded_repair_missions_deferred" : "no_bounded_repair_mission",
+      ...(deferredMissions ? { deferred_missions: deferredMissions } : {})
+    };
+  }
 
   const entry = candidates[0];
   const mission = entry.mission;
@@ -1471,15 +1578,34 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
     if (deferred) {
       if (error?.advanceRequestId === true) {
         const previousAttempt = Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0;
-        mission.ai_request_attempt = Math.min(10000, previousAttempt + 1);
+        mission.ai_request_attempt = Math.min(10, previousAttempt + 1);
         mission.ai_last_retry_reason = String(error?.code || "worker_request_failed").slice(0, 80);
         if (providerDiagnostic) mission.ai_last_provider_diagnostic = providerDiagnostic;
       }
+      const deferredAttempts = Math.min(100,
+        (Number.isSafeInteger(mission.deferred_attempts) ? mission.deferred_attempts : 0) + 1);
+      const deferredCode = String(error?.code || "deferred_repair_failure");
+      const configurationFailure = [
+        "ai_worker_not_configured", "ai_worker_http_401", "ai_worker_http_403",
+        "ai_budget_exhausted", "ai_patch_generation_disabled_by_owner_policy"
+      ].includes(deferredCode);
+      const retryDelayMs = configurationFailure
+        ? 24 * 60 * 60 * 1000
+        : Math.min(6 * 60 * 60 * 1000, 60 * 1000 * (2 ** Math.min(deferredAttempts - 1, 8)));
+      mission.deferred_attempts = deferredAttempts;
+      mission.deferred_class = configurationFailure ? "configuration" : "transient";
+      mission.retry_after = new Date(Date.now() + retryDelayMs).toISOString();
+      if (configurationFailure && deferredAttempts >= 3) {
+        mission.manual_review_suggested = true;
+        mission.manual_review_reason = "Repeated AI configuration or owner-policy failures; deterministic repairs remain independent.";
+      }
       mission.last_deferred_failure = {
-        code: String(error?.code || "deferred_repair_failure").slice(0, 80),
+        code: deferredCode.slice(0, 80),
         stage: String(error?.stage || stage).slice(0, 80),
         ...(typeof error?.command === "string" ? { command: error.command.slice(0, 40) } : {}),
         ...(error?.diagnostic && typeof error.diagnostic === "object" ? { diagnostic: error.diagnostic } : {}),
+        retry_after: mission.retry_after,
+        deferred_attempt: deferredAttempts,
         recorded_at: new Date().toISOString()
       };
       persistQueuedMission(entry, mission);
@@ -1492,7 +1618,7 @@ export async function executeNextGithubNativeRepair({ baseSha, runId = "" } = {}
         ...(typeof error?.command === "string" ? { failure_command: error.command.slice(0, 40) } : {}),
         ...(error?.diagnostic && typeof error.diagnostic === "object" ? { failure_diagnostic: error.diagnostic } : {}),
         request_attempt: Number.isSafeInteger(mission.ai_request_attempt) ? mission.ai_request_attempt : 0,
-        retry: "next_bounded_repair_run",
+        retry: "after_backoff", retry_after: mission.retry_after,
         ...(providerDiagnostic ? { provider_diagnostic: providerDiagnostic } : {})
       };
     }

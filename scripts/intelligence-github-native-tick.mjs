@@ -6,20 +6,22 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
 import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
-import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, existsSync, lstatSync, writeFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isAllowedTestAuthoringTarget, isAllowedInspectionPath, isTestSourcePath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
+import { githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
+import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { runGithubNativePythonTestSuites } from "./intelligence-github-native-python-test-runner.mjs";
 import {
   buildGithubNativeSelfRepairMission, enqueueGithubNativeMission, enqueueRepositoryTestMission,
   claimNextGithubNativeMission, executeGithubNativeMission,
-  githubNativeQueueDigest, listGithubNativeMissions
+  githubNativeQueueDigest, listGithubNativeMissions, persistGithubNativeRootCauseReview
 } from "./intelligence-github-native-queue.mjs";
 
 function runGit(args) {
@@ -63,12 +65,15 @@ export function buildRepositorySourceScanPlan(sourceFiles = [], embeddedScripts 
   return { syntaxTargets: physical, embeddedScriptTargets: embedded, filesDiscovered: physical.length + embedded.length, truncated: false };
 }
 
-export function summarizeRepositoryScanCompleteness(readErrors = [], truncated = false) {
+export function summarizeRepositoryScanCompleteness(readErrors = [], truncated = false, unsupportedFiles = []) {
   const errors = Array.isArray(readErrors) ? readErrors : [];
+  const unsupported = [...new Set(Array.isArray(unsupportedFiles) ? unsupportedFiles.filter(path => typeof path === "string") : [])].sort();
   return {
-    complete: errors.length === 0 && truncated !== true,
+    complete: errors.length === 0 && truncated !== true && unsupported.length === 0,
     readErrors: errors.length,
     readErrorsTruncated: Math.max(0, errors.length - 20),
+    unsupportedSourceFiles: unsupported.length,
+    unsupportedSourceFileSamples: unsupported.slice(0, 20),
     errors: errors.slice(0, 20)
   };
 }
@@ -308,6 +313,28 @@ function collectRepositorySourceFiles(onReadError) {
   return [...new Set(found)].sort();
 }
 
+export function collectRepositoryUnsupportedSourceFiles(onReadError) {
+  const found = [];
+  const ignored = new Set([
+    ".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor",
+    ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel",
+    "build", "target", "out"
+  ]);
+  const visit = path => {
+    let entries = [];
+    try { entries = readdirSync(path, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, path, "readdir_unsupported_source_directory", error); return; }
+    for (const entry of entries) {
+      if (entry.isDirectory() && ignored.has(entry.name)) continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile() && /\.(?:jsx|tsx|ts|mts|cts|vue|svelte|astro)$/i.test(entry.name)) found.push(child);
+    }
+  };
+  visit(".");
+  return [...new Set(found)].sort();
+}
+
 function collectRepositoryHtmlFiles(onReadError) {
   const found = [];
   const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
@@ -341,6 +368,64 @@ function collectRepositoryStylesheetFiles(onReadError) {
   };
   visit(".");
   return [...new Set(found)].sort();
+}
+
+export function checkCssSourceSyntax(source = "") {
+  const text = String(source);
+  const stack = [];
+  let quote = "";
+  let escaped = false;
+  let comment = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    const next = text[index + 1];
+    if (comment) {
+      if (char === "*" && next === "/") { comment = false; index += 1; }
+      continue;
+    }
+    if (quote) {
+      if (escaped) { escaped = false; continue; }
+      if (char === "\\") { escaped = true; continue; }
+      if (char === quote) { quote = ""; continue; }
+      if (char === "\n" || char === "\r") return { passed: false, detail: "newline_in_string" };
+      continue;
+    }
+    if (char === "/" && next === "*") { comment = true; index += 1; continue; }
+    if (char === "'" || char === '"') { quote = char; continue; }
+    if (char === "{" || char === "(" || char === "[") {
+      stack.push({ char, index });
+      continue;
+    }
+    if (char === "}" || char === ")" || char === "]") {
+      const expected = char === "}" ? "{" : char === ")" ? "(" : "[";
+      const top = stack.pop();
+      if (!top || top.char !== expected) {
+        return { passed: false, detail: "unmatched_closing_" + (char === "}" ? "brace" : char === ")" ? "parenthesis" : "bracket") };
+      }
+    }
+  }
+  if (comment) return { passed: false, detail: "unterminated_comment" };
+  if (quote) return { passed: false, detail: "unterminated_string" };
+  if (stack.length) {
+    const open = stack[stack.length - 1].char;
+    return { passed: false, detail: open === "{" ? "unclosed_block" : open === "(" ? "unclosed_parenthesis" : "unclosed_bracket" };
+  }
+  return { passed: true, detail: null };
+}
+
+export function checkRepositoryCssSyntax(stylesheetFiles = [],
+  readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const checks = [];
+  for (const path of stylesheetFiles) {
+    try {
+      const result = checkCssSourceSyntax(readSource(path));
+      checks.push({ path, ...result });
+    } catch (error) {
+      noteScanReadError(onReadError, path, "read_css_syntax_source", error);
+      checks.push({ path, passed: false, detail: "unreadable_source", readError: true });
+    }
+  }
+  return checks;
 }
 
 function stripCssComments(css = "") {
@@ -474,6 +559,75 @@ function maskHtmlRawTextElements(html, options = {}) {
         if (preserveOpenings.has(name)) return "<" + tag + attributes + "></" + tag + ">";
         return " ";
       });
+}
+
+export function inspectHtmlStructure(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const result = { pagesChecked: 0, pagesWithStructuralErrors: [], unreadablePages: 0 };
+  const voidTags = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+  const optionalEndTags = new Set(["html", "head", "body", "p", "li", "dt", "dd", "option", "optgroup", "thead", "tbody", "tfoot", "tr", "td", "th"]);
+  const closesP = new Set(["address", "article", "aside", "blockquote", "div", "dl", "fieldset", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "nav", "ol", "p", "pre", "section", "table", "ul"]);
+  for (const pagePath of htmlFiles) {
+    let source;
+    try { source = readSource(pagePath); }
+    catch (error) {
+      result.unreadablePages += 1;
+      noteScanReadError(onReadError, pagePath, "read_html_structure", error);
+      continue;
+    }
+    result.pagesChecked += 1;
+    const html = maskHtmlRawTextElements(String(source));
+    const stack = [];
+    const errors = [];
+    const pushError = (kind, tag, index, relatedTag = null) => {
+      if (errors.length < 20) errors.push({ kind, tag, relatedTag, index,
+        sourceSha256: createHash("sha256").update(String(source).slice(index, index + 160)).digest("hex") });
+    };
+    const closeOptional = tag => {
+      const index = stack.map(item => item.tag).lastIndexOf(tag);
+      if (index >= 0) stack.length = index;
+    };
+    const tokenPattern = /<(\/)?([a-z][a-z0-9:-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+    for (const match of html.matchAll(tokenPattern)) {
+      const closing = Boolean(match[1]);
+      const tag = match[2].toLowerCase();
+      const attributes = match[3] || "";
+      if (closing) {
+        while (stack.length && stack[stack.length - 1].tag !== tag &&
+            optionalEndTags.has(stack[stack.length - 1].tag)) stack.pop();
+        const top = stack[stack.length - 1];
+        if (top?.tag === tag) { stack.pop(); continue; }
+        const ancestor = stack.map(item => item.tag).lastIndexOf(tag);
+        if (ancestor >= 0) {
+          for (const unclosed of stack.slice(ancestor + 1)) {
+            if (!optionalEndTags.has(unclosed.tag)) {
+              pushError("unclosed_element", unclosed.tag, unclosed.index, tag);
+            }
+          }
+          pushError("misnested_closing_tag", tag, match.index, top?.tag || null);
+          stack.length = ancestor;
+        } else if (!optionalEndTags.has(tag)) {
+          pushError("unmatched_closing_tag", tag, match.index);
+        }
+        continue;
+      }
+      if (tag === "p" || closesP.has(tag)) closeOptional("p");
+      if (tag === "li") closeOptional("li");
+      if (tag === "dt" || tag === "dd") { closeOptional("dt"); closeOptional("dd"); }
+      if (tag === "option") closeOptional("option");
+      if (tag === "optgroup") closeOptional("option");
+      if (tag === "tr") closeOptional("tr");
+      if (tag === "td" || tag === "th") { closeOptional("td"); closeOptional("th"); }
+      if (voidTags.has(tag) || /\/\s*$/.test(attributes)) continue;
+      stack.push({ tag, index: match.index });
+    }
+    for (const item of stack) {
+      if (!optionalEndTags.has(item.tag)) pushError("unclosed_element", item.tag, item.index);
+    }
+    if (errors.length) result.pagesWithStructuralErrors.push({
+      pagePath, count: errors.length, truncated: Math.max(0, errors.length - 20), errors
+    });
+  }
+  return result;
 }
 
 function findHtmlAttribute(attributes, name) {
@@ -873,7 +1027,7 @@ function collectRepositoryJsonFiles(onReadError) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\.json$/i.test(entry.name)) found.push(child);
+      else if (entry.isFile() && /\.jsonc?$/i.test(entry.name)) found.push(child);
     }
   };
   visit(".");
@@ -889,7 +1043,8 @@ export function inspectRepositoryJsonFiles(jsonFiles, readSource = path => readF
       return { path, passed: false, reason: "unreadable" };
     }
     try {
-      JSON.parse(source);
+      if (/\.jsonc$/i.test(path)) parseJsoncSource(source);
+      else JSON.parse(source);
       return { path, passed: true };
     } catch (error) {
       return {
@@ -1068,16 +1223,21 @@ function maskPythonCommentsAndStrings(source) {
   return chars.join("");
 }
 
-export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists = existsSync) {
+export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists = existsSync, fileIsFile) {
   const checks = [];
+  const isRegularFile = typeof fileIsFile === "function" ? fileIsFile :
+    fileExists === existsSync ? path => {
+      try { const stat = lstatSync(path); return stat.isFile() && !stat.isSymbolicLink(); }
+      catch { return false; }
+    } : fileExists;
   const searchableSource = maskJavaScriptCommentsAndStrings(source);
   const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\.\s*resolve\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
   for (const match of searchableSource.matchAll(pattern)) {
     const specifier = match[1] || match[2] || match[3] || match[4] || match[5];
     const target = join(dirname(sourcePath), specifier);
-    const present = fileExists(target) ||
-      [".mjs", ".js", ".cjs", ".json"].some(ext => fileExists(target + ext)) ||
-      [".mjs", ".js", ".cjs"].some(ext => fileExists(join(target, "index" + ext)));
+    const present = isRegularFile(target) ||
+      [".mjs", ".js", ".cjs", ".json"].some(ext => isRegularFile(target + ext)) ||
+      [".mjs", ".js", ".cjs"].some(ext => isRegularFile(join(target, "index" + ext)));
     checks.push({ source: sourcePath, target: specifier, present });
   }
   return checks;
@@ -1530,6 +1690,13 @@ export function observeGithubNativeFindings(options = {}) {
   const sourceReader = createBoundedDiagnosticSourceReader();
   const readSourceCached = sourceReader.read;
   const sourceFiles = collectRepositorySourceFiles(onScanReadError);
+  const unsupportedSourceFiles = collectRepositoryUnsupportedSourceFiles(onScanReadError);
+  if (unsupportedSourceFiles.length) {
+    addFinding(findings, "high", "unsupported_source_syntax_scan",
+      unsupportedSourceFiles.length + " TypeScript/JSX/component source file(s) are inventoried but not syntax-checked by the current scanner.",
+      { unsupportedSourceFiles: unsupportedSourceFiles.slice(0, 20),
+        unsupportedSourceFilesTruncated: Math.max(0, unsupportedSourceFiles.length - 20) });
+  }
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
   const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
   const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, readSourceCached, onScanReadError);
@@ -1550,10 +1717,29 @@ export function observeGithubNativeFindings(options = {}) {
         inlineStyleIndex: asset.inlineStyleIndex || null
       });
   }
+  const cssSyntaxChecks = checkRepositoryCssSyntax(stylesheetFiles, readSourceCached, onScanReadError);
+  for (const check of cssSyntaxChecks) {
+    if (!check.passed && check.detail !== "unreadable_source") {
+      const queueEligibleTarget = /^(?:assets\/css|public\/css)\//i.test(check.path);
+      addFinding(findings, "high", "css_structure_invalid",
+        check.path + ": " + check.detail,
+        queueEligibleTarget ? { targetPath: check.path } : {});
+    }
+  }
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, readSourceCached, onScanReadError);
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
   const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
   const htmlSemanticInventory = inspectHtmlSemanticInventory(htmlFiles, readSourceCached, onScanReadError);
+  const htmlStructureInventory = inspectHtmlStructure(htmlFiles, readSourceCached, onScanReadError);
+  for (const page of htmlStructureInventory.pagesWithStructuralErrors || []) {
+    // Regex-based structural evidence is diagnostic-only until an HTML parser-backed
+    // verifier can prove the exact malformed token; never authorize an AI patch here.
+    addFinding(findings, "high", "html_structure_invalid",
+      page.pagePath + ": " + page.count + " structural HTML error(s) require review",
+      { pagePath: page.pagePath, affectedCount: page.count,
+        structureErrors: Array.isArray(page.errors) ? page.errors.slice(0, 20) : [],
+        manualReviewRequired: true });
+  }
   for (const page of htmlSemanticInventory.pagesWithUnnamedControls || []) {
     addFinding(findings, "medium", "html_control_accessible_name_missing",
       page.pagePath + ": " + page.count + " form control(s) lack an accessible name",
@@ -1885,6 +2071,17 @@ export function observeGithubNativeFindings(options = {}) {
   }));
 
   const queueIntegrity = inspectQueueIntegrity(findings, "intelligence/github-native", Number.POSITIVE_INFINITY, onScanReadError);
+  let taskQueueIntegrity;
+  try {
+    taskQueueIntegrity = githubNativeTaskQueueSummary();
+  } catch (error) {
+    taskQueueIntegrity = { queued: 0, leased: 0, completed: 0, failed: 0,
+      integrity_errors: [{ status: "unavailable", name: "task_queue", reason: String(error?.message || error).slice(0, 160) }] };
+  }
+  for (const issue of taskQueueIntegrity.integrity_errors || []) {
+    addFinding(findings, "high", "github_native_task_queue_integrity_failure",
+      issue.status + "/" + issue.name + ": " + issue.reason);
+  }
   const recentMissionFailures = readRecentGithubNativeFailures("intelligence/github-native/failed", {
     currentBaseSha: options.baseSha,
     onReadError: onScanReadError
@@ -1923,9 +2120,9 @@ export function observeGithubNativeFindings(options = {}) {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
+  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, unsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: unsupportedSourceFiles.length, unsupportedSourceFileSamples: unsupportedSourceFiles.slice(0, 20), truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
 /**
@@ -1965,6 +2162,43 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       taskResult?.result?.success !== true || evidence?.baseSha !== baseSha ||
       !Array.isArray(verification?.checks)) return null;
   const failureCodes = diagnostic?.failureCodes;
+  if (Array.isArray(failureCodes) && failureCodes.includes("repository_tests_failed")) {
+    // Repository-suite failures are reproduced against the exact test artifact
+    // only. A passing rerun closes stale history; a reproduced failure is
+    // returned for root-cause analysis and never authorizes a source patch.
+    const testTargetPath = diagnostic?.testTargetPath;
+    const expectedTriageDigest = createHash("sha256").update(JSON.stringify({
+      baseSha, rootCauseKey: diagnostic?.rootCauseKey, testTargetPath,
+      failureCodes: ["repository_tests_failed"]
+    })).digest("hex");
+    const testCheck = verification.checks[0];
+    const exactTestOutcome = verification.status === "not_reproduced"
+      ? testCheck?.exitCode === 0 && testCheck?.timedOut !== true &&
+        testCheck?.runnerError == null && Number.isInteger(testCheck?.total) &&
+        testCheck.total > 0 && testCheck?.failed === 0
+      : verification.status === "test_failure_reproduced"
+        ? testCheck?.exitCode === 1 && testCheck?.timedOut !== true &&
+          testCheck?.runnerError == null && Number.isInteger(testCheck?.total) &&
+          testCheck.total > 0 && Number.isInteger(testCheck?.failed) && testCheck.failed > 0
+        : false;
+    const exactCheck = failureCodes.length === 1 &&
+      diagnostic?.rootCauseKey === "repair_test_verification" &&
+      diagnostic?.digest === expectedTriageDigest &&
+      typeof testTargetPath === "string" && isAllowedTestAuthoringTarget(testTargetPath) &&
+      verification.checks.length === 1 && testCheck?.path === testTargetPath &&
+      Number.isInteger(testCheck?.exitCode) && exactTestOutcome;
+    if (!exactCheck) return null;
+    if (verification.status === "not_reproduced") {
+      return { status: "not_reproduced", base_sha: baseSha,
+        test_target_path: testTargetPath, failure_code: "repository_tests_failed" };
+    }
+    if (verification.status === "test_failure_reproduced") {
+      return { status: "test_failure_reproduced", base_sha: baseSha,
+        test_target_path: testTargetPath, failure_code: "repository_tests_failed",
+        failure_class: testCheck.failureClass || "test_failure_unclassified" };
+    }
+    return null;
+  }
   if (Array.isArray(failureCodes) && failureCodes.includes("isolated_repair_tests_failed")) {
     const testTargetPath = diagnostic.testTargetPath;
     const sourceTargetPath = diagnostic.sourceTargetPath;
@@ -2302,7 +2536,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   }
   if (code === "repository_json_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
-        !isAllowedAIPatchTarget(targetPaths[0]) || !/\.json$/i.test(targetPaths[0])) return null;
+        !isAllowedAIPatchTarget(targetPaths[0]) || !/\.jsonc?$/i.test(targetPaths[0])) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
@@ -2414,35 +2648,39 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
       "repository_json_invalid", "python_relative_import_target_missing",
       "python_absolute_import_target_missing", "relative_import_target_missing"
     ]);
-    const targetPath = targetPaths.length === 1 ? targetPaths[0] : null;
-    const recoveryTarget = typeof targetPath === "string" && isAllowedControlPlaneRecoveryTarget(targetPath);
-    if (knownSpecializedCodes.has(code) || typeof targetPath !== "string" ||
-        (!isAllowedAIPatchTarget(targetPath) && !recoveryTarget) || (!isAllowedDiagnosticSourcePath(targetPath) && !recoveryTarget) ||
-        targetPath.split("/").some(part => !part || part === "." || part === "..")) return null;
-    const finding = findings.find(item =>
+    const recoveryTarget = targetPaths.length === 1 && isAllowedControlPlaneRecoveryTarget(targetPaths[0]);
+    if (knownSpecializedCodes.has(code) || targetPaths.length < 1 || targetPaths.length > 6 ||
+        diagnostic?.targetPath !== targetPaths[0] ||
+        new Set(targetPaths).size !== targetPaths.length ||
+        targetPaths.some(path => typeof path !== "string" ||
+          (!isAllowedAIPatchTarget(path) && !(recoveryTarget && isAllowedControlPlaneRecoveryTarget(path))) ||
+          (!isAllowedDiagnosticSourcePath(path) && !(recoveryTarget && isAllowedControlPlaneRecoveryTarget(path))) ||
+          path.split("/").some(part => !part || part === "." || part === ".."))) return null;
+    const findingsByPath = targetPaths.map(targetPath => findings.find(item =>
       (item?.code === code || item?.failureCode === code) && item?.targetPath === targetPath &&
-      // Generic path-scoped findings are eligible at every recognized severity
-      // only after exact current-SHA source identity has been independently verified.
-      // The downstream repair classifier still applies path policy, quota gating,
-      // isolated tests, and PR verification before any change can be merged.
-      ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase()));
-    const inspected = Array.isArray(evidence.files)
-      ? evidence.files.find(file => file?.path === targetPath) : null;
-    const check = verification.checks.find(item =>
+      ["critical", "high", "medium", "low"].includes(String(item?.severity || "").toLowerCase())));
+    const inspectedByPath = targetPaths.map(targetPath => Array.isArray(evidence.files)
+      ? evidence.files.find(file => file?.path === targetPath) : null);
+    const checksByPath = targetPaths.map(targetPath => verification.checks.find(item =>
       item?.path === targetPath && item.findingCode === code &&
       item.verifier === "same_sha_source_identity" && item.passed === true &&
-      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || "")) &&
-      inspected?.sha256 === item.sourceSha256);
+      /^[a-f0-9]{64}$/.test(String(item.sourceSha256 || ""))));
+    const exactEvidence = targetPaths.every((targetPath, index) =>
+      findingsByPath[index] && inspectedByPath[index] && checksByPath[index] &&
+      inspectedByPath[index].sha256 === checksByPath[index].sourceSha256);
     const expectedDigest = createHash("sha256").update(JSON.stringify({
-      baseSha, rootCauseKey, findingCodes, paths: [targetPath], targetPath
+      baseSha, rootCauseKey, findingCodes, paths: targetPaths,
+      targetPath: targetPaths[0], ...(targetPaths.length > 1 ? { targetPaths } : {})
     })).digest("hex");
-    if (!finding || !inspected || !check || diagnostic.digest !== expectedDigest) return null;
+    if (!exactEvidence || diagnostic.digest !== expectedDigest) return null;
+    const targets = targetPaths.map((targetPath, index) => ({
+      target_path: targetPath, finding_code: code,
+      source_sha256: checksByPath[index].sourceSha256
+    }));
     return {
-      status: "confirmed", base_sha: baseSha, target_path: targetPath,
+      status: "confirmed", base_sha: baseSha, target_path: targetPaths[0],
       finding_code: code, digest: diagnostic.digest,
-      verification_method: "same_sha_source_identity",
-      targets: [{ target_path: targetPath, finding_code: code,
-        source_sha256: check.sourceSha256 }]
+      verification_method: "same_sha_source_identity", targets
     };
   }
   if (targetPaths.length < 1 || targetPaths.length > 240 ||
@@ -2560,6 +2798,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       reason: "repair_execution_disabled_by_policy", baseSha, startedAt,
       finishedAt: new Date().toISOString(), independence: observed.independence,
       diagnostics: observed, findings: observed.findings, findingGroups: findingGroups(), operationalRisks,
+      rootCauseAnalysis: options.diagnosticRootCauseAnalysis || null,
       selfRepair: { skipped: true, reason: "diagnostics_only" }, execution: null, queue: null,
       nextActions: buildGithubNativeNextActions(observed.findings, operationalRisks)
     };
@@ -2626,9 +2865,53 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       enqueueResult = { skipped: true, reason: "historical_repair_test_failure_not_reproduced",
         testTargetPath: diagnosticVerification.test_target_path };
     } else if (resolvedDiagnostic.status === "test_failure_reproduced" && !diagnosticVerification) {
-      enqueueResult = { skipped: true, reason: "exact_repair_test_failure_reproduced_requires_root_cause_analysis",
-        testTargetPath: resolvedDiagnostic.test_target_path,
-        failureClass: resolvedDiagnostic.failure_class };
+      const rootCause = options.diagnosticRootCauseAnalysis;
+      const verifiedRootCause = rootCause?.status === "analyzed" &&
+        rootCause?.baseSha === baseSha && rootCause?.testTargetPath === resolvedDiagnostic.test_target_path &&
+        rootCause?.result?.ok === true && rootCause.result?.baseSha === baseSha &&
+        rootCause.result?.testTargetPath === resolvedDiagnostic.test_target_path &&
+        rootCause.result?.patchAuthorized === false;
+      if (verifiedRootCause) {
+        const analysis = rootCause.result.analysis;
+        const rootCauseSummary = {
+          classification: analysis?.classification || "inconclusive",
+          confidence: analysis?.confidence ?? null,
+          candidateTargets: analysis?.candidateTargets || [],
+          repairDisposition: analysis?.repairDisposition || "manual_review"
+        };
+        try {
+          const reviewRecord = persistGithubNativeRootCauseReview({
+            baseSha,
+            requestId: rootCause.result.requestId,
+            failureCode: rootCause.failureCode,
+            testTargetPath: resolvedDiagnostic.test_target_path,
+            analysis
+          });
+          enqueueResult = {
+            skipped: true,
+            reason: "root_cause_candidate_recorded_for_independent_source_review",
+            reviewRecord,
+            testTargetPath: resolvedDiagnostic.test_target_path,
+            failureClass: resolvedDiagnostic.failure_class,
+            rootCauseAnalysis: rootCauseSummary
+          };
+        } catch (error) {
+          enqueueResult = {
+            skipped: true, reason: "root_cause_review_persistence_failed",
+            detail: String(error?.message || error).slice(0, 180),
+            testTargetPath: resolvedDiagnostic.test_target_path,
+            failureClass: resolvedDiagnostic.failure_class,
+            rootCauseAnalysis: rootCauseSummary
+          };
+        }
+      } else {
+        enqueueResult = {
+          skipped: true, reason: "exact_test_failure_reproduced_requires_root_cause_analysis",
+          testTargetPath: resolvedDiagnostic.test_target_path,
+          failureClass: resolvedDiagnostic.failure_class,
+          rootCauseAnalysisStatus: rootCause?.status || "not_provided"
+        };
+      }
     } else if (hasFailedGithubNativeRepairForDiagnostic(failedMissions, {
       baseSha, diagnosticVerification
     })) {
@@ -2741,7 +3024,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
       scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
-      isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, recentMissionFailures: observed.recentMissionFailures,
+      isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, taskQueueIntegrity: observed.taskQueueIntegrity, recentMissionFailures: observed.recentMissionFailures,
       workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit, sourceReadCache: observed.sourceReadCache,
       findingGroups: findingGroups(),
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
@@ -2763,6 +3046,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
       } : null
     },
     findings: observed.findings, findingGroups: findingGroups(), selfRepair: enqueueResult, execution,
+    rootCauseAnalysis: options.diagnosticRootCauseAnalysis || null,
     repositoryTestMission,
     operationalRiskInspection,
     queue,
@@ -2773,6 +3057,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
 }
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("intelligence-github-native-tick.mjs")) {
   let diagnosticTaskResult = null;
+  let diagnosticRootCauseAnalysis = null;
   let cachedDiagnostics = null;
   const diagnosticsInputPath = process.env.GITHUB_NATIVE_DIAGNOSTICS_INPUT;
   if (diagnosticsInputPath && existsSync(diagnosticsInputPath)) {
@@ -2782,6 +3067,11 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
       cachedDiagnostics = resolveCachedGithubNativeDiagnostics(report, currentSha);
       if (!cachedDiagnostics) console.warn("[github-native-tick] cached diagnostics rejected; base SHA or schema mismatch.");
     } catch (error) { console.warn("[github-native-tick] cached diagnostics unavailable: " + String(error?.message || error)); }
+  }
+  const rootCausePath = process.env.GITHUB_NATIVE_ROOT_CAUSE_RESULT_PATH;
+  if (rootCausePath && existsSync(rootCausePath)) {
+    try { diagnosticRootCauseAnalysis = JSON.parse(readFileSync(rootCausePath, "utf8")); }
+    catch (error) { console.warn("[github-native-tick] root-cause result rejected: " + String(error?.message || error)); }
   }
   const taskResultPath = process.env.GITHUB_NATIVE_TASK_RESULT_PATH;
   if (taskResultPath) {
@@ -2801,7 +3091,8 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     runId: process.env.GITHUB_RUN_ID || "",
     diagnosticsOnly: process.env.GITHUB_NATIVE_DIAGNOSTICS_ONLY === "true",
     observeFindings: cachedDiagnostics ? () => structuredClone(cachedDiagnostics) : undefined,
-    diagnosticTaskResult
+    diagnosticTaskResult,
+    diagnosticRootCauseAnalysis
   });
   console.log(JSON.stringify(result, null, 2));
   if (result.success !== true) process.exitCode = 1;

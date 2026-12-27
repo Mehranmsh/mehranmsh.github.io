@@ -182,7 +182,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, combineGithubNativeRepositoryTestEvidence, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic, isAllowedDiagnosticSourcePath } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, combineGithubNativeRepositoryTestEvidence, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, inspectHtmlStructure, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic, isAllowedDiagnosticSourcePath } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -1565,4 +1565,535 @@ test("bounded repair explicitly enqueues one same-SHA Node and Python repository
     workflowRef: "Mehranmsh/mehranmsh.github.io/.github/workflows/intelligence-github-native.yml@refs/heads/main"
   }), false);
   assert.match(workflow, /MEHRAN_ENQUEUE_REPOSITORY_TEST_MISSION:\s*"true"/);
+});
+
+
+test("repository test failure triage reproduces only the exact test and never authorizes a source patch", async () => {
+  const { resolveConfirmedGithubNativeDiagnostic } = await import("./intelligence-github-native-tick.mjs");
+  const baseSha = "f".repeat(40);
+  const testTargetPath = "scripts/repository-failure.test.mjs";
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["repository_tests_failed"];
+  const digest = (await import("node:crypto")).createHash("sha256").update(JSON.stringify({
+    baseSha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const makeResult = status => ({
+    executed: true, status: "completed", result: { success: true, evidence: {
+      baseSha,
+      diagnostic: { rootCauseKey, failureCodes,
+        findingCodes: ["recent_github_native_mission_failure"], severity: "medium", digest, testTargetPath },
+      verification: { status, checks: [{
+        path: testTargetPath, exitCode: status === "not_reproduced" ? 0 : 1,
+        timedOut: false, runnerError: null, total: 1,
+        passed: status === "not_reproduced" ? 1 : 0,
+        failed: status === "not_reproduced" ? 0 : 1,
+        failureClass: status === "not_reproduced" ? "none" : "assertion"
+      }] }
+    } }
+  });
+  const passing = resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha });
+  assert.equal(passing?.status, "not_reproduced");
+  assert.equal(passing?.failure_code, "repository_tests_failed");
+  const reproduced = resolveConfirmedGithubNativeDiagnostic(makeResult("test_failure_reproduced"), { baseSha });
+  assert.equal(reproduced?.status, "test_failure_reproduced");
+  assert.equal(reproduced?.failure_code, "repository_tests_failed");
+  assert.equal(reproduced?.repair_verification, undefined);
+  assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha: "e".repeat(40) }), null);
+});
+
+
+test("JSONC scanner accepts comments and trailing commas while preserving comment-like strings", async () => {
+  const { inspectRepositoryJsonFiles } = await import("./intelligence-github-native-tick.mjs");
+  const valid = "{\n  // Worker configuration comment\n  \"url\": \"https://example.test/a//b\",\n  \"note\": \"literal /* comment */ and // text\",\n  \"items\": [1, 2,],\n}";
+  const checks = inspectRepositoryJsonFiles(
+    ["wrangler.jsonc", "broken.jsonc"],
+    path => path === "wrangler.jsonc" ? valid : '{ "items": [1, /* unterminated ]'
+  );
+  assert.equal(checks[0].passed, true);
+  assert.equal(checks[1].passed, false);
+  assert.equal(checks[1].reason, "invalid_json");
+});
+
+
+test("scan completeness reports TypeScript, JSX and component files as unsupported instead of claiming full coverage", async () => {
+  const { summarizeRepositoryScanCompleteness } = await import("./intelligence-github-native-tick.mjs");
+  const result = summarizeRepositoryScanCompleteness([], false, [
+    "src/App.tsx", "src/runtime.ts", "components/card.jsx", "pages/home.vue"
+  ]);
+  assert.equal(result.complete, false);
+  assert.equal(result.readErrors, 0);
+  assert.equal(result.unsupportedSourceFiles, 4);
+  assert.deepEqual(result.unsupportedSourceFileSamples, [
+    "components/card.jsx", "pages/home.vue", "src/App.tsx", "src/runtime.ts"
+  ]);
+});
+
+
+test("unsupported source inventory discovers TypeScript and JSX while excluding ignored build folders", async () => {
+  const { collectRepositoryUnsupportedSourceFiles } = await import("./intelligence-github-native-tick.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-unsupported-source-"));
+  try {
+    process.chdir(root);
+    mkdirSync("src", { recursive: true });
+    mkdirSync("dist", { recursive: true });
+    writeFileSync("src/App.tsx", "export const App = () => <main />;");
+    writeFileSync("src/runtime.ts", "export const value: number = 1;");
+    writeFileSync("dist/generated.jsx", "export default 1;");
+    writeFileSync("src/runtime.mjs", "export const value = 1;");
+    assert.deepEqual(collectRepositoryUnsupportedSourceFiles(), ["src/App.tsx", "src/runtime.ts"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("root-cause analysis accepts only SHA-bound supplied files and never authorizes a patch", async () => {
+  const { createHash } = await import("node:crypto");
+  const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const testPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const testContent = 'import { run } from "./example.mjs";\\ntest("works", () => run());';
+  const sourceContent = "export function run() { return false; }";
+  const files = [
+    { path: testPath, sourceSha256: digest(testContent), content: testContent,
+      contentSha256: digest(testContent), truncated: false },
+    { path: sourcePath, sourceSha256: digest(sourceContent), content: sourceContent,
+      contentSha256: digest(sourceContent), truncated: false }
+  ];
+  const body = {
+    baseSha: "a".repeat(40), requestId: "b".repeat(64),
+    failureCode: "repository_tests_failed", testTargetPath: testPath,
+    testSourceSha256: digest(testContent), failureClass: "assertion",
+    testSummary: { total: 1, passed: 0, failed: 1 },
+    failureOutput: "not ok 1 - works\\nAssertionError: expected true",
+    files
+  };
+  const model = {
+    schemaVersion: 1, classification: "source_defect", confidence: 0.91,
+    summary: "The imported source function returns a value that violates the test assertion.",
+    causalChain: ["The exact test imports the supplied implementation.", "The implementation returns false where the test requires true."],
+    candidateTargets: [{ path: sourcePath, sourceSha256: digest(sourceContent),
+      rationale: "The supplied implementation contradicts the reproduced assertion.",
+      evidenceLines: [1] }],
+    missingEvidence: [],
+    repairDisposition: "separate_source_verification_required"
+  };
+  let called = false;
+  const result = await analyzeGithubNativeRootCause({ body, runAI: async input => {
+    called = true;
+    assert.equal(input.responseSchema.required.includes("candidateTargets"), true);
+    return { ok: true, text: JSON.stringify(model) };
+  }});
+  assert.equal(called, true);
+  assert.equal(result.ok, true);
+  assert.equal(result.patchAuthorized, false);
+  assert.equal(result.sourceVerificationRequired, true);
+  assert.equal(result.analysis.candidateTargets[0].path, sourcePath);
+});
+
+test("root-cause analysis rejects hallucinated paths and mismatched evidence hashes", async () => {
+  const { createHash } = await import("node:crypto");
+  const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const testContent = 'test("fails", () => { throw new Error("failure"); });';
+  const body = {
+    baseSha: "c".repeat(40), requestId: "d".repeat(64),
+    failureCode: "repository_tests_failed", testTargetPath: "scripts/failure.test.mjs",
+    testSourceSha256: digest(testContent), failureClass: "assertion",
+    testSummary: { total: 1, passed: 0, failed: 1 }, failureOutput: "AssertionError",
+    files: [{ path: "scripts/failure.test.mjs", sourceSha256: digest(testContent),
+      content: testContent, contentSha256: digest(testContent), truncated: false }]
+  };
+  const invalidModel = {
+    schemaVersion: 1, classification: "source_defect", confidence: 0.95,
+    summary: "A likely source defect was identified in an unavailable file.",
+    causalChain: ["The test fails against the checked-out source."],
+    candidateTargets: [{ path: "scripts/not-supplied.mjs", sourceSha256: "e".repeat(64),
+      rationale: "The model guessed an implementation target.", evidenceLines: [1] }],
+    missingEvidence: [], repairDisposition: "separate_source_verification_required"
+  };
+  const result = await analyzeGithubNativeRootCause({ body, runAI: async () => ({ ok: true, text: JSON.stringify(invalidModel) }) });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "root_cause_analysis_evidence_validation_failed");
+  const tampered = { ...body, files: [{ ...body.files[0], content: "changed" }] };
+  const rejected = await analyzeGithubNativeRootCause({ body: tampered, runAI: async () => {
+    throw new Error("must not call model with tampered evidence");
+  }});
+  assert.equal(rejected.code, "root_cause_evidence_digest_mismatch");
+});
+
+test("the GitHub-native root-cause endpoint is D1-exempt and uses the complex analysis quota lane", () => {
+  const worker = readFileSync("worker.js", "utf8");
+  assert.match(worker, /githubNativeRootCauseAnalysisRoute/);
+  assert.match(worker, /!githubNativePatchGenerationRoute && !githubNativeRootCauseAnalysisRoute/);
+  assert.match(worker, /operation: "root_cause_analysis"/);
+  assert.match(worker, /cloudflareReservation: 160/);
+});
+
+
+test("reproduced repository test failures persist root-cause candidates for independent review without authorizing a patch", () => {
+  const source = readFileSync("scripts/intelligence-github-native-tick.mjs", "utf8");
+  const queue = readFileSync("scripts/intelligence-github-native-queue.mjs", "utf8");
+  assert.match(source, /root_cause_candidate_recorded_for_independent_source_review/);
+  assert.match(source, /persistGithubNativeRootCauseReview/);
+  assert.match(source, /rootCause\.result\?\.patchAuthorized === false/);
+  assert.match(source, /rootCauseAnalysis: options\.diagnosticRootCauseAnalysis/);
+  assert.match(queue, /status: "review_required"/);
+  assert.match(queue, /patch_authorized: false/);
+  assert.match(queue, /allowed_actions: \[\]/);
+});
+
+
+test("HTML structure scan detects malformed nesting and unclosed elements without false positives for optional tags", () => {
+  const valid = "<!doctype html><html><head><title>ok</title></head><body><ul><li>one<li>two</ul><p>text<div>block</div></body></html>";
+  const invalid = "<main><section><div></section><article>missing close</main>";
+  const result = inspectHtmlStructure(["valid.html", "broken.html"], path => path === "valid.html" ? valid : invalid);
+  assert.equal(result.pagesChecked, 2);
+  assert.equal(result.pagesWithStructuralErrors.length, 1);
+  assert.equal(result.pagesWithStructuralErrors[0].pagePath, "broken.html");
+  assert.ok(result.pagesWithStructuralErrors[0].errors.some(error => error.kind === "misnested_closing_tag"));
+  assert.ok(result.pagesWithStructuralErrors[0].errors.some(error => error.kind === "unclosed_element"));
+  assert.ok(result.pagesWithStructuralErrors[0].errors.every(error => /^[a-f0-9]{64}$/.test(error.sourceSha256)));
+});
+
+test("HTML structure scan isolates unreadable pages", () => {
+  const errors = [];
+  const result = inspectHtmlStructure(["broken.html", "ok.html"], path => {
+    if (path === "broken.html") throw new Error("private read detail");
+    return "<main><p>ok</main>";
+  }, error => errors.push(error));
+  assert.equal(result.pagesChecked, 1);
+  assert.equal(result.unreadablePages, 1);
+  assert.equal(errors.length, 1);
+});
+
+
+test("JavaScript relative imports do not treat a directory as a resolvable module without a file entry", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const existing = new Set(["src", "src/empty", "src/package", "src/package/index.mjs"]);
+  const regular = new Set(["src/package/index.mjs"]);
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs",
+    'import "./empty"; import "./package";',
+    path => existing.has(path), path => regular.has(path));
+  assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
+    { target: "./empty", present: false },
+    { target: "./package", present: true }
+  ]);
+});
+
+
+test("root-cause cache key is stable for the same immutable test evidence and changes with failure output", async () => {
+  const { createHash } = await import("node:crypto");
+  const { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry } =
+    await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const testContent = 'test("fails", () => { throw new Error("failure"); });';
+  const body = {
+    baseSha: "a".repeat(40), requestId: "b".repeat(64),
+    failureCode: "repository_tests_failed", testTargetPath: "scripts/failure.test.mjs",
+    testSourceSha256: digest(testContent), failureClass: "assertion",
+    testSummary: { total: 1, passed: 0, failed: 1 },
+    failureOutput: "not ok 1 - fails\\nAssertionError: expected true",
+    files: [{ path: "scripts/failure.test.mjs", sourceSha256: digest(testContent),
+      content: testContent, contentSha256: digest(testContent), truncated: false }]
+  };
+  const first = await createGithubNativeRootCauseCacheKey(body);
+  const same = await createGithubNativeRootCauseCacheKey({ ...body, requestId: "c".repeat(64) });
+  const changed = await createGithubNativeRootCauseCacheKey({ ...body, failureOutput: "different failure output" });
+  assert.equal(first, same);
+  assert.notEqual(first, changed);
+  const cachedResult = { ok: true, baseSha: body.baseSha,
+    testTargetPath: body.testTargetPath, patchAuthorized: false,
+    analysis: { classification: "source_defect", confidence: 0.9 } };
+  assert.equal(isValidGithubNativeRootCauseCacheEntry({
+    schemaVersion: 1, cacheKey: first, baseSha: body.baseSha,
+    failureCode: body.failureCode, failureClass: body.failureClass,
+    testTargetPath: body.testTargetPath, testSourceSha256: body.testSourceSha256,
+    failureOutputSha256: digest(body.failureOutput), result: cachedResult
+  }, body, first), true);
+  assert.equal(isValidGithubNativeRootCauseCacheEntry({
+    schemaVersion: 1, cacheKey: first, baseSha: "d".repeat(40),
+    failureCode: body.failureCode, failureClass: body.failureClass,
+    testTargetPath: body.testTargetPath, testSourceSha256: body.testSourceSha256,
+    failureOutputSha256: digest(body.failureOutput), result: cachedResult
+  }, body, first), false);
+});
+
+
+test("root-cause evidence excerpts preserve original source line numbers", () => {
+  const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
+  assert.match(runner, /const content = truncated \? source\.slice\(0, maxChars\) : source/);
+  assert.match(runner, /Keep excerpts anchored at byte\/line zero/);
+  assert.doesNotMatch(runner, /source\.slice\(0, Math\.floor\(maxChars \* 0\.8\)\)[\s\S]{0,120}source\.slice\(-Math\.floor\(maxChars \* 0\.2\)\)/);
+});
+
+test("root-cause cache writes parseable JSON with a real newline terminator", () => {
+  const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
+  assert.ok(runner.includes('}) + "\\n");'));
+  assert.ok(!runner.includes('}) + "\\\\n");'));
+});
+
+
+test("root-cause review handoff is durable, deduplicated, and non-executable", async () => {
+  const { persistGithubNativeRootCauseReview, listGithubNativeMissions } =
+    await import("./intelligence-github-native-queue.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-tick-root-cause-review-"));
+  try {
+    process.chdir(root);
+    const input = {
+      baseSha: "e".repeat(40), requestId: "f".repeat(64),
+      failureCode: "repository_tests_failed",
+      testTargetPath: "scripts/failure.test.mjs",
+      analysis: {
+        classification: "source_defect", confidence: 0.9,
+        summary: "The source module produces the value that breaks the test.",
+        causalChain: ["The test calls the module.", "The module returns an invalid value."],
+        candidateTargets: [{
+          path: "scripts/runtime.mjs", sourceSha256: "a".repeat(64),
+          rationale: "The candidate function produces the observed invalid value.",
+          evidenceLines: [10]
+        }],
+        missingEvidence: ["A deterministic source rule has not confirmed the defect."],
+        repairDisposition: "separate_source_verification_required"
+      }
+    };
+    const first = persistGithubNativeRootCauseReview(input);
+    const repeated = persistGithubNativeRootCauseReview(input);
+    assert.equal(first.created, true);
+    assert.equal(repeated.created, false);
+    const saved = listGithubNativeMissions("review_required")
+      .find(entry => entry.mission.id === first.missionId)?.mission;
+    assert.equal(saved?.base_sha, input.baseSha);
+    assert.equal(saved?.patch_authorized, false);
+    assert.deepEqual(saved?.scope.allowed_actions, []);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("review listing exposes root-cause candidates alongside operational risks", async () => {
+  const { listOperationalRiskReviews } =
+    await import("./intelligence-github-native-risk-review.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-review-list-"));
+  try {
+    const id = "root-cause-" + "a".repeat(40);
+    writeFileSync(join(root, id + ".json"), JSON.stringify({
+      id, status: "review_required",
+      source: "github_native_root_cause_analysis",
+      base_sha: "b".repeat(40), test_target_path: "scripts/failure.test.mjs",
+      observed_at: "2026-12-27T00:00:00.000Z",
+      patch_authorized: false,
+      analysis: {
+        summary: "A source candidate requires independent verification.",
+        repair_disposition: "separate_source_verification_required",
+        candidate_targets: [{ path: "scripts/runtime.mjs" }]
+      }
+    }));
+    const listed = listOperationalRiskReviews({ root });
+    assert.equal(listed.count, 1);
+    assert.equal(listed.records[0].review_type, "root_cause_analysis");
+    assert.equal(listed.records[0].source_path, "scripts/failure.test.mjs");
+    assert.deepEqual(listed.records[0].candidate_targets, ["scripts/runtime.mjs"]);
+    assert.equal(listed.records[0].patch_authorized, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("root-cause review dispositions are audited, SHA-bound, candidate-bound, and never authorize patches", async () => {
+  const { applyRootCauseReviewDisposition, listOperationalRiskReviews } =
+    await import("./intelligence-github-native-risk-review.mjs");
+  const { githubNativeTaskQueueSummary } =
+    await import("./intelligence-github-native-task-queue.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-disposition-"));
+  const baseSha = "c".repeat(40);
+  const candidatePath = "scripts/runtime.mjs";
+  const makeRecord = (id, recordBaseSha = baseSha, provenanceVerified = true) => writeFileSync(join(root, id + ".json"), JSON.stringify({
+    id, status: "review_required", source: "github_native_root_cause_analysis",
+    base_sha: recordBaseSha, patch_authorized: false,
+    scope: { allowed_actions: [] },
+    failure_code: "isolated_repair_tests_failed", test_target_path: "scripts/runtime.test.mjs",
+    candidate_verifications: provenanceVerified ? [{ path: candidatePath, outcome: "source_hash_and_line_provenance_verified", source_sha256: "d".repeat(64), evidence_lines: [1] }] : [],
+    analysis: { classification: "source_defect", candidate_targets: [{ path: candidatePath, source_sha256: "d".repeat(64), evidence_lines: [1] }] }
+  }));
+  const nonce = "11111111-1111-4111-8111-111111111111";
+  const previous = process.cwd();
+  try {
+    process.chdir(root);
+    const confirmedId = "root-cause-" + "a".repeat(40);
+    makeRecord(confirmedId);
+    const confirmed = applyRootCauseReviewDisposition({
+      root, rootCauseId: confirmedId, decision: "source_defect_confirmed",
+      reviewer: "reviewer.one", expectedBaseSha: baseSha, candidatePath,
+      rationale: "Candidate matches the recorded failure evidence.",
+      attestationNonce: nonce
+    });
+    assert.equal(confirmed.status, "source_defect_confirmed");
+    assert.equal(confirmed.patch_authorized, false);
+    assert.deepEqual(confirmed.allowed_actions, []);
+    assert.equal(confirmed.verification_task.action_type, "verify_root_cause_candidate");
+    assert.equal(confirmed.verification_task.requires_ai, false);
+    assert.equal(confirmed.verification_task.requires_d1, false);
+    assert.equal(confirmed.verification_task_enqueue.created, true);
+    assert.equal(confirmed.verification_task_enqueue.status, "queued");
+    assert.equal(githubNativeTaskQueueSummary().queued, 1);
+    const listed = listOperationalRiskReviews({ root });
+    assert.equal(listed.records[0].status, "source_defect_confirmed");
+    assert.equal(listed.records[0].verification_task_id, confirmed.verification_task.id);
+    assert.equal(listed.records[0].verification_task_enqueue_status, "queued");
+    assert.equal(listed.records[0].patch_authorized, false);
+
+    const unverifiedId = "root-cause-" + "f".repeat(40);
+    makeRecord(unverifiedId, baseSha, false);
+    assert.throws(() => applyRootCauseReviewDisposition({
+      root, rootCauseId: unverifiedId, decision: "source_defect_confirmed",
+      reviewer: "reviewer.one", expectedBaseSha: baseSha, candidatePath,
+      rationale: "Candidate needs source provenance first.",
+      attestationNonce: "55555555-5555-4555-8555-555555555555"
+    }), /root_cause_candidate_provenance_not_verified/);
+
+    const evidenceId = "root-cause-" + "b".repeat(40);
+    makeRecord(evidenceId);
+    const pending = {
+      root, rootCauseId: evidenceId, decision: "needs_more_evidence",
+      reviewer: "reviewer.one", expectedBaseSha: baseSha, candidatePath,
+      rationale: "The causal link needs one more independent check.",
+      attestationNonce: "22222222-2222-4222-8222-222222222222"
+    };
+    applyRootCauseReviewDisposition(pending);
+    assert.throws(() => applyRootCauseReviewDisposition(pending), /attestation_replayed/);
+    const staleId = "root-cause-" + "c".repeat(40);
+    makeRecord(staleId, "f".repeat(40));
+    assert.throws(() => applyRootCauseReviewDisposition({
+      ...pending, rootCauseId: staleId,
+      expectedBaseSha: "e".repeat(40), attestationNonce: "33333333-3333-4333-8333-333333333333"
+    }), /stale_root_cause_review_base_sha/);
+    assert.throws(() => applyRootCauseReviewDisposition({
+      ...pending, rootCauseId: "root-cause-" + "d".repeat(40),
+      candidatePath: "../outside.mjs", attestationNonce: "44444444-4444-4444-8444-444444444444"
+    }), /invalid_root_cause_candidate_path/);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("root-cause evidence verifier binds checkout SHA, source digest, and evidence line ranges without confirming semantics", async () => {
+  const { createHash } = await import("node:crypto");
+  const { verifyRootCauseCandidateEvidence, listOperationalRiskReviews } = await import("./intelligence-github-native-risk-review.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-verify-state-"));
+  const checkout = mkdtempSync(join(tmpdir(), "mehran-root-cause-verify-checkout-"));
+  const baseSha = "9".repeat(40);
+  const id = "root-cause-" + "e".repeat(40);
+  const source = "export function run() { return false; }\n// evidence line\n";
+  const digest = createHash("sha256").update(source).digest("hex");
+  try {
+    mkdirSync(join(checkout, "scripts"));
+    writeFileSync(join(checkout, "scripts", "runtime.mjs"), source);
+    writeFileSync(join(root, id + ".json"), JSON.stringify({
+      id, status: "review_required", source: "github_native_root_cause_analysis",
+      base_sha: baseSha, patch_authorized: false, scope: { allowed_actions: [] },
+      analysis: { candidate_targets: [
+        { path: "scripts/runtime.mjs", source_sha256: digest, evidence_lines: [2] },
+        { path: "scripts/other.mjs", source_sha256: "a".repeat(64), evidence_lines: [1] }
+      ] }
+    }));
+    const result = verifyRootCauseCandidateEvidence({ root, checkoutRoot: checkout, rootCauseId: id, currentBaseSha: baseSha });
+    assert.equal(result.success, true);
+    assert.equal(result.verified_candidates, 1);
+    assert.equal(result.verifications[0].outcome, "source_hash_and_line_provenance_verified");
+    assert.equal(result.verifications[1].outcome, "rejected_missing_or_unsafe_source");
+    assert.equal(result.semantic_defect_confirmed, false);
+    assert.equal(result.patch_authorized, false);
+    assert.deepEqual(result.allowed_actions, []);
+    const reviewListing = listOperationalRiskReviews({ root });
+    assert.equal(reviewListing.records[0].candidate_verifications[0].outcome, "source_hash_and_line_provenance_verified");
+    assert.equal(reviewListing.records[0].semantic_defect_confirmed, false);
+    const stale = verifyRootCauseCandidateEvidence({
+      root, checkoutRoot: checkout, rootCauseId: id, currentBaseSha: "8".repeat(40)
+    });
+    assert.equal(stale.success, false);
+    assert.equal(stale.code, "stale_root_cause_checkout_sha");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(checkout, { recursive: true, force: true });
+  }
+});
+
+
+test("root-cause verification task rechecks exact source provenance without semantic approval or patch authority", async () => {
+  const { createHash } = await import("node:crypto");
+  const { executeGithubNativeTask } = await import("./intelligence-github-native-task-executor.mjs");
+  const { createGithubNativeTask, validateGithubNativeTask } = await import("./intelligence-github-native-task-queue.mjs");
+  const { listOperationalRiskReviews } = await import("./intelligence-github-native-risk-review.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-task-executor-"));
+  const previous = process.cwd();
+  const previousSha = process.env.GITHUB_SHA;
+  const { spawnSync } = await import("node:child_process");
+  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: previous, encoding: "utf8" });
+  const baseSha = head.status === 0 ? head.stdout.trim() : (previousSha || "a".repeat(40));
+  try {
+    process.chdir(root);
+    process.env.GITHUB_SHA = baseSha;
+    mkdirSync("scripts", { recursive: true });
+    const source = "export function run() { return 1; }\n// evidence line\n";
+    writeFileSync("scripts/runtime.mjs", source);
+    writeFileSync("scripts/runtime.test.mjs", "import test from \"node:test\";\ntest(\"runtime\", () => {});\n");
+    const payload = {
+      rootCauseId: "root-cause-" + "9".repeat(40),
+      candidatePath: "scripts/runtime.mjs",
+      sourceSha256: createHash("sha256").update(source).digest("hex"),
+      evidenceLines: [2],
+      testTargetPath: "scripts/runtime.test.mjs",
+      failureCode: "isolated_repair_tests_failed"
+    };
+    const task = createGithubNativeTask({
+      id: "root-cause-runtime-check", idempotency_key: "root-cause-runtime-check-key",
+      title: "Verify root-cause candidate", objective: "Recheck candidate source provenance at the recorded immutable SHA.",
+      action_type: "verify_root_cause_candidate", payload, base_sha: baseSha, max_attempts: 1
+    });
+    assert.equal(validateGithubNativeTask(task).valid, true);
+    mkdirSync("intelligence/github-native/review_required", { recursive: true });
+    const reviewPath = join("intelligence/github-native/review_required", payload.rootCauseId + ".json");
+    writeFileSync(reviewPath, JSON.stringify({
+      id: payload.rootCauseId, status: "source_defect_confirmed",
+      source: "github_native_root_cause_analysis", base_sha: baseSha,
+      failure_code: payload.failureCode, test_target_path: payload.testTargetPath,
+      verification_task_id: task.id, patch_authorized: false, scope: { allowed_actions: [] },
+      analysis: { classification: "source_defect", candidate_targets: [{
+        path: payload.candidatePath, source_sha256: payload.sourceSha256,
+        evidence_lines: payload.evidenceLines
+      }] }
+    }));
+    const result = executeGithubNativeTask(task);
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.equal(result.evidence.verification.status, "candidate_provenance_verified_test_not_reproduced");
+    assert.equal(result.evidence.testVerification.status, "not_reproduced");
+    assert.equal(result.evidence.reviewRecordUpdate.success, true);
+    assert.equal(JSON.parse(readFileSync(reviewPath, "utf8")).candidate_task_verification.test_status, "not_reproduced");
+    assert.equal(listOperationalRiskReviews().records[0].candidate_task_verification.test_status, "not_reproduced");
+    assert.equal(result.evidence.semanticDefectConfirmed, false);
+    assert.equal(result.evidence.patchAuthorized, false);
+    assert.deepEqual(result.evidence.allowedActions, []);
+
+    writeFileSync("scripts/runtime.mjs", "export function run() { return 2; }\n// changed evidence\n");
+    const mismatch = executeGithubNativeTask(task);
+    assert.equal(mismatch.success, false);
+    assert.equal(mismatch.evidence.verification.status, "source_hash_mismatch");
+    assert.equal(mismatch.evidence.patchAuthorized, false);
+    assert.equal(JSON.parse(readFileSync(reviewPath, "utf8")).candidate_task_verification.outcome, "source_hash_mismatch");
+  } finally {
+    process.chdir(previous);
+    if (previousSha === undefined) delete process.env.GITHUB_SHA;
+    else process.env.GITHUB_SHA = previousSha;
+    rmSync(root, { recursive: true, force: true });
+  }
 });

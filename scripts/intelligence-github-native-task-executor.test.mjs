@@ -704,3 +704,87 @@ test("repository test mission marks Python failures as failed and reports the ex
   assert.ok(suite.failed_tests.some(item => item.test_file === "engine/test_broken.py"));
   assert.equal(result.evidence.python_tests_failed, 1);
 }));
+
+
+test("generic same-code inspection verifies a multi-file batch and builds one bounded AI repair mission", () => isolated(() => {
+  const code = "custom_runtime_invariant_failed";
+  const targetPaths = ["scripts/sample.mjs", "scripts/second.mjs"];
+  writeFileSync(targetPaths[1], "export const second = true;\n");
+  const sourceHashes = targetPaths.map(path =>
+    createHash("sha256").update(readFileSync(path)).digest("hex"));
+  const rootCauseKey = "custom_runtime_invariant";
+  const findingCodes = [code];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, findingCodes, paths: targetPaths,
+    targetPath: targetPaths[0], targetPaths
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: targetPaths, diagnostic: {
+      rootCauseKey, findingCodes, severity: "high",
+      targetPath: targetPaths[0], targetPaths, digest
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.deepEqual(result.evidence.verification.checks.map(item => item.path), targetPaths);
+  assert.deepEqual(result.evidence.verification.checks.map(item => item.sourceSha256), sourceHashes);
+  const findings = targetPaths.map(targetPath => ({
+    code, targetPath, severity: "high", detail: "Custom invariant failed."
+  }));
+  const confirmed = resolveConfirmedGithubNativeDiagnostic({
+    executed: true, status: "completed", result
+  }, { baseSha: sha, findings });
+  assert.equal(confirmed?.status, "confirmed");
+  assert.equal(confirmed.targets.length, 2);
+  const planned = buildGithubNativeSelfRepairMission({
+    baseSha: sha, findings, diagnosticVerification: confirmed
+  });
+  assert.equal(planned.skipped, false);
+  assert.deepEqual(planned.mission.scope.patch_target_paths, targetPaths);
+  assert.equal(planned.mission.ai_required, true);
+  assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
+}));
+
+
+test("repository test failures use exact-test reproduction without source authorization", () => isolated(() => {
+  const testTargetPath = "scripts/repository-failure.test.mjs";
+  writeFileSync(testTargetPath, 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("reproduces", () => assert.equal(1, 2));\n');
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["repository_tests_failed"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [testTargetPath], diagnostic: {
+      rootCauseKey, findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes, severity: "medium", digest, testTargetPath
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "test_failure_reproduced");
+  assert.equal(result.evidence.verification.checks.length, 1);
+  assert.equal(result.evidence.verification.checks[0].path, testTargetPath);
+  assert.match(result.evidence.verification.checks[0].outputExcerpt, /not ok|AssertionError|ERR_ASSERTION/);
+  assert.ok(result.evidence.verification.checks[0].failureDetails.length > 0);
+  assert.equal(result.evidence.diagnostic.sourceTargetPath, undefined);
+}));
+
+
+test("diagnostic inspection confirms malformed JSONC but accepts valid JSONC syntax", () => isolated(() => {
+  writeFileSync("scripts/settings.jsonc", '{ // allowed comment\n "enabled": true, }');
+  const validTask = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/settings.jsonc"], diagnostic: {
+      rootCauseKey: "repository_json_invalid", findingCodes: ["repository_json_invalid"],
+      targetPath: "scripts/settings.jsonc", severity: "high", digest: "a".repeat(64)
+    }
+  }});
+  const validResult = executeGithubNativeTask(validTask);
+  assert.equal(validResult.evidence.verification.status, "not_reproduced");
+  writeFileSync("scripts/settings.jsonc", '{ // allowed comment\n "enabled": }');
+  const invalidResult = executeGithubNativeTask(validTask);
+  assert.equal(invalidResult.evidence.verification.status, "confirmed");
+  assert.equal(invalidResult.evidence.verification.checks[0].invalid, true);
+}));
