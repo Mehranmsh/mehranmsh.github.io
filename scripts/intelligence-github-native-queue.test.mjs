@@ -1248,3 +1248,52 @@ test("operational and provider failures cannot enter the generic AI source repai
     assert.equal(classification.automated, false, code);
   }
 });
+
+
+test("root-cause analysis is persisted once in the non-executable review queue", async () => {
+  const { persistGithubNativeRootCauseReview, listGithubNativeMissions } =
+    await import("./intelligence-github-native-queue.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-review-"));
+  const input = {
+    baseSha: "a".repeat(40), requestId: "b".repeat(64),
+    failureCode: "repository_tests_failed",
+    testTargetPath: "scripts/failure.test.mjs",
+    analysis: {
+      classification: "source_defect", confidence: 0.91,
+      summary: "A source-level defect explains the reproduced assertion failure.",
+      causalChain: ["The test imports the affected module.", "The module returns an invalid result."],
+      candidateTargets: [{
+        path: "scripts/runtime.mjs", sourceSha256: "c".repeat(64),
+        rationale: "The failing return value is produced in this function.",
+        evidenceLines: [12, 14]
+      }],
+      missingEvidence: ["Independent source-level confirmation is still required."],
+      repairDisposition: "separate_source_verification_required"
+    }
+  };
+  try {
+    process.chdir(root);
+    const first = persistGithubNativeRootCauseReview(input);
+    const second = persistGithubNativeRootCauseReview(input);
+    assert.equal(first.created, true);
+    assert.equal(first.status, "review_required");
+    assert.equal(second.created, false);
+    assert.equal(second.missionId, first.missionId);
+    const records = listGithubNativeMissions("review_required")
+      .filter(entry => entry.mission.id === first.missionId);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].mission.patch_authorized, false);
+    assert.deepEqual(records[0].mission.scope.allowed_actions, []);
+    assert.equal(records[0].mission.analysis.candidate_targets[0].path, "scripts/runtime.mjs");
+    assert.equal(records[0].mission.base_sha, input.baseSha);
+    assert.throws(() => persistGithubNativeRootCauseReview({
+      ...input, analysis: { ...input.analysis, candidateTargets: [{
+        ...input.analysis.candidateTargets[0], path: "../outside.mjs"
+      }] }
+    }), /invalid_root_cause_review_candidate/);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
