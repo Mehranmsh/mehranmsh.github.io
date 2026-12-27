@@ -1,22 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T02:30:17.540Z",
-  "missions": [
-    {
-      "missionId": "evolution-8d04301a53617206",
-      "backlogId": "test_coverage_31fe40ace7b3",
-      "baseSha": "0451e5f36cebb038e203bee597afb32a8e301912",
-      "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
-      "priority": "high",
-      "lane": "ai_assisted",
-      "requiresAI": true,
-      "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-27T02:30:17.540Z"
-    }
-  ],
+  "updatedAt": "2026-12-27T02:32:41.469Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -3912,6 +3897,26 @@
         "stderrExcerpt": ""
       },
       "finishedAt": "2026-12-27T02:17:56.319Z"
+    },
+    {
+      "missionId": "evolution-8d04301a53617206",
+      "backlogId": "test_coverage_31fe40ace7b3",
+      "baseSha": "0451e5f36cebb038e203bee597afb32a8e301912",
+      "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
+      "priority": "high",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "status": "superseded",
+      "attempts": 0,
+      "queuedAt": "2026-12-27T02:30:17.540Z",
+      "updatedAt": "2026-12-27T02:32:41.376Z",
+      "finishedAt": "2026-12-27T02:32:06.306Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
     }
   ]
 }
