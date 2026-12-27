@@ -1875,3 +1875,33 @@ test("root-cause review handoff is durable, deduplicated, and non-executable", a
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("review listing exposes root-cause candidates alongside operational risks", async () => {
+  const { listOperationalRiskReviews } =
+    await import("./intelligence-github-native-risk-review.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-review-list-"));
+  try {
+    const id = "root-cause-" + "a".repeat(40);
+    writeFileSync(join(root, id + ".json"), JSON.stringify({
+      id, status: "review_required",
+      source: "github_native_root_cause_analysis",
+      base_sha: "b".repeat(40), test_target_path: "scripts/failure.test.mjs",
+      observed_at: "2026-12-27T00:00:00.000Z",
+      patch_authorized: false,
+      analysis: {
+        summary: "A source candidate requires independent verification.",
+        repair_disposition: "separate_source_verification_required",
+        candidate_targets: [{ path: "scripts/runtime.mjs" }]
+      }
+    }));
+    const listed = listOperationalRiskReviews({ root });
+    assert.equal(listed.count, 1);
+    assert.equal(listed.records[0].review_type, "root_cause_analysis");
+    assert.equal(listed.records[0].source_path, "scripts/failure.test.mjs");
+    assert.deepEqual(listed.records[0].candidate_targets, ["scripts/runtime.mjs"]);
+    assert.equal(listed.records[0].patch_authorized, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
