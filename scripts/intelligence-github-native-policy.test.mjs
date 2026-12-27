@@ -25,7 +25,7 @@ test("GitHub-native executor never marks an unimplemented bounded repair as comp
       const fixture = path === "wrangler.jsonc"
         ? JSON.stringify({ vars: { MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED: "true" }, triggers: { crons: [] } })
         : path === ".github/workflows/intelligence-github-native.yml"
-          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"\n      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"\n'
+          ? 'name: native fixture\non:\n  workflow_dispatch:\n    inputs:\n      confirm_autonomy_cycle:\n        required: true\n        type: boolean\n        default: false\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    if: github.ref == \'refs/heads/main\' && github.event_name == \'workflow_dispatch\' && inputs.confirm_autonomy_cycle == true\n    timeout-minutes: 10\n    env:\n      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: "true"\n      GITHUB_NATIVE_DIAGNOSTICS_ONLY: "false"\n'
         : "// fixture\n";
       writeFileSync(join(root, path), fixture + (path === ".github/workflows/intelligence-github-native.yml" ? "\nREPORTS_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}\n" : ""));
     }
@@ -98,7 +98,7 @@ test("GitHub-native routine checks stay independent when AI is enabled for compl
         : path === ".github/workflows/intelligence-proposal-pr-runner.yml"
           ? 'name: proposal runner fixture\non:\n  workflow_dispatch:\n  workflow_run:\n    workflows: ["legacy"]\n    types: [completed]\n'
         : path === ".github/workflows/intelligence-github-native.yml"
-          ? 'name: native fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n    env:\n      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: \"true\"\n      GITHUB_NATIVE_DIAGNOSTICS_ONLY: \"false\"\n'
+          ? 'name: native fixture\non:\n  workflow_dispatch:\n    inputs:\n      confirm_autonomy_cycle:\n        required: true\n        type: boolean\n        default: false\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    if: github.ref == \'refs/heads/main\' && github.event_name == \'workflow_dispatch\' && inputs.confirm_autonomy_cycle == true\n    timeout-minutes: 10\n    env:\n      MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED: \"true\"\n      GITHUB_NATIVE_DIAGNOSTICS_ONLY: \"false\"\n'
         : path.startsWith(".github/workflows/")
           ? 'name: fixture\non:\n  workflow_dispatch:\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
             : "// fixture\n";
@@ -257,7 +257,7 @@ test("GitHub-native diagnosis detects invalid syntax in critical source files", 
         : path === "scripts/intelligence-github-native-tick.mjs" ? 'import "./missing-module.mjs";\nexport const ok = true;\n'
         : path === "wrangler.jsonc" ? "{}"
         : path.startsWith(".github/workflows/")
-          ? 'name: fixture\non:\n  schedule:\n    - cron: "20 * * * *"\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    timeout-minutes: 10\n'
+          ? 'name: fixture\non:\n  workflow_dispatch:\n    inputs:\n      confirm_autonomy_cycle:\n        required: true\n        type: boolean\n        default: false\npermissions:\n  contents: write\n  pull-requests: write\nconcurrency:\n  cancel-in-progress: false\njobs:\n  run:\n    if: github.ref == \'refs/heads/main\' && github.event_name == \'workflow_dispatch\' && inputs.confirm_autonomy_cycle == true\n    timeout-minutes: 10\n'
           : "// valid fixture\n";
       writeFileSync(join(root, path), fixture);
     }
@@ -480,6 +480,9 @@ test("preserves bounded same-commit test failure details for diagnosis", () => {
 
 test("GitHub-native workflow enables certified repair while retaining isolated certification gates", () => {
   const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch:[\s\S]*confirm_autonomy_cycle:[\s\S]*type:\s*boolean[\s\S]*default:\s*false/);
+  assert.match(workflow, /if:\s*github\.ref == 'refs\/heads\/main' && github.event_name == 'workflow_dispatch' && inputs\.confirm_autonomy_cycle == true/);
+  assert.doesNotMatch(workflow, /^ {2}(?:schedule|push):/m);
   assert.match(workflow, /MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED:\s*"true"/);
   assert.match(workflow, /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"false"/);
   assert.match(workflow, /permissions:\s*\n\s+contents:\s*write\s+pull-requests:\s*write/);
@@ -500,7 +503,7 @@ test("GitHub-native workflow enables certified repair while retaining isolated c
   assert.ok(runnerStep, "bounded repair workflow step must remain present");
   assert.match(runnerStep[1], /if:\s*env\.MEHRAN_GITHUB_NATIVE_REPAIR_EXECUTION_ENABLED == 'true' && env\.GITHUB_NATIVE_DIAGNOSTICS_ONLY != 'true'/);
   assert.doesNotMatch(workflow, /Persist queue.*state branch and PR/,
-    "scheduled diagnostics workflow must not create or immediately merge queue-state PRs");
+    "manual-confirmed autonomy workflow must not create or immediately merge queue-state PRs");
   assert.match(workflow, /Durable queue state is persisted by the separately gated bounded-repair workflow/);
   assert.match(workflow, /dedicated intelligence-state branch/);
   assert.doesNotMatch(runnerStep[1], /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED:\s*"true"|--auto/);
