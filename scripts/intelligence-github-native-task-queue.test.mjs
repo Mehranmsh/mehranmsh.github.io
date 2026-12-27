@@ -752,7 +752,8 @@ test("malformed terminal collisions remain isolated for stale and invalid queued
 
 test("root-cause candidate verification checks exact source provenance but never confirms semantics or authorizes patches", () => isolated(() => {
   const previousSha = process.env.GITHUB_SHA;
-  process.env.GITHUB_SHA = sha;
+  const baseSha = previousSha || sha;
+  process.env.GITHUB_SHA = baseSha;
   try {
     mkdirSync("scripts", { recursive: true });
     const source = "export function calculate() { return 7; }\n// causal evidence\n";
@@ -773,7 +774,7 @@ test("root-cause candidate verification checks exact source provenance but never
         testTargetPath: "scripts/runtime.test.mjs",
         failureCode: "isolated_repair_tests_failed"
       },
-      base_sha: sha,
+      base_sha: baseSha,
       max_attempts: 1
     });
     assert.equal(validateGithubNativeTask(candidateTask).valid, true);
