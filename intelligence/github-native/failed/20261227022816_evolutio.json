@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "evolution-5354169ba6c8c34b",
+  "backlog_id": "test_coverage_4101c31f6f56",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-27T02:28:16.071Z",
+  "base_sha": "0451e5f36cebb038e203bee597afb32a8e301912",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-jsonc-parser.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-jsonc-parser.mjs",
+    "test_target_path": "scripts/intelligence-jsonc-parser.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "ai_syntax_correction_used": true,
+  "ai_correction_used": true,
+  "ai_request_attempt": 1,
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-5354169ba6c8c34b",
+    "backlog_id": "test_coverage_4101c31f6f56",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:syntax",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": false,
+      "passed": false,
+      "summary": null,
+      "failureClass": "syntax",
+      "failedTests": [],
+      "stderrTail": "/workspace/scripts/intelligence-jsonc-parser.test.mjs:6\n  const jsonc = '  { \n                ^^^^^\n\nSyntaxError: Invalid or unexpected token\n    at checkSyntax (node:internal/main/check_syntax:74:5)\n\nNode.js v22.23.5\n",
+      "stdoutTail": ""
+    },
+    "started_at": "2026-12-27T02:29:04.374Z",
+    "finished_at": "2026-12-27T02:29:18.877Z"
+  }
+}
