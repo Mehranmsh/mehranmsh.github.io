@@ -1028,3 +1028,52 @@ test("queue summary diagnoses lease recovery collisions without mutating any que
   assert.deepEqual(readFileSync(leasePath), leaseBytes);
   assert.deepEqual(readFileSync(terminalPath), terminalBytes);
 }));
+
+
+test("lease recovery preserves future leases with missing ownership tokens", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  const path = "intelligence/github-native/tasks/leased/task-001.json";
+  writeFileSync(path, JSON.stringify({
+    ...valid, status: "leased", lease_token: null,
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  const before = readFileSync(path);
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
+  assert.deepEqual(recovered, [{
+    taskId: "task-001", status: "recovery_conflict", reason: "lease_token_missing"
+  }]);
+  assert.deepEqual(readFileSync(path), before);
+}));
+
+test("lease recovery preserves leases with invalid expiry timestamps", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  const path = "intelligence/github-native/tasks/leased/task-001.json";
+  writeFileSync(path, JSON.stringify({
+    ...valid, status: "leased", lease_token: "unresolved-owner",
+    lease_expires_at: "not-a-timestamp"
+  }));
+  const before = readFileSync(path);
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
+  assert.deepEqual(recovered, [{
+    taskId: "task-001", status: "recovery_conflict", reason: "lease_expiry_invalid"
+  }]);
+  assert.deepEqual(readFileSync(path), before);
+}));
+
+test("lease recovery rejects queued-status records with partial lease metadata", () => isolated(() => {
+  const valid = task();
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  const path = "intelligence/github-native/tasks/leased/task-001.json";
+  writeFileSync(path, JSON.stringify({
+    ...valid, status: "queued", attempts: 1, lease_token: "partial-owner"
+  }));
+  const before = readFileSync(path);
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
+  assert.deepEqual(recovered, [{
+    taskId: "task-001", status: "recovery_conflict",
+    reason: "incomplete_claim_lease_metadata_conflict"
+  }]);
+  assert.deepEqual(readFileSync(path), before);
+}));
