@@ -1960,3 +1960,43 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("root-cause evidence verifier binds checkout SHA, source digest, and evidence line ranges without confirming semantics", async () => {
+  const { createHash } = await import("node:crypto");
+  const { verifyRootCauseCandidateEvidence } = await import("./intelligence-github-native-risk-review.mjs");
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-verify-state-"));
+  const checkout = mkdtempSync(join(tmpdir(), "mehran-root-cause-verify-checkout-"));
+  const baseSha = "9".repeat(40);
+  const id = "root-cause-" + "e".repeat(40);
+  const source = "export function run() { return false; }\\n// evidence line\\n";
+  const digest = createHash("sha256").update(source).digest("hex");
+  try {
+    mkdirSync(join(checkout, "scripts"));
+    writeFileSync(join(checkout, "scripts", "runtime.mjs"), source);
+    writeFileSync(join(root, id + ".json"), JSON.stringify({
+      id, status: "review_required", source: "github_native_root_cause_analysis",
+      base_sha: baseSha, patch_authorized: false, scope: { allowed_actions: [] },
+      analysis: { candidate_targets: [
+        { path: "scripts/runtime.mjs", source_sha256: digest, evidence_lines: [2] },
+        { path: "scripts/other.mjs", source_sha256: "a".repeat(64), evidence_lines: [1] }
+      ] }
+    }));
+    const result = verifyRootCauseCandidateEvidence({ root, checkoutRoot: checkout, rootCauseId: id, currentBaseSha: baseSha });
+    assert.equal(result.success, true);
+    assert.equal(result.verified_candidates, 1);
+    assert.equal(result.verifications[0].outcome, "source_hash_and_line_provenance_verified");
+    assert.equal(result.verifications[1].outcome, "rejected_missing_or_unsafe_source");
+    assert.equal(result.semantic_defect_confirmed, false);
+    assert.equal(result.patch_authorized, false);
+    assert.deepEqual(result.allowed_actions, []);
+    const stale = verifyRootCauseCandidateEvidence({
+      root, checkoutRoot: checkout, rootCauseId: id, currentBaseSha: "8".repeat(40)
+    });
+    assert.equal(stale.success, false);
+    assert.equal(stale.code, "stale_root_cause_checkout_sha");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(checkout, { recursive: true, force: true });
+  }
+});
