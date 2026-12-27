@@ -767,6 +767,8 @@ test("repository test failures use exact-test reproduction without source author
   assert.equal(result.evidence.verification.status, "test_failure_reproduced");
   assert.equal(result.evidence.verification.checks.length, 1);
   assert.equal(result.evidence.verification.checks[0].path, testTargetPath);
+  assert.match(result.evidence.verification.checks[0].outputExcerpt, /not ok|AssertionError|ERR_ASSERTION/);
+  assert.ok(result.evidence.verification.checks[0].failureDetails.length > 0);
   assert.equal(result.evidence.diagnostic.sourceTargetPath, undefined);
 }));
 
