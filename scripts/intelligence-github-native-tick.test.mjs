@@ -1600,3 +1600,21 @@ test("repository test failure triage reproduces only the exact test and never au
   assert.equal(reproduced?.repair_verification, undefined);
   assert.equal(resolveConfirmedGithubNativeDiagnostic(makeResult("not_reproduced"), { baseSha: "e".repeat(40) }), null);
 });
+
+
+test("JSONC scanner accepts comments and trailing commas while preserving comment-like strings", async () => {
+  const { inspectRepositoryJsonFiles } = await import("./intelligence-github-native-tick.mjs");
+  const valid = \`{
+    // Worker configuration comment
+    "url": "https://example.test/a//b",
+    "note": "literal /* comment */ and // text",
+    "items": [1, 2,],
+  }\`;
+  const checks = inspectRepositoryJsonFiles(
+    ["wrangler.jsonc", "broken.jsonc"],
+    path => path === "wrangler.jsonc" ? valid : '{ "items": [1, /* unterminated ]'
+  );
+  assert.equal(checks[0].passed, true);
+  assert.equal(checks[1].passed, false);
+  assert.equal(checks[1].reason, "invalid_json");
+});

@@ -254,6 +254,9 @@ export function buildRepairTargetValidationCommand(targetPath, {
   if (extension === ".json") {
     return "node -e 'JSON.parse(require(\"node:fs\").readFileSync(process.argv[1], \"utf8\"))' " + targetPath;
   }
+  if (extension === ".jsonc") {
+    return "node --input-type=module -e 'import { readFileSync } from \"node:fs\"; import { parseJsoncSource } from \"./scripts/intelligence-jsonc-parser.mjs\"; parseJsoncSource(readFileSync(process.argv[1], \"utf8\"));' " + targetPath;
+  }
   return null;
 }
 

@@ -10,6 +10,7 @@ import { runGithubNativePythonTestSuites } from "./intelligence-github-native-py
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
 import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences, extractCssAssetReferences, extractInlineHtmlStyles, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
+import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary
@@ -417,14 +418,17 @@ export function executeGithubNativeTask(task) {
       } else if (codes.length === 1 && codes[0] === "repository_json_invalid") {
         const targetPath = task.payload.diagnostic?.targetPath;
         const candidate = typeof targetPath === "string" && task.payload.paths.length === 1 &&
-          task.payload.paths[0] === targetPath && /\.json$/i.test(targetPath)
+          task.payload.paths[0] === targetPath && /\.jsonc?$/i.test(targetPath)
           ? inspected.files.find(file => file.path === targetPath) : null;
         if (candidate) {
           const raw = readFileSync(safeFile(candidate.path));
           let invalid = false;
           let detail = "";
-          try { JSON.parse(raw.toString("utf8")); }
-          catch (error) { invalid = true; detail = String(error?.message || "json_parse_failed").slice(0, 300); }
+          try {
+            const source = raw.toString("utf8");
+            if (/\\.jsonc$/i.test(candidate.path)) parseJsoncSource(source);
+            else JSON.parse(source);
+          } catch (error) { invalid = true; detail = String(error?.message || "json_parse_failed").slice(0, 300); }
           verification = {
             status: invalid ? "confirmed" : "not_reproduced",
             checks: [{

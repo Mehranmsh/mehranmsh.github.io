@@ -107,14 +107,14 @@ export function validatePatchProposal(input, options = {}) {
 
 export function isAllowedAIPatchTarget(path) {
   if (typeof path !== "string" ||
-      !/\.(?:mjs|js|cjs|py|json)$/i.test(path) ||
+      !/\.(?:mjs|js|cjs|py|jsonc?)$/i.test(path) ||
       !isAllowedPatchPath(path) || isTestSourcePath(path) ||
       path.split("/").some(part => !part || part === "." || part === "..")) return false;
   // All ordinary Intelligence/application modules under supported source roots
   // are eligible; explicitly protected control-plane and trust-boundary modules
   // are denied by isAllowedPatchPath above.
-  const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
-  const applicationTarget = /^(?:src|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|ai-singer|engine|intelligence|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|json)$/i.test(path);
+  const scriptTarget = /^scripts\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|jsonc?)$/i.test(path);
+  const applicationTarget = /^(?:src|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|ai-singer|engine|intelligence|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py|jsonc?)$/i.test(path);
   return scriptTarget || applicationTarget;
 }
 

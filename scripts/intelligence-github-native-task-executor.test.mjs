@@ -769,3 +769,20 @@ test("repository test failures use exact-test reproduction without source author
   assert.equal(result.evidence.verification.checks[0].path, testTargetPath);
   assert.equal(result.evidence.diagnostic.sourceTargetPath, undefined);
 }));
+
+
+test("diagnostic inspection confirms malformed JSONC but accepts valid JSONC syntax", () => isolated(() => {
+  writeFileSync("scripts/settings.jsonc", '{ // allowed comment\n "enabled": true, }');
+  const validTask = makeTask({ action_type: "diagnostic_finding_inspection", payload: {
+    paths: ["scripts/settings.jsonc"], diagnostic: {
+      rootCauseKey: "repository_json_invalid", findingCodes: ["repository_json_invalid"],
+      targetPath: "scripts/settings.jsonc", severity: "high", digest: "a".repeat(64)
+    }
+  }});
+  const validResult = executeGithubNativeTask(validTask);
+  assert.equal(validResult.evidence.verification.status, "not_reproduced");
+  writeFileSync("scripts/settings.jsonc", '{ // allowed comment\n "enabled": }');
+  const invalidResult = executeGithubNativeTask(validTask);
+  assert.equal(invalidResult.evidence.verification.status, "confirmed");
+  assert.equal(invalidResult.evidence.verification.checks[0].invalid, true);
+}));

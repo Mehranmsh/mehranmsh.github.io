@@ -140,7 +140,7 @@ function validatePayload(actionType, payload) {
         [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
     if (syntaxFinding && (batchTargets.length !== 1 || !/\.(?:mjs|js|cjs|py)$/i.test(batchTargets[0]))) return "invalid_syntax_target_path";
-    if (jsonFinding && (batchTargets.length !== 1 || !/\.json$/i.test(batchTargets[0]))) return "invalid_json_target_path";
+    if (jsonFinding && (batchTargets.length !== 1 || !/\.jsonc?$/i.test(batchTargets[0]))) return "invalid_json_target_path";
     if (importFinding) {
       const code = payload.diagnostic.findingCodes[0];
       const pythonImport = code.startsWith("python_");

@@ -14,6 +14,7 @@ import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedControlPlaneRecove
 import { buildIntelligenceStaticSecurityAudit } from "./intelligence-static-security-audit.mjs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 import { githubNativeTaskQueueSummary } from "./intelligence-github-native-task-queue.mjs";
+import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
 import { planIntelligenceAIBudget, INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP, INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE } from "./intelligence-ai-budget-policy.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
 import { runGithubNativePythonTestSuites } from "./intelligence-github-native-python-test-runner.mjs";
@@ -932,7 +933,7 @@ function collectRepositoryJsonFiles(onReadError) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\.json$/i.test(entry.name)) found.push(child);
+      else if (entry.isFile() && /\.jsonc?$/i.test(entry.name)) found.push(child);
     }
   };
   visit(".");
@@ -948,7 +949,8 @@ export function inspectRepositoryJsonFiles(jsonFiles, readSource = path => readF
       return { path, passed: false, reason: "unreadable" };
     }
     try {
-      JSON.parse(source);
+      if (/\.jsonc$/i.test(path)) parseJsoncSource(source);
+      else JSON.parse(source);
       return { path, passed: true };
     } catch (error) {
       return {
@@ -2418,7 +2420,7 @@ export function resolveConfirmedGithubNativeDiagnostic(taskResult, { baseSha, fi
   }
   if (code === "repository_json_invalid") {
     if (targetPaths.length !== 1 || typeof targetPaths[0] !== "string" ||
-        !isAllowedAIPatchTarget(targetPaths[0]) || !/\.json$/i.test(targetPaths[0])) return null;
+        !isAllowedAIPatchTarget(targetPaths[0]) || !/\.jsonc?$/i.test(targetPaths[0])) return null;
     const targetPath = targetPaths[0];
     const finding = findings.find(item => (item?.code === code || item?.failureCode === code) &&
       item?.targetPath === targetPath && ["critical", "high"].includes(String(item?.severity || "").toLowerCase()));
