@@ -385,7 +385,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
       recovered.push({ taskId: path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, ""), status: "recovery_conflict" });
       continue;
     }
-    const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\\.json$/, "");
+    const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
     const validation = validateGithubNativeTask(task);
     if (!validation.valid || task.id !== fileTaskId || task.status !== "leased") {
       recovered.push({ taskId: fileTaskId, status: "recovery_conflict", reason: validation.valid ? "task_status_or_filename_mismatch" : validation.reason });
@@ -519,7 +519,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
   if (taskId && !ID.test(taskId)) throw new TypeError("invalid_task_identity");
   for (const path of taskFiles("queued")) {
     const task = readJson(path);
-    const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\\.json$/, "");
+    const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
     // Never use untrusted record identity in filesystem paths before checking
     // it against the queue filename and the expected queued status.
     if (!ID.test(task?.id || "") || task.id !== fileTaskId || task.status !== "queued") continue;
