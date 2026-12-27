@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { executeGithubNativeTask } from "./intelligence-github-native-task-executor.mjs";
@@ -750,7 +751,6 @@ test("malformed terminal collisions remain isolated for stale and invalid queued
 
 
 test("root-cause candidate verification checks exact source provenance but never confirms semantics or authorizes patches", () => isolated(() => {
-  const { createHash } = await import("node:crypto");
   const previousSha = process.env.GITHUB_SHA;
   process.env.GITHUB_SHA = sha;
   try {
