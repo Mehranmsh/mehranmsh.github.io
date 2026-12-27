@@ -561,6 +561,68 @@ function maskHtmlRawTextElements(html, options = {}) {
       });
 }
 
+export function inspectHtmlStructure(htmlFiles, readSource = path => readFileSync(path, "utf8"), onReadError) {
+  const result = { pagesChecked: 0, pagesWithStructuralErrors: [], unreadablePages: 0 };
+  const voidTags = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+  const optionalEndTags = new Set(["html", "head", "body", "p", "li", "dt", "dd", "option", "optgroup", "thead", "tbody", "tfoot", "tr", "td", "th"]);
+  const closesP = new Set(["address", "article", "aside", "blockquote", "div", "dl", "fieldset", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "nav", "ol", "p", "pre", "section", "table", "ul"]);
+  for (const pagePath of htmlFiles) {
+    let source;
+    try { source = readSource(pagePath); }
+    catch (error) {
+      result.unreadablePages += 1;
+      noteScanReadError(onReadError, pagePath, "read_html_structure", error);
+      continue;
+    }
+    result.pagesChecked += 1;
+    const html = maskHtmlRawTextElements(String(source));
+    const stack = [];
+    const errors = [];
+    const pushError = (kind, tag, index, relatedTag = null) => {
+      if (errors.length < 20) errors.push({ kind, tag, relatedTag, index,
+        sourceSha256: createHash("sha256").update(String(source).slice(index, index + 160)).digest("hex") });
+    };
+    const closeOptional = tag => {
+      const index = stack.map(item => item.tag).lastIndexOf(tag);
+      if (index >= 0) stack.length = index;
+    };
+    const tokenPattern = /<(\/)?([a-z][a-z0-9:-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+    for (const match of html.matchAll(tokenPattern)) {
+      const closing = Boolean(match[1]);
+      const tag = match[2].toLowerCase();
+      const attributes = match[3] || "";
+      if (closing) {
+        const top = stack[stack.length - 1];
+        if (top?.tag === tag) { stack.pop(); continue; }
+        const ancestor = stack.map(item => item.tag).lastIndexOf(tag);
+        if (ancestor >= 0) {
+          pushError("misnested_closing_tag", tag, match.index, top?.tag || null);
+          stack.length = ancestor;
+        } else if (!optionalEndTags.has(tag)) {
+          pushError("unmatched_closing_tag", tag, match.index);
+        }
+        continue;
+      }
+      if (tag === "p" || closesP.has(tag)) closeOptional("p");
+      if (tag === "li") closeOptional("li");
+      if (tag === "dt" || tag === "dd") { closeOptional("dt"); closeOptional("dd"); }
+      if (tag === "option") closeOptional("option");
+      if (tag === "optgroup") closeOptional("option");
+      if (tag === "tr") closeOptional("tr");
+      if (tag === "td" || tag === "th") { closeOptional("td"); closeOptional("th"); }
+      if (voidTags.has(tag) || /\/\s*$/.test(attributes)) continue;
+      stack.push({ tag, index: match.index });
+    }
+    for (const item of stack) {
+      if (!optionalEndTags.has(item.tag)) pushError("unclosed_element", item.tag, item.index);
+    }
+    if (errors.length) result.pagesWithStructuralErrors.push({
+      pagePath, count: errors.length, truncated: Math.max(0, errors.length - 20), errors
+    });
+  }
+  return result;
+}
+
 function findHtmlAttribute(attributes, name) {
   const found = new RegExp("(?<![\\w:-])" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i")
     .exec(String(attributes || ""));
@@ -1656,6 +1718,16 @@ export function observeGithubNativeFindings(options = {}) {
   const externalHtmlScripts = inspectExternalHtmlScriptTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
   const htmlMediaReferences = inspectHtmlMediaTargets(htmlFiles, readSourceCached, existsSync, onScanReadError);
   const htmlSemanticInventory = inspectHtmlSemanticInventory(htmlFiles, readSourceCached, onScanReadError);
+  const htmlStructureInventory = inspectHtmlStructure(htmlFiles, readSourceCached, onScanReadError);
+  for (const page of htmlStructureInventory.pagesWithStructuralErrors || []) {
+    // Regex-based structural evidence is diagnostic-only until an HTML parser-backed
+    // verifier can prove the exact malformed token; never authorize an AI patch here.
+    addFinding(findings, "high", "html_structure_invalid",
+      page.pagePath + ": " + page.count + " structural HTML error(s) require review",
+      { pagePath: page.pagePath, affectedCount: page.count,
+        structureErrors: Array.isArray(page.errors) ? page.errors.slice(0, 20) : [],
+        manualReviewRequired: true });
+  }
   for (const page of htmlSemanticInventory.pagesWithUnnamedControls || []) {
     addFinding(findings, "medium", "html_control_accessible_name_missing",
       page.pagePath + ": " + page.count + " form control(s) lack an accessible name",

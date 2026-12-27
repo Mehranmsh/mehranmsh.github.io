@@ -182,7 +182,7 @@ test("bounded repair Worker transport is recognized only behind the explicit quo
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runGithubNativeIntelligenceTick, combineGithubNativeRepositoryTestEvidence, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic, isAllowedDiagnosticSourcePath } from "./intelligence-github-native-tick.mjs";
+import { runGithubNativeIntelligenceTick, combineGithubNativeRepositoryTestEvidence, resolveConfirmedGithubNativeDiagnostic, resolveCachedGithubNativeDiagnostics, buildGithubNativeNextActions, inspectHtmlSemanticInventory, inspectHtmlStructure, createBoundedDiagnosticSourceReader, isConditionallyQuotaGatedGithubNativeRepairWorkflow, isBlockingGithubNativeRepairWorkPackage, hasFailedGithubNativeRepairForDiagnostic, isAllowedDiagnosticSourcePath } from "./intelligence-github-native-tick.mjs";
 
 test("queued test-authoring missions do not block bounded repair intake", () => {
   const testMission = {
@@ -1739,4 +1739,28 @@ test("reproduced repository test failures retain AI root-cause findings without 
   assert.match(source, /root_cause_analysis_requires_independent_source_verification/);
   assert.match(source, /rootCause\.result\?\.patchAuthorized === false/);
   assert.match(source, /diagnosticRootCauseAnalysis: options\.diagnosticRootCauseAnalysis/);
+});
+
+
+test("HTML structure scan detects malformed nesting and unclosed elements without false positives for optional tags", () => {
+  const valid = "<!doctype html><html><head><title>ok</title></head><body><ul><li>one<li>two</ul><p>text<div>block</div></body></html>";
+  const invalid = "<main><section><div></section><article>missing close</main>";
+  const result = inspectHtmlStructure(["valid.html", "broken.html"], path => path === "valid.html" ? valid : invalid);
+  assert.equal(result.pagesChecked, 2);
+  assert.equal(result.pagesWithStructuralErrors.length, 1);
+  assert.equal(result.pagesWithStructuralErrors[0].pagePath, "broken.html");
+  assert.ok(result.pagesWithStructuralErrors[0].errors.some(error => error.kind === "misnested_closing_tag"));
+  assert.ok(result.pagesWithStructuralErrors[0].errors.some(error => error.kind === "unclosed_element"));
+  assert.ok(result.pagesWithStructuralErrors[0].errors.every(error => /^[a-f0-9]{64}$/.test(error.sourceSha256)));
+});
+
+test("HTML structure scan isolates unreadable pages", () => {
+  const errors = [];
+  const result = inspectHtmlStructure(["broken.html", "ok.html"], path => {
+    if (path === "broken.html") throw new Error("private read detail");
+    return "<main><p>ok</main>";
+  }, error => errors.push(error));
+  assert.equal(result.pagesChecked, 1);
+  assert.equal(result.unreadablePages, 1);
+  assert.equal(errors.length, 1);
 });
