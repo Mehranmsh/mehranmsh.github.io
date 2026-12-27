@@ -1,81 +1,15 @@
 name: MEHRAN INTELLIGENCE bounded GitHub repair
 
 on:
-  # Scheduled repair runs separately from the hourly diagnostics-only tick.
-  # Each run diagnoses first and drains all executable, independently verified repair missions.
-  schedule:
-    - cron: "47 * * * *"
-  # A main-branch workflow/config change also kicks one bounded run immediately.
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/intelligence-github-native-bounded-repair.yml"
-      - "wrangler.jsonc"
-      - "scripts/intelligence-diagnostic-clustering.mjs"
-      - "scripts/intelligence-diagnostic-clustering.test.mjs"
-      - "scripts/intelligence-github-native-tick.mjs"
-      - "scripts/intelligence-github-native-root-cause-analysis.mjs"
-      - "scripts/intelligence-github-native-root-cause-analysis-runner.mjs"
-      - "scripts/intelligence-github-native-tick.test.mjs"
-      - "scripts/intelligence-github-native-queue.mjs"
-      - "scripts/intelligence-github-native-task-queue.mjs"
-      - "scripts/intelligence-github-native-task-queue.test.mjs"
-      - "scripts/intelligence-github-native-task-executor.mjs"
-      - "scripts/intelligence-github-native-task-executor.test.mjs"
-      - "scripts/intelligence-github-native-diagnostic-bridge.mjs"
-      - "scripts/intelligence-github-native-diagnostic-bridge.test.mjs"
-      - "scripts/intelligence-github-native-risk-review.mjs"
-      - "scripts/intelligence-github-native-risk-review.test.mjs"
-      - "scripts/intelligence-github-native-queue.test.mjs"
-      - "scripts/intelligence-github-native-failure-diagnostics.mjs"
-      - "scripts/intelligence-github-native-failure-diagnostics.test.mjs"
-      - "scripts/intelligence-test-result-summary.mjs"
-      - "scripts/intelligence-test-result-summary.test.mjs"
-      - "scripts/intelligence-github-native-queue.test.mjs"
-      - "scripts/intelligence-github-native-policy.test.mjs"
-      - "scripts/intelligence-github-native-repair-runner.mjs"
-      - "scripts/intelligence-github-native-repair-runner.test.mjs"
-      - "scripts/intelligence-patch-policy.mjs"
-      - "scripts/intelligence-patch-policy.test.mjs"
-      - "scripts/intelligence-patch-apply.mjs"
-      - "scripts/intelligence-patch-apply.test.mjs"
-      - "scripts/intelligence-patch-artifact.mjs"
-      - "scripts/intelligence-patch-artifact.test.mjs"
-      - "scripts/intelligence-deterministic-repair-batch.mjs"
-      - "scripts/intelligence-deterministic-repair-batch.test.mjs"
-      - "scripts/intelligence-css-create-file-validator.mjs"
-      - "scripts/intelligence-create-file-contract.mjs"
-      - "scripts/intelligence-create-file-contract.test.mjs"
-      - "scripts/intelligence-patch-artifact.mjs"
-      - "worker.js"
-      - "scripts/intelligence-github-native-ai-transport.mjs"
-      - "scripts/intelligence-ai-budget-policy.mjs"
-      - "scripts/intelligence-ai-budget-policy.test.mjs"
-      - "scripts/intelligence-patch-response-schema.mjs"
-      - "scripts/intelligence-patch-apply.mjs"
-      - "scripts/intelligence-patch-policy.mjs"
-      - "scripts/intelligence-deterministic-repair.mjs"
-      - "scripts/intelligence-repair-routing.mjs"
-      - "scripts/intelligence-github-native-repair-runner.Dockerfile"
-      - "scripts/intelligence-self-evolution-engine.mjs"
-      - "scripts/intelligence-self-evolution-mission-planner.mjs"
-      - "scripts/intelligence-patch-generation.mjs"
-      - "scripts/intelligence-self-evolution-mission-planner.test.mjs"
-      - "scripts/intelligence-self-evolution-engine.test.mjs"
-      - "scripts/intelligence-github-native-test-authoring.mjs"
-      - "scripts/intelligence-github-native-test-authoring.test.mjs"
-      - "scripts/intelligence-self-evolution-queue-bridge.mjs"
-      - "scripts/intelligence-self-evolution-queue-bridge.test.mjs"
-      - "scripts/intelligence-patch-generation-service.mjs"
-      - "scripts/intelligence-patch-generation-service.test.mjs"
+  # Automatic schedule and push triggers are paused while diagnosis and repair
+  # expansion is being validated. A run requires explicit owner confirmation.
   workflow_dispatch:
     inputs:
       confirm_bounded_repair:
-        description: "Authorize one deterministic, allowlisted repair PR; merging remains manual"
+        description: "Explicitly authorize one bounded diagnosis-and-repair cycle; merging remains manual"
         required: true
         type: boolean
         default: false
-
 permissions:
   contents: read
 
@@ -90,7 +24,7 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
-    if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
