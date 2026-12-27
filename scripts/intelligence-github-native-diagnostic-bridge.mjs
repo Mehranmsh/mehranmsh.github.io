@@ -97,15 +97,14 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     .filter(item => item?.targetKind === "test" &&
       ["isolated_repair_tests_failed", "repository_tests_failed"].includes(item?.failureCode))
     .map(item => Date.parse(item.failureObservedAt || "") || 0));
-  // Process the newest exact failure first. Run-ID round-robin could select an
-  // unrelated older test from the same base SHA and falsely close the current failure.
-  const repairFailureCandidate = repairFailureGroups.length
-    ? [...repairFailureGroups].sort((a, b) =>
-        latestFailureTime(b) - latestFailureTime(a) ||
-        a.rootCauseKey.localeCompare(b.rootCauseKey))[0]
-    : null;
+  // Process exact failures newest-first. If the newest failure already has an
+  // idempotent queued/completed task, continue to the next group so it cannot
+  // starve sibling failures on the same base SHA.
+  const repairFailureCandidates = [...repairFailureGroups].sort((a, b) =>
+    latestFailureTime(b) - latestFailureTime(a) ||
+    a.rootCauseKey.localeCompare(b.rootCauseKey));
   let repairFailureTriage = null;
-  if (repairFailureCandidate) {
+  for (const repairFailureCandidate of repairFailureCandidates) {
     // The resolver accepts one canonical root-cause identity for this staged
     // lane; clustering labels must not make an otherwise valid reproduction
     // silently fail provenance validation.
@@ -124,46 +123,51 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
             (Date.parse(a.failureObservedAt || "") || 0) ||
           a.targetPath.localeCompare(b.targetPath))[0]
       : null;
-    if (selectedTestFailure) {
-      const testTargetPath = selectedTestFailure.targetPath;
-      const failureCode = selectedTestFailure.failureCode ||
-        (repairFailureCandidate.failureCodes.length === 1 ? repairFailureCandidate.failureCodes[0] : "");
-      const sourceTargetPath = failureCode === "isolated_repair_tests_failed"
-        ? repairFailureCandidate.findingTargets.find(item =>
-            item?.targetKind === "source" &&
-            (item?.failureCode === failureCode ||
-              (repairFailureCandidate.failureCodes.length === 1 &&
-                repairFailureCandidate.failureCodes[0] === failureCode)) &&
-            typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-            /\.(?:mjs|js|cjs|py)$/.test(item.targetPath) &&
-            !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
-            !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))?.targetPath
-        : undefined;
-      const task = createGithubNativeTask({
-        id: "repair-failure-repro-" + runId,
-        idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
-          createHash("sha256").update(rootCauseKey + ":" + failureCode + ":" + testTargetPath).digest("hex").slice(0, 20),
-        title: "Reproduce exact-SHA historical test failure",
-        objective: "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
-        action_type: "diagnostic_finding_inspection",
-        payload: { paths: [testTargetPath], diagnostic: {
-          rootCauseKey,
-          failureCodes: [failureCode],
-          findingCodes: ["recent_github_native_mission_failure"],
-          severity: "medium",
-          digest: createHash("sha256").update(JSON.stringify({
-            baseSha, rootCauseKey, testTargetPath,
-            ...(sourceTargetPath ? { sourceTargetPath } : {}),
-            failureCodes: [failureCode]
-          })).digest("hex"),
-          testTargetPath,
-          ...(sourceTargetPath ? { sourceTargetPath } : {})
-        } },
-        base_sha: baseSha,
-        max_attempts: 1
-      });
-      repairFailureTriage = enqueueGithubNativeTask(task);
+    if (!selectedTestFailure) continue;
+    const testTargetPath = selectedTestFailure.targetPath;
+    const failureCode = selectedTestFailure.failureCode ||
+      (repairFailureCandidate.failureCodes.length === 1 ? repairFailureCandidate.failureCodes[0] : "");
+    const sourceTargetPath = failureCode === "isolated_repair_tests_failed"
+      ? repairFailureCandidate.findingTargets.find(item =>
+          item?.targetKind === "source" &&
+          (item?.failureCode === failureCode ||
+            (repairFailureCandidate.failureCodes.length === 1 &&
+              repairFailureCandidate.failureCodes[0] === failureCode)) &&
+          typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+          /\.(?:mjs|js|cjs|py)$/.test(item.targetPath) &&
+          !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+          !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))?.targetPath
+      : undefined;
+    const task = createGithubNativeTask({
+      id: "repair-failure-repro-" + runId,
+      idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
+        createHash("sha256").update(rootCauseKey + ":" + failureCode + ":" + testTargetPath).digest("hex").slice(0, 20),
+      title: "Reproduce exact-SHA historical test failure",
+      objective: "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
+      action_type: "diagnostic_finding_inspection",
+      payload: { paths: [testTargetPath], diagnostic: {
+        rootCauseKey,
+        failureCodes: [failureCode],
+        findingCodes: ["recent_github_native_mission_failure"],
+        severity: "medium",
+        digest: createHash("sha256").update(JSON.stringify({
+          baseSha, rootCauseKey, testTargetPath,
+          ...(sourceTargetPath ? { sourceTargetPath } : {}),
+          failureCodes: [failureCode]
+        })).digest("hex"),
+        testTargetPath,
+        ...(sourceTargetPath ? { sourceTargetPath } : {})
+      } },
+      base_sha: baseSha,
+      max_attempts: 1
+    });
+    const result = enqueueGithubNativeTask(task);
+    if (result.created) {
+      repairFailureTriage = result;
+      break;
     }
+    if (!repairFailureTriage) repairFailureTriage = result;
+    if (!result.duplicate) break;
   }
   const deterministicCodes = new Set([
     "standalone_debugger_statement", "single_trailing_whitespace_line",
