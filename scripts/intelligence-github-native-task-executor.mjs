@@ -177,9 +177,9 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
       : timedOut ? "timeout" : failed > 0 ? "test_failure_unclassified" : "none";
   const safeOutput = output.slice(-6000)
     .replace(/(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
-    .replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
-    .replace(/(token|secret|password)(\\s*[:=]\\s*)[^\\s,;]+/gi, "$1$2[redacted]");
-  const failureDetails = safeOutput.split(/\\r?\\n/)
+    .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/(token|secret|password)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[redacted]");
+  const failureDetails = safeOutput.split(/\r?\n/)
     .filter(line => /(?:not ok |AssertionError|ERR_ASSERTION|SyntaxError|ReferenceError|TypeError|ModuleNotFoundError|ImportError|Error:)/i.test(line))
     .slice(0, 12).map(line => line.slice(0, 300));
   const check = { path: testTargetPath, exitCode: Number.isInteger(result.status) ? result.status : null,
