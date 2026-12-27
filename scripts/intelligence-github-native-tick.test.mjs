@@ -1604,12 +1604,7 @@ test("repository test failure triage reproduces only the exact test and never au
 
 test("JSONC scanner accepts comments and trailing commas while preserving comment-like strings", async () => {
   const { inspectRepositoryJsonFiles } = await import("./intelligence-github-native-tick.mjs");
-  const valid = \`{
-    // Worker configuration comment
-    "url": "https://example.test/a//b",
-    "note": "literal /* comment */ and // text",
-    "items": [1, 2,],
-  }\`;
+  const valid = "{\n  // Worker configuration comment\n  \"url\": \"https://example.test/a//b\",\n  \"note\": \"literal /* comment */ and // text\",\n  \"items\": [1, 2,],\n}";
   const checks = inspectRepositoryJsonFiles(
     ["wrangler.jsonc", "broken.jsonc"],
     path => path === "wrangler.jsonc" ? valid : '{ "items": [1, /* unterminated ]'

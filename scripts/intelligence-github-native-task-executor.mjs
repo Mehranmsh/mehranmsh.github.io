@@ -426,7 +426,7 @@ export function executeGithubNativeTask(task) {
           let detail = "";
           try {
             const source = raw.toString("utf8");
-            if (/\\.jsonc$/i.test(candidate.path)) parseJsoncSource(source);
+            if (/\.jsonc$/i.test(candidate.path)) parseJsoncSource(source);
             else JSON.parse(source);
           } catch (error) { invalid = true; detail = String(error?.message || "json_parse_failed").slice(0, 300); }
           verification = {

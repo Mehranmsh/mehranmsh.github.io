@@ -4,8 +4,8 @@
  */
 export function parseJsoncSource(source) {
   if (typeof source !== "string") throw new TypeError("jsonc_source_must_be_string");
-  const chars = [...source];
-  const output = [...source];
+  const chars = source.split("");
+  const output = source.split("");
   let inString = false;
   let escaped = false;
   let lineComment = false;
@@ -56,5 +56,6 @@ export function parseJsoncSource(source) {
     while (next < output.length && /\s/.test(output[next])) next += 1;
     if (output[next] === "}" || output[next] === "]") output[i] = " ";
   }
+  if (blockComment) throw new SyntaxError("unterminated_jsonc_block_comment");
   return JSON.parse(output.join(""));
 }
