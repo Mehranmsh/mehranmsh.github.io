@@ -142,7 +142,8 @@ async function main() {
     if (cachePath && existsSync(cachePath)) {
       const stat = lstatSync(cachePath);
       if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("unsafe_root_cause_cache_file");
-      const cached = JSON.parse(readFileSync(cachePath, "utf8"));
+      let cached = null;
+      try { cached = JSON.parse(readFileSync(cachePath, "utf8")); } catch {}
       if (isValidGithubNativeRootCauseCacheEntry(cached, body, cacheKey)) {
         return writeResult(outputPath, {
           status: "analyzed", baseSha, testTargetPath, failureCode,
