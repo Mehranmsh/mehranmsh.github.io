@@ -72,6 +72,16 @@ function sameGithubNativeTaskDefinition(left, right) {
   );
 }
 
+function sameGithubNativeTaskIdempotencyDefinition(left, right) {
+  const fields = [
+    "schema_version", "idempotency_key", "title", "objective", "base_sha",
+    "action_type", "payload", "requires_ai", "requires_d1", "max_attempts"
+  ];
+  return Boolean(left && right) && fields.every(field =>
+    canonicalTaskValue(left[field]) === canonicalTaskValue(right[field])
+  );
+}
+
 function writeAtomic(path, value) {
   const temp = path + "." + randomUUID() + ".tmp";
   writeFileSync(temp, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
@@ -529,7 +539,7 @@ export function enqueueGithubNativeTask(input) {
     for (const path of taskFiles(status)) {
       const existing = readJson(path);
       if (existing.idempotency_key === task.idempotency_key) {
-        if (!sameGithubNativeTaskDefinition(existing, task)) {
+        if (!sameGithubNativeTaskIdempotencyDefinition(existing, task)) {
           throw new Error("task_idempotency_definition_conflict");
         }
         // Only infrastructure-level executor failures are retryable. A failed

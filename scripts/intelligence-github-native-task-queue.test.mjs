@@ -289,7 +289,7 @@ test("stale-base retirement preserves an existing completed terminal record", ()
   assert.equal(JSON.parse(readFileSync(completedPath, "utf8")).status, "completed");
 }));
 
-test("invalid-task retirement preserves an existing failed terminal record", () => isolated(() => {
+test("invalid queued task is preserved when a failed terminal record has a conflicting definition", () => isolated(() => {
   const original = task();
   enqueueGithubNativeTask(original);
   const queuedPath = "intelligence/github-native/tasks/queued/task-001.json";
@@ -298,9 +298,12 @@ test("invalid-task retirement preserves an existing failed terminal record", () 
   writeFileSync(failedPath, JSON.stringify({
     ...original, status: "failed", result: { success: false, error_code: "task_checks_failed" }
   }));
+  const queuedBefore = readFileSync(queuedPath);
+  const failedBefore = readFileSync(failedPath);
   assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
-  assert.equal(existsSync(queuedPath), false);
-  assert.equal(JSON.parse(readFileSync(failedPath, "utf8")).result.error_code, "task_checks_failed");
+  assert.equal(existsSync(queuedPath), true);
+  assert.deepEqual(readFileSync(queuedPath), queuedBefore);
+  assert.deepEqual(readFileSync(failedPath), failedBefore);
   assert.equal(existsSync("intelligence/github-native/tasks/completed/task-001.json"), false);
 }));
 
