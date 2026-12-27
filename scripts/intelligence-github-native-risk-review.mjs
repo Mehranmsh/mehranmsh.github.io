@@ -310,6 +310,7 @@ export function applyRootCauseReviewDisposition({
   }
   const usedNonces = Array.isArray(existing.used_attestation_nonces) ? existing.used_attestation_nonces : [];
   if (usedNonces.includes(attestationNonce)) throw new Error("root_cause_review_attestation_replayed");
+  const verificationTaskEnqueue = verificationTask ? enqueueGithubNativeTask(verificationTask) : null;
   const history = Array.isArray(existing.review_history) ? existing.review_history : [];
   const note = rationale.trim();
   const auditEntry = {
@@ -326,6 +327,7 @@ export function applyRootCauseReviewDisposition({
     used_attestation_nonces: [...usedNonces, attestationNonce],
     review_history: [...history, auditEntry].slice(-30),
     patch_authorized: false,
+    ...(verificationTaskEnqueue ? { verification_task_id: verificationTask.id, verification_task_status: verificationTaskEnqueue.status } : {}),
     scope: { ...(existing.scope && typeof existing.scope === "object" ? existing.scope : {}), allowed_actions: [] }
   };
   const temporary = path + "." + randomUUID() + ".tmp";
@@ -334,7 +336,10 @@ export function applyRootCauseReviewDisposition({
   return {
     success: true, id: rootCauseId, status: decision, candidate_path: candidatePath,
     patch_authorized: false, allowed_actions: [], reviewed_by: reviewer, reviewed_at: reviewedAt,
-    ...(verificationTask ? { verification_task: verificationTask } : {})
+    ...(verificationTaskEnqueue ? {
+      verification_task: { id: verificationTask.id, action_type: verificationTask.action_type, base_sha: verificationTask.base_sha, requires_ai: false, requires_d1: false },
+      verification_task_enqueue: verificationTaskEnqueue
+    } : {})
   };
 }
 
@@ -430,11 +435,6 @@ if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
   } else if (command === "root-cause-disposition") {
     if (!/^[0-9a-fA-F-]{36}$/.test(args[5] || "")) throw new TypeError("attestation_nonce_required");
     result = applyRootCauseReviewDisposition({ root, rootCauseId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], candidatePath: args[4], attestationNonce: args[5], rationale: args.slice(6).join(" ") });
-    if (result.verification_task) {
-      const task = result.verification_task;
-      delete result.verification_task;
-      result.verification_task_enqueue = enqueueGithubNativeTask(task);
-    }
   } else if (command === "list") {
     result = listOperationalRiskReviews({ root });
   } else {
