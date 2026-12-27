@@ -1969,7 +1969,7 @@ test("root-cause evidence verifier binds checkout SHA, source digest, and eviden
   const checkout = mkdtempSync(join(tmpdir(), "mehran-root-cause-verify-checkout-"));
   const baseSha = "9".repeat(40);
   const id = "root-cause-" + "e".repeat(40);
-  const source = "export function run() { return false; }\\n// evidence line\\n";
+  const source = "export function run() { return false; }\n// evidence line\n";
   const digest = createHash("sha256").update(source).digest("hex");
   try {
     mkdirSync(join(checkout, "scripts"));
