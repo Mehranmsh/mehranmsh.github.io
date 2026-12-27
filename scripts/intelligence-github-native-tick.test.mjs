@@ -1824,3 +1824,9 @@ test("root-cause evidence excerpts preserve original source line numbers", () =>
   assert.match(runner, /Keep excerpts anchored at byte\/line zero/);
   assert.doesNotMatch(runner, /source\.slice\(0, Math\.floor\(maxChars \* 0\.8\)\)[\s\S]{0,120}source\.slice\(-Math\.floor\(maxChars \* 0\.2\)\)/);
 });
+
+test("root-cause cache writes parseable JSON with a real newline terminator", () => {
+  const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
+  assert.ok(runner.includes('}) + "\\n");'));
+  assert.ok(!runner.includes('}) + "\\\\n");'));
+});
