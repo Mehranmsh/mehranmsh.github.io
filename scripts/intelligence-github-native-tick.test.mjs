@@ -1801,7 +1801,8 @@ test("root-cause cache key is stable for the same immutable test evidence and ch
   assert.equal(first, same);
   assert.notEqual(first, changed);
   const cachedResult = { ok: true, baseSha: body.baseSha,
-    testTargetPath: body.testTargetPath, patchAuthorized: false };
+    testTargetPath: body.testTargetPath, patchAuthorized: false,
+    analysis: { classification: "source_defect", confidence: 0.9 } };
   assert.equal(isValidGithubNativeRootCauseCacheEntry({
     schemaVersion: 1, cacheKey: first, baseSha: body.baseSha,
     failureCode: body.failureCode, failureClass: body.failureClass,
