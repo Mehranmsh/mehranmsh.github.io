@@ -147,7 +147,7 @@ test("queues a medium-severity deterministic finding only with its exact target 
 test("HTML and CSS bridge selects only targets with the required source extension", () => {
   const cases = [
     { code: "css_asset_target_missing", valid: "pages/home.html", invalid: "scripts/not-a-style.js" },
-    { code: "html_media_target_missing", valid: "pages/home.html", invalid: "assets/css/not-a-page.css" }
+    { code: "html_script_target_missing", valid: "pages/home.html", invalid: "assets/css/not-a-page.css" }
   ];
   for (let index = 0; index < cases.length; index += 1) {
     const item = cases[index];
@@ -161,7 +161,7 @@ test("HTML and CSS bridge selects only targets with the required source extensio
           rootCauseKey: item.code, maxSeverity: "high", findingCodes: [item.code],
           affectedTargets: [item.valid, item.invalid],
           findingTargets: [
-            { code: item.code, targetPath: item.valid, severity: "high", ...(item.code === "css_asset_target_missing" ? { referenceKind: "import", referencedTargetPath: "assets/css/site.css", referenceSource: "@import url(assets/css/site.css)", referenceIndex: 1 } : { referencedTargetPath: "assets/media/image.webp", referenceSource: "<img src=assets/media/image.webp>", referenceIndex: 1, referenceTag: "img", referenceAttribute: "src" }) },
+            { code: item.code, targetPath: item.valid, severity: "high", ...(item.code === "css_asset_target_missing" ? { referenceKind: "import", referencedTargetPath: "assets/css/site.css", referenceSource: "@import url(assets/css/site.css)", referenceIndex: 1 } : { referencedTargetPath: "assets/js/app.mjs", referenceSource: "<script src=assets/js/app.mjs>", referenceIndex: 1, referenceTag: "script", referenceAttribute: "src" }) },
             { code: item.code, targetPath: item.invalid, severity: "high" }
           ]
         }]
