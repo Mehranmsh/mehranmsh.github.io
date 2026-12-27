@@ -8467,7 +8467,7 @@ export default {
                   messages, purpose: "repository_analysis", jsonMode: true,
                   jsonSchema: responseSchema, temperature, maxTokens,
                   cloudflareReservation: 160,
-                  automatic: env?.MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED === "true",
+                  automatic: true,
                   operation: "root_cause_analysis"
                 });
                 const text = extractPatchModelText(routed?.result);

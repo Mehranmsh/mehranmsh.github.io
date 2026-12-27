@@ -117,7 +117,9 @@ async function main() {
     baseSha, requestId, failureCode, testTargetPath,
     testSourceSha256: testFile.sourceSha256,
     failureClass: String(testCheck.failureClass || "test_failure_unclassified"),
-    testSummary: { total: testCheck.total, passed: testCheck.passed, failed: testCheck.failed },
+    testSummary: { total: testCheck.total,
+      passed: Number.isSafeInteger(testCheck.passed) ? testCheck.passed : Math.max(0, testCheck.total - testCheck.failed),
+      failed: testCheck.failed },
     failureOutput, files
   };
   try {
