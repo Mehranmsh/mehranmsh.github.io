@@ -146,6 +146,57 @@ function quarantineMalformedQueuedTaskRecords({ now = Date.now(), maxBytes = 102
   return outcomes;
 }
 
+function auditQuarantinedTaskRecords() {
+  const root = quarantineDir();
+  let stat;
+  try { stat = lstatSync(root); }
+  catch (error) {
+    if (error?.code === "ENOENT") return { count: 0, errors: [] };
+    return { count: 0, errors: [{ status: "quarantined", name: "<directory>", reason: "quarantine_directory_unreadable" }] };
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    return { count: 0, errors: [{ status: "quarantined", name: "<directory>", reason: "quarantine_directory_not_regular_directory" }] };
+  }
+  const errors = [];
+  let count = 0;
+  for (const name of readdirSync(root).sort()) {
+    if (!name.endsWith(".json")) {
+      errors.push({ status: "quarantined", name, reason: "unexpected_quarantine_directory_entry" });
+      continue;
+    }
+    const path = join(root, name);
+    try {
+      const fileStat = lstatSync(path);
+      if (fileStat.isSymbolicLink() || !fileStat.isFile()) throw new Error("quarantine_record_not_regular_file");
+      if (fileStat.size > 2 * 1024 * 1024) throw new Error("quarantine_record_exceeds_audit_size_limit");
+      const archive = readJson(path);
+      const safeOriginalName = typeof archive.original_filename === "string" &&
+        archive.original_filename.endsWith(".json") &&
+        !archive.original_filename.includes("/") && !archive.original_filename.includes("\\");
+      const digest = typeof archive.sha256 === "string" && /^[a-f0-9]{64}$/.test(archive.sha256);
+      const expectedName = safeOriginalName && digest
+        ? archive.original_filename + "." + archive.sha256 + ".json" : "";
+      if (archive.schema_version !== 1 || archive.source_status !== "queued" ||
+          archive.reason !== "malformed_json" || !safeOriginalName || !digest ||
+          name !== expectedName || typeof archive.quarantined_at !== "string" ||
+          !Number.isFinite(Date.parse(archive.quarantined_at)) ||
+          typeof archive.raw_content_base64 !== "string" ||
+          !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(archive.raw_content_base64)) {
+        throw new Error("quarantine_archive_schema_invalid");
+      }
+      const raw = Buffer.from(archive.raw_content_base64, "base64");
+      if (raw.toString("base64") !== archive.raw_content_base64 ||
+          createHash("sha256").update(raw).digest("hex") !== archive.sha256) {
+        throw new Error("quarantine_archive_digest_mismatch");
+      }
+      count += 1;
+    } catch (error) {
+      errors.push({ status: "quarantined", name, reason: String(error?.message || error).slice(0, 160) });
+    }
+  }
+  return { count, errors };
+}
+
 function scanTaskFiles(status) {
   const paths = [];
   const errors = [];
@@ -871,10 +922,13 @@ export function githubNativeTaskQueueSummary({ now = Date.now() } = {}) {
   ensureDirs();
   const scans = Object.fromEntries(TASK_STATUSES.map(status => [status, scanTaskFiles(status)]));
   const summary = Object.fromEntries(TASK_STATUSES.map(status => [status, scans[status].paths.length]));
+  const quarantineAudit = auditQuarantinedTaskRecords();
   const integrityErrors = [
     ...TASK_STATUSES.flatMap(status => scans[status].errors),
-    ...auditTaskQueueRecords(scans, now)
+    ...auditTaskQueueRecords(scans, now),
+    ...quarantineAudit.errors
   ];
+  if (quarantineAudit.count || quarantineAudit.errors.length) summary.quarantined = quarantineAudit.count;
   if (integrityErrors.length) summary.integrity_errors = integrityErrors;
   return summary;
 }
