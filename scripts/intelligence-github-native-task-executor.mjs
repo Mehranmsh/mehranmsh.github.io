@@ -290,6 +290,49 @@ export function executeGithubNativeTask(task) {
       const quality = qualityCheck();
       return { success: quality.findings.length === 0, evidence: { verified: true, baseSha: task.base_sha, ...quality } };
     }
+    case "verify_root_cause_candidate": {
+      if (checkedOutSha() !== task.base_sha) {
+        return { success: false, evidence: { verified: true, baseSha: task.base_sha,
+          verification: { status: "stale_checkout_sha", currentBaseSha: checkedOutSha() },
+          semanticDefectConfirmed: false, patchAuthorized: false } };
+      }
+      const payload = task.payload;
+      const snapshot = inspect([payload.candidatePath, payload.testTargetPath], { ignoreMissing: true });
+      const candidate = snapshot.files.find(file => file.path === payload.candidatePath);
+      const testTarget = snapshot.files.find(file => file.path === payload.testTargetPath);
+      if (!candidate || !testTarget) {
+        return { success: false, evidence: { verified: true, baseSha: task.base_sha,
+          verification: { status: "inconclusive_missing_candidate_or_test", candidateFound: Boolean(candidate), testTargetFound: Boolean(testTarget) },
+          semanticDefectConfirmed: false, patchAuthorized: false } };
+      }
+      const sourceBytes = readFileSync(safeFile(payload.candidatePath));
+      const sourceSha256 = createHash("sha256").update(sourceBytes).digest("hex");
+      const sourceText = sourceBytes.toString("utf8");
+      const lineCount = sourceText.length ? sourceText.split(/\r?\n/).length : 0;
+      const linesInRange = payload.evidenceLines.every(line => line >= 1 && line <= lineCount);
+      const hashMatches = sourceSha256 === payload.sourceSha256 && sourceSha256 === candidate.sha256;
+      const verified = hashMatches && linesInRange;
+      return {
+        success: verified,
+        evidence: {
+          verified: true, baseSha: task.base_sha,
+          rootCauseId: payload.rootCauseId,
+          failureCode: payload.failureCode,
+          candidatePath: payload.candidatePath,
+          testTargetPath: payload.testTargetPath,
+          verification: {
+            status: verified ? "source_provenance_verified_not_semantic" :
+              hashMatches ? "evidence_lines_out_of_range" : "source_hash_mismatch",
+            sourceSha256, expectedSourceSha256: payload.sourceSha256,
+            evidenceLines: [...payload.evidenceLines], lineCount,
+            testTargetSha256: testTarget.sha256
+          },
+          semanticDefectConfirmed: false,
+          patchAuthorized: false,
+          allowedActions: []
+        }
+      };
+    }
     case "diagnostic_finding_inspection": {
       // A missing exact target is evidence for an inconclusive batch, not a
       // runner crash. Other unsafe-path failures remain fail-closed exceptions.
