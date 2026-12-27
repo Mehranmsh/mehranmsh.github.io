@@ -205,26 +205,26 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const codes = targetCodes.length ? targetCodes :
       (Array.isArray(group.findingCodes) ? group.findingCodes : []);
     const hasSyntax = codes.includes("critical_source_syntax_invalid") &&
-      hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/);
-    const hasJson = codes.some(code => jsonRepairCodes.has(code) && hasExactTarget(group, code, /\.json$/i));
+      hasExactTarget(group, "critical_source_syntax_invalid", /\.(?:mjs|js|cjs|py)$/i, isAllowedAIPatchTarget);
+    const hasJson = codes.some(code => jsonRepairCodes.has(code) && hasExactTarget(group, code, /\.json$/i, isAllowedAIPatchTarget));
     const hasImport = codes.some(code => importRepairCodes.has(code) && targets.some(item =>
       diagnosticTargetCode(item) === code && typeof item.targetPath === "string" &&
-      isQueueInspectionPath(item.targetPath) &&
+      isQueueInspectionPath(item.targetPath) && isAllowedAIPatchTarget(item.targetPath) && !isTestSourcePath(item.targetPath) &&
       (code.startsWith("python_") ? /\.py$/i.test(item.targetPath) : /\.(?:mjs|js|cjs)$/.test(item.targetPath)) &&
       typeof item.missingSpecifier === "string"));
     const hasHtmlControl = codes.includes(htmlControlRepairCode) && targets.some(item =>
       diagnosticTargetCode(item) === htmlControlRepairCode && typeof item.targetPath === "string" &&
-      isQueueInspectionPath(item.targetPath) && /\.html$/i.test(item.targetPath) &&
+      isQueueInspectionPath(item.targetPath) && isAllowedUIAIPatchTarget(item.targetPath) && /\.html$/i.test(item.targetPath) &&
       Number.isSafeInteger(item.controlIndex) && item.controlIndex > 0 &&
       typeof item.controlTag === "string" && /^[a-f0-9]{64}$/.test(String(item.controlSourceSha256 || "")));
     const hasHtmlCss = codes.some(code => htmlCssRepairCodes.has(code) &&
       (code === "css_asset_target_missing"
         ? targets.some(item => diagnosticTargetCode(item) === code && item.referenceKind === "import" &&
-            typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
+            typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) && isAllowedUIAIPatchTarget(item.targetPath) &&
             /\.(?:html|css)$/i.test(item.targetPath) &&
             typeof item.referencedTargetPath === "string" && typeof item.referenceSource === "string" &&
             Number.isSafeInteger(item.referenceIndex) && item.referenceIndex > 0)
-        : hasExactTarget(group, code, /\.(?:html|css)$/i)));
+        : hasExactTarget(group, code, /\.(?:html|css)$/i, isAllowedUIAIPatchTarget)));
     const hasDeterministic = codes.some(code => deterministicCodes.has(code) && hasExactTarget(group, code, null, path => isAllowedPatchPath(path) && !isTestSourcePath(path)));
     const nonSourceFailureCodes = new Set([
       "unclassified_repair_failure", "repository_tests_failed",
