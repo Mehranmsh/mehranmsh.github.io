@@ -529,6 +529,9 @@ export function enqueueGithubNativeTask(input) {
     for (const path of taskFiles(status)) {
       const existing = readJson(path);
       if (existing.idempotency_key === task.idempotency_key) {
+        if (!sameGithubNativeTaskDefinition(existing, task)) {
+          throw new Error("task_idempotency_definition_conflict");
+        }
         // Only infrastructure-level executor failures are retryable. A failed
         // check or stale-base rejection is terminal and must not be replayed.
         const retryable = status === "failed" &&
@@ -560,8 +563,7 @@ export function enqueueGithubNativeTask(input) {
           } catch (error) {
             if (error?.code !== "EEXIST") throw error;
             const winner = readJson(queuedPath);
-            if (winner.id !== existing.id || winner.idempotency_key !== existing.idempotency_key ||
-                winner.status !== "queued") {
+            if (!sameGithubNativeTaskDefinition(winner, existing) || winner.status !== "queued") {
               return { created: false, duplicate: true, taskId: existing.id,
                 status: "recovery_conflict", path: queuedPath };
             }
@@ -579,7 +581,7 @@ export function enqueueGithubNativeTask(input) {
   } catch (error) {
     if (error?.code !== "EEXIST") throw error;
     const winner = readJson(path);
-    if (winner.id === task.id && winner.idempotency_key === task.idempotency_key) {
+    if (sameGithubNativeTaskDefinition(winner, task) && winner.status === "queued") {
       return { created: false, duplicate: true, taskId: winner.id, status: winner.status, path };
     }
     throw new Error("task_id_conflict");
@@ -703,7 +705,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
         recovered.push({ taskId: task.id, status: "recovery_conflict" });
         continue;
       }
-      if (existing.id !== task.id || existing.idempotency_key !== task.idempotency_key) {
+      if (!sameGithubNativeTaskDefinition(existing, task)) {
         recovered.push({ taskId: task.id, status: "recovery_conflict" });
         continue;
       }
@@ -734,7 +736,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
         recovered.push({ taskId: task.id, status: "recovery_conflict" });
         continue;
       }
-      if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
+      if (!sameGithubNativeTaskDefinition(winner, task) ||
           ![nextStatus, "queued", "completed", "failed"].includes(winner.status)) {
         recovered.push({ taskId: task.id, status: "recovery_conflict" });
         continue;
@@ -779,7 +781,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         if (terminalRecords.length === 1) {
           try {
             const terminal = readJson(terminalRecords[0].path);
-            consistent = terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
+            consistent = sameGithubNativeTaskDefinition(terminal, task) &&
               terminal.status === terminalRecords[0].status;
           } catch { /* malformed terminal records remain unresolved conflicts */ }
         }
@@ -801,7 +803,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         let winner;
         try { winner = readJson(failedPath); }
         catch { continue; }
-        if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
+        if (!sameGithubNativeTaskDefinition(winner, task) ||
             !["failed", "completed"].includes(winner.status)) continue;
       }
       if (existsSync(path)) unlinkSync(path);
@@ -819,7 +821,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         if (terminalRecords.length === 1) {
           try {
             const terminal = readJson(terminalRecords[0].path);
-            consistent = terminal.id === task.id && terminal.idempotency_key === task.idempotency_key &&
+            consistent = sameGithubNativeTaskDefinition(terminal, task) &&
               terminal.status === terminalRecords[0].status;
           } catch { /* malformed terminal records remain unresolved conflicts */ }
         }
@@ -840,7 +842,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         let winner;
         try { winner = readJson(failedPath); }
         catch { continue; }
-        if (winner.id !== task.id || winner.idempotency_key !== task.idempotency_key ||
+        if (!sameGithubNativeTaskDefinition(winner, task) ||
             !["failed", "completed"].includes(winner.status)) continue;
       }
       if (existsSync(path)) unlinkSync(path);
@@ -861,7 +863,7 @@ export function claimNextGithubNativeTask({ now = Date.now(), leaseMs = 10 * 60 
         let winner;
         try { winner = readJson(destination); }
         catch { continue; }
-        if (winner.id === task.id && winner.idempotency_key === task.idempotency_key &&
+        if (sameGithubNativeTaskDefinition(winner, task) &&
             winner.status === "leased" && winner.lease_token) {
           // A competing worker already owns this task, or it published the
           // lease and stopped before retiring the queued copy.

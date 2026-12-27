@@ -1131,3 +1131,70 @@ test("active lease recovery does not retire a queued copy with conflicting task 
   assert.deepEqual(readFileSync(queuedPath), queuedBefore);
   assert.equal(existsSync(leasedPath), true);
 }));
+
+
+test("enqueue rejects reuse of an idempotency key for a different task definition", () => isolated(() => {
+  const original = task({ id: "idem-definition-original", idempotency_key: "shared-definition-key" });
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/idem-definition-original.json";
+  const before = readFileSync(queuedPath);
+  assert.throws(() => enqueueGithubNativeTask(task({
+    id: "idem-definition-conflict", idempotency_key: "shared-definition-key",
+    objective: "A different objective under the same idempotency key"
+  })), /task_idempotency_definition_conflict/);
+  assert.deepEqual(readFileSync(queuedPath), before);
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/idem-definition-conflict.json"), false);
+}));
+
+test("stale-base claim preserves queued work when a terminal record has a conflicting definition", () => isolated(() => {
+  const original = task({ id: "stale-definition-conflict", idempotency_key: "stale-definition-conflict-key", base_sha: "b".repeat(40) });
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/stale-definition-conflict.json";
+  const terminalPath = "intelligence/github-native/tasks/completed/stale-definition-conflict.json";
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  writeFileSync(terminalPath, JSON.stringify({
+    ...original, objective: "Conflicting terminal definition", status: "completed"
+  }));
+  const queuedBefore = readFileSync(queuedPath);
+  const terminalBefore = readFileSync(terminalPath);
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.deepEqual(readFileSync(queuedPath), queuedBefore);
+  assert.deepEqual(readFileSync(terminalPath), terminalBefore);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/stale-definition-conflict.json"), false);
+}));
+
+test("invalid-task claim preserves queued work when a terminal record has a conflicting definition", () => isolated(() => {
+  const original = task({ id: "invalid-definition-conflict", idempotency_key: "invalid-definition-conflict-key" });
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/invalid-definition-conflict.json";
+  const terminalPath = "intelligence/github-native/tasks/failed/invalid-definition-conflict.json";
+  const invalidQueued = { ...original, action_type: "not-allowlisted" };
+  writeFileSync(queuedPath, JSON.stringify(invalidQueued));
+  mkdirSync("intelligence/github-native/tasks/failed", { recursive: true });
+  writeFileSync(terminalPath, JSON.stringify({
+    ...original, status: "failed", result: { success: false, error_code: "prior_failure" }
+  }));
+  const queuedBefore = readFileSync(queuedPath);
+  const terminalBefore = readFileSync(terminalPath);
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.deepEqual(readFileSync(queuedPath), queuedBefore);
+  assert.deepEqual(readFileSync(terminalPath), terminalBefore);
+}));
+
+test("lease publication race preserves queued work when the winning lease has a conflicting definition", () => isolated(() => {
+  const original = task({ id: "lease-definition-conflict", idempotency_key: "lease-definition-conflict-key" });
+  enqueueGithubNativeTask(original);
+  const queuedPath = "intelligence/github-native/tasks/queued/lease-definition-conflict.json";
+  const leasePath = "intelligence/github-native/tasks/leased/lease-definition-conflict.json";
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync(leasePath, JSON.stringify({
+    ...original, objective: "A different lease definition", status: "leased",
+    attempts: 1, lease_token: "other-worker-token",
+    lease_expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+  const queuedBefore = readFileSync(queuedPath);
+  const leaseBefore = readFileSync(leasePath);
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.deepEqual(readFileSync(queuedPath), queuedBefore);
+  assert.deepEqual(readFileSync(leasePath), leaseBefore);
+}));
