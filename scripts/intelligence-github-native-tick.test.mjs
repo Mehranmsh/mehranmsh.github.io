@@ -1835,3 +1835,43 @@ test("root-cause cache writes parseable JSON with a real newline terminator", ()
   assert.ok(runner.includes('}) + "\\n");'));
   assert.ok(!runner.includes('}) + "\\\\n");'));
 });
+
+
+test("root-cause review handoff is durable, deduplicated, and non-executable", async () => {
+  const { persistGithubNativeRootCauseReview, listGithubNativeMissions } =
+    await import("./intelligence-github-native-queue.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-tick-root-cause-review-"));
+  try {
+    process.chdir(root);
+    const input = {
+      baseSha: "e".repeat(40), requestId: "f".repeat(64),
+      failureCode: "repository_tests_failed",
+      testTargetPath: "scripts/failure.test.mjs",
+      analysis: {
+        classification: "source_defect", confidence: 0.9,
+        summary: "The source module produces the value that breaks the test.",
+        causalChain: ["The test calls the module.", "The module returns an invalid value."],
+        candidateTargets: [{
+          path: "scripts/runtime.mjs", sourceSha256: "a".repeat(64),
+          rationale: "The candidate function produces the observed invalid value.",
+          evidenceLines: [10]
+        }],
+        missingEvidence: ["A deterministic source rule has not confirmed the defect."],
+        repairDisposition: "separate_source_verification_required"
+      }
+    };
+    const first = persistGithubNativeRootCauseReview(input);
+    const repeated = persistGithubNativeRootCauseReview(input);
+    assert.equal(first.created, true);
+    assert.equal(repeated.created, false);
+    const saved = listGithubNativeMissions("review_required")
+      .find(entry => entry.mission.id === first.missionId)?.mission;
+    assert.equal(saved?.base_sha, input.baseSha);
+    assert.equal(saved?.patch_authorized, false);
+    assert.deepEqual(saved?.scope.allowed_actions, []);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
