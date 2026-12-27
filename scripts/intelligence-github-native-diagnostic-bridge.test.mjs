@@ -580,6 +580,68 @@ test("bridges a missing external HTML script with exact reference provenance for
 });
 
 
+test("generic diagnostic intake excludes operational, protected, documentation, and test-only targets without starving valid repairs", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-generic-repair-policy-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "0", diagnostics: {
+      baseSha: "c".repeat(40),
+      findingGroups: [
+        { rootCauseKey: "provider_quota", maxSeverity: "high",
+          findingCodes: ["ai_provider_daily_quota"], affectedTargets: ["scripts/intelligence-scheduler.mjs"],
+          findingTargets: [{ code: "ai_provider_daily_quota", targetPath: "scripts/intelligence-scheduler.mjs", severity: "high" }] },
+        { rootCauseKey: "protected_policy", maxSeverity: "high",
+          findingCodes: ["application_invariant_broken"], affectedTargets: ["scripts/intelligence-patch-policy.mjs"],
+          findingTargets: [{ code: "application_invariant_broken", targetPath: "scripts/intelligence-patch-policy.mjs", severity: "high" }] },
+        { rootCauseKey: "documentation_only", maxSeverity: "medium",
+          findingCodes: ["documentation_invariant_broken"], affectedTargets: ["docs/architecture.md"],
+          findingTargets: [{ code: "documentation_invariant_broken", targetPath: "docs/architecture.md", severity: "medium" }] },
+        { rootCauseKey: "valid_application_source", maxSeverity: "medium",
+          findingCodes: ["application_invariant_broken"], affectedTargets: ["scripts/application-service.mjs"],
+          findingTargets: [{ code: "application_invariant_broken", targetPath: "scripts/application-service.mjs", severity: "medium" }] }
+      ]
+    }});
+    assert.equal(result.queued, true);
+    const files = readdirSync("intelligence/github-native/tasks/queued");
+    assert.equal(files.length, 1);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", files[0]), "utf8"));
+    assert.deepEqual(task.payload.paths, ["scripts/application-service.mjs"]);
+    assert.equal(task.payload.diagnostic.rootCauseKey, "valid_application_source");
+    assert.deepEqual(task.payload.diagnostic.findingCodes, ["application_invariant_broken"]);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("does not create generic repair inspection tasks when only non-repairable targets are present", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-no-generic-repair-target-"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "0", diagnostics: {
+      baseSha: "d".repeat(40),
+      findingGroups: [
+        { rootCauseKey: "provider_quota", maxSeverity: "high",
+          findingCodes: ["ai_provider_daily_quota"], affectedTargets: ["scripts/app.mjs"],
+          findingTargets: [{ code: "ai_provider_daily_quota", targetPath: "scripts/app.mjs", severity: "high" }] },
+        { rootCauseKey: "protected_policy", maxSeverity: "high",
+          findingCodes: ["application_invariant_broken"], affectedTargets: ["scripts/intelligence-patch-policy.mjs"],
+          findingTargets: [{ code: "application_invariant_broken", targetPath: "scripts/intelligence-patch-policy.mjs", severity: "high" }] },
+        { rootCauseKey: "documentation_only", maxSeverity: "medium",
+          findingCodes: ["documentation_invariant_broken"], affectedTargets: ["docs/architecture.md"],
+          findingTargets: [{ code: "documentation_invariant_broken", targetPath: "docs/architecture.md", severity: "medium" }] }
+      ]
+    }});
+    assert.equal(result.queued, false);
+    assert.equal(result.reason, "no_actionable_path_scoped_finding");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("queues fixed-scope operational risk inspections even when no finding groups exist", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-operational-risk-bridge-"));
