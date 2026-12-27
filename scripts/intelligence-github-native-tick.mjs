@@ -6,7 +6,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readRecentGithubNativeFailures } from "./intelligence-github-native-failure-diagnostics.mjs";
 import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
-import { readFileSync, existsSync, writeFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, existsSync, lstatSync, writeFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
@@ -1223,16 +1223,21 @@ function maskPythonCommentsAndStrings(source) {
   return chars.join("");
 }
 
-export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists = existsSync) {
+export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists = existsSync, fileIsFile) {
   const checks = [];
+  const isRegularFile = typeof fileIsFile === "function" ? fileIsFile :
+    fileExists === existsSync ? path => {
+      try { const stat = lstatSync(path); return stat.isFile() && !stat.isSymbolicLink(); }
+      catch { return false; }
+    } : fileExists;
   const searchableSource = maskJavaScriptCommentsAndStrings(source);
   const pattern = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\.\s*resolve\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
   for (const match of searchableSource.matchAll(pattern)) {
     const specifier = match[1] || match[2] || match[3] || match[4] || match[5];
     const target = join(dirname(sourcePath), specifier);
-    const present = fileExists(target) ||
-      [".mjs", ".js", ".cjs", ".json"].some(ext => fileExists(target + ext)) ||
-      [".mjs", ".js", ".cjs"].some(ext => fileExists(join(target, "index" + ext)));
+    const present = isRegularFile(target) ||
+      [".mjs", ".js", ".cjs", ".json"].some(ext => isRegularFile(target + ext)) ||
+      [".mjs", ".js", ".cjs"].some(ext => isRegularFile(join(target, "index" + ext)));
     checks.push({ source: sourcePath, target: specifier, present });
   }
   return checks;

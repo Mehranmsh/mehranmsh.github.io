@@ -1764,3 +1764,17 @@ test("HTML structure scan isolates unreadable pages", () => {
   assert.equal(result.unreadablePages, 1);
   assert.equal(errors.length, 1);
 });
+
+
+test("JavaScript relative imports do not treat a directory as a resolvable module without a file entry", async () => {
+  const { inspectJavaScriptRelativeImports } = await import("./intelligence-github-native-tick.mjs");
+  const existing = new Set(["src", "src/empty", "src/package", "src/package/index.mjs"]);
+  const regular = new Set(["src/package/index.mjs"]);
+  const checks = inspectJavaScriptRelativeImports("src/consumer.mjs",
+    'import "./empty"; import "./package";',
+    path => existing.has(path), path => regular.has(path));
+  assert.deepEqual(checks.map(item => ({ target: item.target, present: item.present })), [
+    { target: "./empty", present: false },
+    { target: "./package", present: true }
+  ]);
+});
