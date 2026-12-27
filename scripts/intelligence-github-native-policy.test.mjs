@@ -526,3 +526,11 @@ test("bounded repair and test-authoring lanes do not block each other after a re
   assert.match(testAuthoringStep[1], /steps\.build_repair_image\.outcome == 'success'/);
   assert.match(testAuthoringStep[1], /steps\.certify_lanes\.outcome == 'success'/);
 });
+
+
+test("test-authoring executor is paused behind explicit manual confirmation", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/intelligence-test-authoring-executor.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch:[\s\S]*confirm_test_authoring:[\s\S]*type:\s*boolean[\s\S]*default:\s*false/);
+  assert.match(workflow, /if:\s*github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.confirm_test_authoring == true/);
+  assert.doesNotMatch(workflow, /^ {2}(?:workflow_run|pull_request|schedule|push):/m);
+});
