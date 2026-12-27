@@ -2,10 +2,11 @@
  * Promote one durable self-evolution test-coverage mission into its isolated
  * authoring queue. This is a queue bridge only; it never calls AI or applies patches.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isAllowedTestAuthoringTarget, isAllowedTestAuthoringSource } from "./intelligence-patch-policy.mjs";
+import { hasTestableExports } from "./intelligence-patch-generation-service.mjs";
 
 export const TEST_AUTHORING_QUEUE_SCHEMA = 1;
 const MAX_QUEUE_ITEMS = 100;
@@ -18,6 +19,51 @@ const RETRYABLE_TEST_AUTHORING_FAILURES = new Set([
   "isolated_test_suite_failed",
   "generated_test_contract_invalid"
 ]);
+
+function readSafeTestAuthoringSource(sourcePath) {
+  if (typeof sourcePath !== "string" || !isAllowedTestAuthoringSource(sourcePath)) return null;
+  try {
+    const root = realpathSync(process.cwd());
+    const absolute = join(root, sourcePath);
+    const stat = lstatSync(absolute);
+    const real = realpathSync(absolute);
+    if (!stat.isFile() || stat.isSymbolicLink() || !real.startsWith(root + sep)) return null;
+    const source = readFileSync(real, "utf8");
+    if (Buffer.byteLength(source, "utf8") > 512 * 1024) return null;
+    return source;
+  } catch {
+    return null;
+  }
+}
+
+function isDeterministicStaticJavaScriptMission(mission, currentBaseSha) {
+  if (!mission || mission.executable !== false ||
+      !["awaiting_ai_quota", "awaiting_execution", "queued"].includes(mission.status) ||
+      !["ai_assisted", "deterministic_static_source_contract"].includes(mission.lane) ||
+      mission.baseSha !== currentBaseSha) return false;
+  if (mission.lane === "ai_assisted" && mission.requiresAI !== true) return false;
+  if (mission.lane === "deterministic_static_source_contract" &&
+      (mission.requiresAI !== false || mission.deterministicStaticSourceContract !== true)) return false;
+  const sourcePath = mission.sourcePath;
+  const targetPath = mission.targetPath;
+  if (typeof sourcePath !== "string" || !sourcePath.endsWith(".mjs") ||
+      targetPath !== sourcePath.replace(/\.mjs$/, ".test.mjs") ||
+      !isAllowedTestAuthoringTarget(targetPath)) return false;
+  const source = readSafeTestAuthoringSource(sourcePath);
+  return source !== null && !hasTestableExports(source);
+}
+
+function reclassifyDeterministicStaticJavaScriptMission(mission, currentBaseSha) {
+  if (!isDeterministicStaticJavaScriptMission(mission, currentBaseSha)) return false;
+  mission.lane = "deterministic_static_source_contract";
+  mission.requiresAI = false;
+  mission.deterministicStaticSourceContract = true;
+  mission.authoringMode = "deterministic_static_source_contract";
+  mission.reason = "non_exporting_source_uses_deterministic_static_contract_no_ai";
+  if (mission.status === "awaiting_ai_quota") mission.status = "awaiting_execution";
+  return true;
+}
+
 
 export function compactTestAuthoringQueue(queue) {
   if (!queue || !Array.isArray(queue.missions)) throw new Error("test_authoring_queue_invalid");
@@ -286,6 +332,27 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
 
   const queue = readTestAuthoringQueue(queuePath);
   reconcileTestAuthoringMissionStatuses(missionState, queue, queuedAt, currentBaseSha);
+
+  // Reclassify non-exporting JavaScript modules into a deterministic static
+  // source-contract lane. This is source inspection only: no AI call or patch.
+  const missionById = new Map(missionState.missions.map(mission => [mission?.id, mission]));
+  let reclassified = 0;
+  for (const item of queue.missions) {
+    const mission = missionById.get(item?.missionId);
+    if (!reclassifyDeterministicStaticJavaScriptMission(mission, currentBaseSha)) continue;
+    item.lane = mission.lane;
+    item.requiresAI = false;
+    item.aiRequired = false;
+    item.authoringMode = mission.authoringMode;
+    item.sourcePath = mission.sourcePath;
+    item.updatedAt = queuedAt;
+    queue.updatedAt = queuedAt;
+    reclassified++;
+  }
+  for (const mission of missionState.missions) {
+    if (reclassifyDeterministicStaticJavaScriptMission(mission, currentBaseSha)) reclassified++;
+  }
+
   const reconciledState = validateTestAuthoringCrossStoreState(missionState, queue);
   if (!reconciledState.valid) throw new Error(reconciledState.reason);
   const queuedIds = new Set([...queue.missions, ...(queue.history || [])].map(item => item?.missionId).filter(Boolean));
@@ -298,7 +365,12 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
         mission.sourcePath.endsWith(".py") && typeof mission.targetPath === "string" &&
         mission.targetPath.endsWith(".py") &&
         mission.targetPath === mission.sourcePath.slice(0, mission.sourcePath.lastIndexOf("/") + 1) +
-          "test_" + mission.sourcePath.slice(mission.sourcePath.lastIndexOf("/") + 1).replace(/-/g, "_"))
+          "test_" + mission.sourcePath.slice(mission.sourcePath.lastIndexOf("/") + 1).replace(/-/g, "_")) ||
+      (mission.status === "awaiting_execution" && mission.lane === "deterministic_static_source_contract" &&
+        mission.requiresAI === false && mission.deterministicStaticSourceContract === true &&
+        typeof mission.sourcePath === "string" && isAllowedTestAuthoringSource(mission.sourcePath) &&
+        mission.sourcePath.endsWith(".mjs") && mission.targetPath === mission.sourcePath.replace(/\.mjs$/, ".test.mjs") &&
+        isDeterministicStaticJavaScriptMission(mission, currentBaseSha))
     ) &&
     mission.executable === false &&
     /^test_coverage_[a-f0-9]{12}$/.test(String(mission.backlogId || "")) &&
@@ -329,6 +401,9 @@ export function enqueueNextTestAuthoringMission({ missionState, queuePath, curre
     priority: String(candidate.priority || "low"),
     lane: String(candidate.lane || "ai_assisted"),
     requiresAI: candidate.requiresAI === true,
+    aiRequired: candidate.requiresAI === true,
+    ...(typeof candidate.sourcePath === "string" ? { sourcePath: candidate.sourcePath } : {}),
+    ...(typeof candidate.authoringMode === "string" ? { authoringMode: candidate.authoringMode } : {}),
     status: "queued",
     attempts: 0,
     queuedAt
