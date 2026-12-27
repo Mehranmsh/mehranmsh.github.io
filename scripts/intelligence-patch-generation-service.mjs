@@ -1706,13 +1706,58 @@ export async function generatePatchArtifact({
         canonicalDiff = finalFallbackDiff;
         validated = finalFallbackValidation;
         contract = { ...correctedContract, deterministicStaticFallbackApplied: true };
-      } else {
-        if (!correctedContract.ok) return correctedContract;
+      } else if (correctedContract.ok) {
         generated = correctedParsed.generated;
         canonicalDiff = finalCorrectedDiff;
         validated = finalCorrectedValidation;
         contract = correctedContract;
+      } else {
+        contract = correctedContract;
       }
+    }
+    const deterministicStaticFallbackReasons = new Set([
+      "non_export_source_private_function_called",
+      "static_source_test_extra_file_read",
+      "static_source_test_filesystem_api_not_allowlisted",
+      "static_source_test_unsafe_import",
+      "static_source_test_runtime_or_network_execution_forbidden"
+    ]);
+    if (!contract.ok && !sourceHasExports &&
+        deterministicStaticFallbackReasons.has(contract.diagnostic?.reason)) {
+      // Static-only tests never execute a non-exporting source module. If the
+      // model adds fixture I/O, unsafe imports, or runtime calls, replace that
+      // file deterministically instead of spending another inference request.
+      const modelContractFailureReason = contract.diagnostic?.reason || "generated_test_contract_invalid";
+      const fallback = buildDeterministicStaticSourceTest({ source, sourcePath, targetPath });
+      if (!fallback.ok) return fallback;
+      const fallbackNormalized = normalizeGeneratedDiff(fallback.diff);
+      if (fallbackNormalized === null) return fail("model_diff_encoding_invalid");
+      const fallbackCanonical = canonicalizeAppendOnlyHunkHeader(fallbackNormalized, 0, targetPath);
+      const fallbackValidation = validateNewTestFileDiff({
+        baseSha, targetPath, summary: fallback.summary, diff: fallbackCanonical
+      });
+      if (!fallbackValidation.ok) return fallbackValidation;
+      const fallbackStaticContract = ensureStaticSourceReadContract({
+        content: fallbackValidation.content, diff: fallbackCanonical, sourcePath, targetPath
+      });
+      if (!fallbackStaticContract.ok) return fallbackStaticContract;
+      const finalFallbackDiff = fallbackStaticContract.diff;
+      const finalFallbackValidation = validateNewTestFileDiff({
+        baseSha, targetPath, summary: fallback.summary, diff: finalFallbackDiff
+      });
+      if (!finalFallbackValidation.ok) return finalFallbackValidation;
+      const fallbackContract = validateGeneratedTestContent({
+        content: finalFallbackValidation.content, source, sourcePath, targetPath
+      });
+      if (!fallbackContract.ok) return fallbackContract;
+      generated = { summary: fallback.summary, diff: fallback.diff };
+      canonicalDiff = finalFallbackDiff;
+      validated = finalFallbackValidation;
+      contract = {
+        ...fallbackContract,
+        deterministicStaticFallbackApplied: true,
+        modelContractFailureReason
+      };
     }
     if (!contract.ok) return contract;
     validated.testContentContract = contract;
