@@ -723,10 +723,11 @@ test("untrusted task IDs cannot escape queue directories during claim or lease r
 
   mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
   writeFileSync("intelligence/github-native/tasks/leased/unsafe-lease.json", JSON.stringify({
-    ...task({ id: "../escape", idempotency_key: "unsafe-lease-key" }),
+    ...task({ id: "safe-lease", idempotency_key: "unsafe-lease-key" }), id: "../escape",
     status: "leased", lease_token: "lease-token", lease_expires_at: "2020-01-01T00:00:00.000Z"
   }));
   const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
   assert.ok(recovered.some(item => item.taskId === "unsafe-lease" && item.status === "recovery_conflict"));
+  assert.equal(existsSync("intelligence/github-native/tasks/escape.json"), false);
   assert.equal(existsSync("intelligence/github-native/escape.json"), false);
 }));
