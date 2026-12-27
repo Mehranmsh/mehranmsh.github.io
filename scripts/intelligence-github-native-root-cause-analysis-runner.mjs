@@ -141,14 +141,13 @@ async function main() {
     if (!rel || rel.startsWith("..") || rel.startsWith("/")) cachePath = "";
     if (cachePath && existsSync(cachePath)) {
       const stat = lstatSync(cachePath);
-      if (stat.isFile() && !stat.isSymbolicLink()) {
-        const cached = JSON.parse(readFileSync(cachePath, "utf8"));
-        if (isValidGithubNativeRootCauseCacheEntry(cached, body, cacheKey)) {
-          return writeResult(outputPath, {
-            status: "analyzed", baseSha, testTargetPath, failureCode,
-            result: cached.result, patchAuthorized: false, cacheHit: true
-          });
-        }
+      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("unsafe_root_cause_cache_file");
+      const cached = JSON.parse(readFileSync(cachePath, "utf8"));
+      if (isValidGithubNativeRootCauseCacheEntry(cached, body, cacheKey)) {
+        return writeResult(outputPath, {
+          status: "analyzed", baseSha, testTargetPath, failureCode,
+          result: cached.result, patchAuthorized: false, cacheHit: true
+        });
       }
     }
   } catch { cachePath = ""; }
