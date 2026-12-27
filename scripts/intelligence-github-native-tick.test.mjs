@@ -1732,3 +1732,11 @@ test("the GitHub-native root-cause endpoint is D1-exempt and uses the complex an
   assert.match(worker, /operation: "root_cause_analysis"/);
   assert.match(worker, /cloudflareReservation: 160/);
 });
+
+
+test("reproduced repository test failures retain AI root-cause findings without authorizing a patch", () => {
+  const source = readFileSync("scripts/intelligence-github-native-tick.mjs", "utf8");
+  assert.match(source, /root_cause_analysis_requires_independent_source_verification/);
+  assert.match(source, /rootCause\.result\?\.patchAuthorized === false/);
+  assert.match(source, /diagnosticRootCauseAnalysis: options\.diagnosticRootCauseAnalysis/);
+});
