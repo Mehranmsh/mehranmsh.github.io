@@ -1910,7 +1910,7 @@ test("review listing exposes root-cause candidates alongside operational risks",
 test("root-cause review dispositions are audited, SHA-bound, candidate-bound, and never authorize patches", async () => {
   const { applyRootCauseReviewDisposition, listOperationalRiskReviews } =
     await import("./intelligence-github-native-risk-review.mjs");
-  const { enqueueGithubNativeTask, githubNativeTaskQueueSummary, validateGithubNativeTask } =
+  const { githubNativeTaskQueueSummary } =
     await import("./intelligence-github-native-task-queue.mjs");
   const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-disposition-"));
   const baseSha = "c".repeat(40);
@@ -1938,14 +1938,11 @@ test("root-cause review dispositions are audited, SHA-bound, candidate-bound, an
     assert.equal(confirmed.status, "source_defect_confirmed");
     assert.equal(confirmed.patch_authorized, false);
     assert.deepEqual(confirmed.allowed_actions, []);
-    assert.equal(validateGithubNativeTask(confirmed.verification_task).valid, true);
     assert.equal(confirmed.verification_task.action_type, "verify_root_cause_candidate");
     assert.equal(confirmed.verification_task.requires_ai, false);
     assert.equal(confirmed.verification_task.requires_d1, false);
-    const queued = enqueueGithubNativeTask(confirmed.verification_task);
-    const duplicate = enqueueGithubNativeTask(confirmed.verification_task);
-    assert.equal(queued.created, true);
-    assert.equal(duplicate.duplicate, true);
+    assert.equal(confirmed.verification_task_enqueue.created, true);
+    assert.equal(confirmed.verification_task_enqueue.status, "queued");
     assert.equal(githubNativeTaskQueueSummary().queued, 1);
     const listed = listOperationalRiskReviews({ root });
     assert.equal(listed.records[0].status, "source_defect_confirmed");
