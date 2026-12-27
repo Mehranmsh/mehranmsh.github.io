@@ -1099,14 +1099,14 @@ test("preserves each historical test failure's own code and exact test target", 
 });
 
 
-test("rotates complete generic same-code groups through bounded four-file inspection batches", () => {
+test("rotates complete generic same-code groups through bounded 40-file inspection batches", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-generic-batch-bridge-"));
   try {
     process.chdir(root);
     const code = "custom_runtime_invariant_failed";
-    const targetPaths = Array.from({ length: 8 }, (_, index) =>
-      "scripts/generic-" + String(index).padStart(2, "0") + ".mjs");
+    const targetPaths = Array.from({ length: 80 }, (_, index) =>
+      "scripts/generic-" + String(index).padStart(3, "0") + ".mjs");
     const result = buildDiagnosticInspectionTask({ runId: "1", diagnostics: {
       baseSha: "c".repeat(40),
       findingGroups: [{
@@ -1120,9 +1120,10 @@ test("rotates complete generic same-code groups through bounded four-file inspec
     assert.equal(result.selected_batch, 2);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
-    assert.deepEqual(task.payload.paths, targetPaths.slice(4));
-    assert.deepEqual(task.payload.diagnostic.targetPaths, targetPaths.slice(4));
-    assert.equal(task.payload.diagnostic.targetPath, targetPaths[4]);
+    assert.equal(task.payload.paths.length, 40);
+    assert.deepEqual(task.payload.paths, targetPaths.slice(40));
+    assert.deepEqual(task.payload.diagnostic.targetPaths, targetPaths.slice(40));
+    assert.equal(task.payload.diagnostic.targetPath, targetPaths[40]);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 

@@ -1201,3 +1201,32 @@ test("lease publication race preserves queued work when the winning lease has a 
   assert.deepEqual(readFileSync(queuedPath), queuedBefore);
   assert.deepEqual(readFileSync(leasePath), leaseBefore);
 }));
+
+test("generic diagnostic batches accept up to the shared 40-file cap and reject larger batches", () => {
+  const targetPaths = Array.from({ length: 40 }, (_, index) =>
+    "scripts/generic-batch-" + String(index).padStart(2, "0") + ".mjs");
+  const valid = createGithubNativeTask({
+    id: "generic-batch-40", idempotency_key: "generic-batch-40-key",
+    title: "Inspect generic diagnostic batch",
+    objective: "Inspect a bounded same-code batch of exact repository source targets.",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: targetPaths, diagnostic: {
+      rootCauseKey: "generic_runtime_invariant",
+      findingCodes: ["custom_runtime_invariant_failed"],
+      severity: "high", digest: "d".repeat(64),
+      targetPath: targetPaths[0], targetPaths
+    }},
+    base_sha: sha
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  const oversizedPaths = [...targetPaths, "scripts/generic-batch-overflow.mjs"];
+  const oversized = {
+    ...valid, id: "generic-batch-41", idempotency_key: "generic-batch-41-key",
+    payload: { paths: oversizedPaths, diagnostic: {
+      ...valid.payload.diagnostic, targetPaths: oversizedPaths
+    }}
+  };
+  assert.deepEqual(validateGithubNativeTask(oversized), {
+    valid: false, reason: "invalid_generic_diagnostic_batch_targets"
+  });
+});
