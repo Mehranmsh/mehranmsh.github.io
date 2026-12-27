@@ -54,6 +54,12 @@ test("normalizes AI-selected inspection paths to the strict allowlist and fixed 
   assert.equal(isAllowedInspectionPath("@app-inventory"), true);
 });
 
+test("allows CommonJS source and test artifacts for read-only inspection", () => {
+  assert.equal(isAllowedInspectionPath("scripts/runtime.cjs"), true);
+  assert.equal(isAllowedInspectionPath("scripts/runtime.test.cjs"), true);
+  assert.equal(isAllowedTestAuthoringTarget("scripts/runtime.test.cjs"), true);
+});
+
 test("rejects unsafe or excessive hunk line positions", () => {
   for (const position of ["9007199254740992", "1000001"]) {
     const input = { ...base, diff: base.diff.replace("@@ -1,1 +1,1 @@", `@@ -${position},1 +1,1 @@`) };
