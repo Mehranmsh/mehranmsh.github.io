@@ -1613,3 +1613,17 @@ test("JSONC scanner accepts comments and trailing commas while preserving commen
   assert.equal(checks[1].passed, false);
   assert.equal(checks[1].reason, "invalid_json");
 });
+
+
+test("scan completeness reports TypeScript, JSX and component files as unsupported instead of claiming full coverage", async () => {
+  const { summarizeRepositoryScanCompleteness } = await import("./intelligence-github-native-tick.mjs");
+  const result = summarizeRepositoryScanCompleteness([], false, [
+    "src/App.tsx", "src/runtime.ts", "components/card.jsx", "pages/home.vue"
+  ]);
+  assert.equal(result.complete, false);
+  assert.equal(result.readErrors, 0);
+  assert.equal(result.unsupportedSourceFiles, 4);
+  assert.deepEqual(result.unsupportedSourceFileSamples, [
+    "components/card.jsx", "pages/home.vue", "src/App.tsx", "src/runtime.ts"
+  ]);
+});

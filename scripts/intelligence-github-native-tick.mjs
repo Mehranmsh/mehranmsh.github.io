@@ -65,12 +65,15 @@ export function buildRepositorySourceScanPlan(sourceFiles = [], embeddedScripts 
   return { syntaxTargets: physical, embeddedScriptTargets: embedded, filesDiscovered: physical.length + embedded.length, truncated: false };
 }
 
-export function summarizeRepositoryScanCompleteness(readErrors = [], truncated = false) {
+export function summarizeRepositoryScanCompleteness(readErrors = [], truncated = false, unsupportedFiles = []) {
   const errors = Array.isArray(readErrors) ? readErrors : [];
+  const unsupported = [...new Set(Array.isArray(unsupportedFiles) ? unsupportedFiles.filter(path => typeof path === "string") : [])].sort();
   return {
-    complete: errors.length === 0 && truncated !== true,
+    complete: errors.length === 0 && truncated !== true && unsupported.length === 0,
     readErrors: errors.length,
     readErrorsTruncated: Math.max(0, errors.length - 20),
+    unsupportedSourceFiles: unsupported.length,
+    unsupportedSourceFileSamples: unsupported.slice(0, 20),
     errors: errors.slice(0, 20)
   };
 }
@@ -304,6 +307,28 @@ function collectRepositorySourceFiles(onReadError) {
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
       else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) found.push(child);
+    }
+  };
+  visit(".");
+  return [...new Set(found)].sort();
+}
+
+export function collectRepositoryUnsupportedSourceFiles(onReadError) {
+  const found = [];
+  const ignored = new Set([
+    ".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor",
+    ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel",
+    "build", "target", "out"
+  ]);
+  const visit = path => {
+    let entries = [];
+    try { entries = readdirSync(path, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, path, "readdir_unsupported_source_directory", error); return; }
+    for (const entry of entries) {
+      if (entry.isDirectory() && ignored.has(entry.name)) continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile() && /\\.(?:jsx|tsx|ts|mts|cts|vue|svelte|astro)$/i.test(entry.name)) found.push(child);
     }
   };
   visit(".");
@@ -1591,6 +1616,13 @@ export function observeGithubNativeFindings(options = {}) {
   const sourceReader = createBoundedDiagnosticSourceReader();
   const readSourceCached = sourceReader.read;
   const sourceFiles = collectRepositorySourceFiles(onScanReadError);
+  const unsupportedSourceFiles = collectRepositoryUnsupportedSourceFiles(onScanReadError);
+  if (unsupportedSourceFiles.length) {
+    addFinding(findings, "high", "unsupported_source_syntax_scan",
+      unsupportedSourceFiles.length + " TypeScript/JSX/component source file(s) are inventoried but not syntax-checked by the current scanner.",
+      { unsupportedSourceFiles: unsupportedSourceFiles.slice(0, 20),
+        unsupportedSourceFilesTruncated: Math.max(0, unsupportedSourceFiles.length - 20) });
+  }
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
   const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
   const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, readSourceCached, onScanReadError);
@@ -2004,7 +2036,7 @@ export function observeGithubNativeFindings(options = {}) {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
+  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, unsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: unsupportedSourceFiles.length, unsupportedSourceFileSamples: unsupportedSourceFiles.slice(0, 20), truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
     externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
