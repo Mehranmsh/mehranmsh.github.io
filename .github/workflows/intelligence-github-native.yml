@@ -3,44 +3,14 @@ name: MEHRAN INTELLIGENCE GitHub-native autonomy
 # No Cloudflare D1 required for this path.
 
 on:
-  schedule:
-    - cron: "20 * * * *"
+  # Automatic schedule and push execution are paused until diagnosis/repair expansion is complete.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/intelligence-github-native.yml"
-      - "scripts/intelligence-github-native-tick.mjs"
-      - "scripts/intelligence-github-native-queue.mjs"
-      - "scripts/intelligence-github-native-inbox-bridge.mjs"
-      - "scripts/intelligence-github-native-repair-runner.mjs"
-      - "scripts/intelligence-github-native-repair-runner.test.mjs"
-      - "scripts/intelligence-github-native-policy.test.mjs"
-      - "scripts/intelligence-github-native-css-assets.test.mjs"
-      - "scripts/intelligence-github-native-html-media-assets.test.mjs"
-      - "scripts/intelligence-github-native-scan-completeness.test.mjs"
-      - "scripts/intelligence-github-native-failure-diagnostics.mjs"
-      - "scripts/intelligence-github-native-failure-diagnostics.test.mjs"
-      - "scripts/intelligence-github-native-failure-base-sha.test.mjs"
-      - "scripts/intelligence-github-native-patch-request-store.mjs"
-      - "scripts/intelligence-github-native-patch-request-store.test.mjs"
-      - "scripts/intelligence-github-native-patch-generation.mjs"
-      - "scripts/intelligence-github-native-patch-generation.test.mjs"
-      - "scripts/intelligence-github-native-queue.test.mjs"
-      - "scripts/intelligence-self-evolution-engine.mjs"
-      - "scripts/intelligence-self-evolution-engine.test.mjs"
-      - "scripts/intelligence-github-native-repair-runner.test.mjs"
-      - "index.html"
-      - "music-studio.html"
-      - "worker.js"
-      - "scripts/intelligence-ai-budget-github-store.mjs"
-      - "scripts/intelligence-ai-budget-github-store.test.mjs"
-      - "scripts/intelligence-inbox-schema.mjs"
-      - "scripts/intelligence-static-security-audit.mjs"
-      - "scripts/intelligence-static-security-audit.test.mjs"
-      - ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md"
-      - "wrangler.jsonc"
-
+    inputs:
+      confirm_autonomy_cycle:
+        description: "Explicitly authorize one bounded GitHub-native diagnosis-and-repair cycle"
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: write
   pull-requests: write
@@ -51,7 +21,7 @@ concurrency:
 
 jobs:
   github-native-tick:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm_autonomy_cycle == true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Certified GitHub-native intake and isolated repair execution; AI remains budget-gated.
