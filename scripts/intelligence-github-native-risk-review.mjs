@@ -223,6 +223,93 @@ const ROOT_CAUSE_DECISIONS = Object.freeze({
   needs_more_evidence: "A reviewer requires additional evidence before deciding."
 });
 
+export function persistRootCauseCandidateVerificationResult({
+  root = process.env.MEHRAN_RISK_REVIEW_ROOT || "intelligence/github-native/review_required",
+  task,
+  success,
+  evidence,
+  recordedAt = new Date().toISOString()
+} = {}) {
+  const payload = task?.payload;
+  if (task?.action_type !== "verify_root_cause_candidate" ||
+      !/^root-cause-[a-f0-9]{40}$/.test(payload?.rootCauseId || "") ||
+      !SHA.test(String(task?.base_sha || "")) ||
+      typeof success !== "boolean" ||
+      evidence?.verified !== true || evidence?.baseSha !== task.base_sha ||
+      evidence?.rootCauseId !== payload.rootCauseId ||
+      evidence?.candidatePath !== payload.candidatePath ||
+      evidence?.testTargetPath !== payload.testTargetPath ||
+      typeof evidence?.verification?.status !== "string" ||
+      !Number.isFinite(Date.parse(recordedAt))) {
+    throw new TypeError("invalid_root_cause_candidate_task_result");
+  }
+  ensureSafeDirectory(root);
+  const recordPath = join(root, payload.rootCauseId + ".json");
+  const stat = lstatSync(recordPath);
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("unsafe_review_state_record");
+  const record = JSON.parse(readFileSync(recordPath, "utf8"));
+  if (!record || record.id !== payload.rootCauseId ||
+      record.source !== "github_native_root_cause_analysis" ||
+      record.status !== "source_defect_confirmed" ||
+      record.base_sha !== task.base_sha ||
+      record.verification_task_id !== task.id) {
+    throw new Error("root_cause_task_result_record_identity_mismatch");
+  }
+  const candidate = Array.isArray(record.analysis?.candidate_targets)
+    ? record.analysis.candidate_targets.find(item => item?.path === payload.candidatePath) : null;
+  if (!candidate || candidate.source_sha256 !== payload.sourceSha256 ||
+      JSON.stringify(candidate.evidence_lines) !== JSON.stringify(payload.evidenceLines) ||
+      record.test_target_path !== payload.testTargetPath ||
+      record.failure_code !== payload.failureCode) {
+    throw new Error("root_cause_task_result_candidate_mismatch");
+  }
+  const testVerification = evidence.testVerification || null;
+  const testStatus = testVerification?.status || null;
+  if (testStatus !== null && !["test_failure_reproduced", "not_reproduced", "inconclusive"].includes(testStatus)) {
+    throw new TypeError("invalid_root_cause_task_test_status");
+  }
+  const check = Array.isArray(testVerification?.checks) ? testVerification.checks[0] : null;
+  const verification = {
+    task_id: task.id,
+    base_sha: task.base_sha,
+    outcome: evidence.verification.status,
+    success,
+    source_sha256: evidence.verification.sourceSha256 || null,
+    expected_source_sha256: payload.sourceSha256,
+    evidence_lines: [...payload.evidenceLines],
+    line_count: Number.isSafeInteger(evidence.verification.lineCount) ? evidence.verification.lineCount : null,
+    valid_utf8: evidence.verification.validUtf8 === true,
+    test_status: testStatus,
+    test_failure_still_reproduced: evidence.testFailureStillReproduced === true,
+    test_total: Number.isSafeInteger(check?.total) ? check.total : null,
+    test_passed: Number.isSafeInteger(check?.passed) ? check.passed : null,
+    test_failed: Number.isSafeInteger(check?.failed) ? check.failed : null,
+    test_failure_class: typeof check?.failureClass === "string" ? check.failureClass : null,
+    recorded_at: recordedAt
+  };
+  const history = Array.isArray(record.candidate_task_verification_history)
+    ? record.candidate_task_verification_history : [];
+  const existingIndex = history.findIndex(item => item?.task_id === task.id);
+  if (existingIndex >= 0) history[existingIndex] = verification;
+  else history.push(verification);
+  const next = {
+    ...record,
+    candidate_task_verification: verification,
+    candidate_task_verification_history: history.slice(-10),
+    semantic_defect_confirmed: false,
+    patch_authorized: false,
+    scope: { ...(record.scope && typeof record.scope === "object" ? record.scope : {}), allowed_actions: [] }
+  };
+  const temporary = recordPath + "." + randomUUID() + ".tmp";
+  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
+  renameSync(temporary, recordPath);
+  return {
+    success: true, id: payload.rootCauseId, task_id: task.id,
+    outcome: verification.outcome, test_status: testStatus,
+    semantic_defect_confirmed: false, patch_authorized: false, allowed_actions: []
+  };
+}
+
 export function applyRootCauseReviewDisposition({
   root = "intelligence/github-native/review_required",
   rootCauseId,
