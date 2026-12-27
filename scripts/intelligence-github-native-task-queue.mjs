@@ -407,7 +407,7 @@ export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) 
     }
     const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
     const validation = validateGithubNativeTask(task);
-    if (!validation.valid || task.id !== fileTaskId || task.status !== "leased") {
+    if (!validation.valid || task.id !== fileTaskId || !["queued", "leased"].includes(task.status)) {
       recovered.push({ taskId: fileTaskId, status: "recovery_conflict", reason: validation.valid ? "task_status_or_filename_mismatch" : validation.reason });
       continue;
     }
