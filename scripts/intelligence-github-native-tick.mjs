@@ -592,6 +592,8 @@ export function inspectHtmlStructure(htmlFiles, readSource = path => readFileSyn
       const tag = match[2].toLowerCase();
       const attributes = match[3] || "";
       if (closing) {
+        while (stack.length && stack[stack.length - 1].tag !== tag &&
+            optionalEndTags.has(stack[stack.length - 1].tag)) stack.pop();
         const top = stack[stack.length - 1];
         if (top?.tag === tag) { stack.pop(); continue; }
         const ancestor = stack.map(item => item.tag).lastIndexOf(tag);
