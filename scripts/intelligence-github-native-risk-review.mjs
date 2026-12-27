@@ -7,6 +7,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
 const CODE = /^[a-z0-9_:-]{1,100}$/;
@@ -117,6 +119,101 @@ export function applyOperationalRiskDisposition({ root = "intelligence/github-na
   writeFileSync(temporary, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
   renameSync(temporary, path);
   return { success: true, id: riskId, status: decision, reviewed_by: reviewer, reviewed_at: reviewedAt };
+}
+
+export function verifyRootCauseCandidateEvidence({
+  root = "intelligence/github-native/review_required",
+  checkoutRoot = process.cwd(),
+  rootCauseId,
+  currentBaseSha,
+  verifiedAt = new Date().toISOString()
+} = {}) {
+  if (typeof rootCauseId !== "string" || !/^root-cause-[a-f0-9]{40}$/.test(rootCauseId)) {
+    throw new TypeError("invalid_root_cause_review_id");
+  }
+  if (!SHA.test(String(currentBaseSha || ""))) throw new TypeError("current_checkout_sha_required");
+  if (!Number.isFinite(Date.parse(verifiedAt))) throw new TypeError("invalid_verified_at");
+  ensureSafeDirectory(root);
+  const recordPath = join(root, rootCauseId + ".json");
+  const recordStat = lstatSync(recordPath);
+  if (recordStat.isSymbolicLink() || !recordStat.isFile()) throw new Error("unsafe_review_state_record");
+  const record = JSON.parse(readFileSync(recordPath, "utf8"));
+  if (!record || record.id !== rootCauseId || record.source !== "github_native_root_cause_analysis") {
+    throw new Error("root_cause_review_record_identity_mismatch");
+  }
+  if (record.base_sha !== currentBaseSha) {
+    return { success: false, code: "stale_root_cause_checkout_sha", expected_base_sha: record.base_sha, current_base_sha: currentBaseSha };
+  }
+  const candidates = Array.isArray(record.analysis?.candidate_targets) ? record.analysis.candidate_targets : [];
+  if (!candidates.length) return { success: false, code: "root_cause_review_has_no_candidates" };
+  const checkout = realpathSync(resolve(checkoutRoot));
+  const verifications = [];
+  for (const candidate of candidates) {
+    const candidatePath = candidate?.path;
+    if (typeof candidatePath !== "string" || !isAllowedInspectionPath(candidatePath) ||
+        candidatePath.startsWith("/") || candidatePath.split(/[\\\\/]/).some(part => !part || part === "." || part === "..")) {
+      verifications.push({ path: candidatePath || null, outcome: "rejected_unsafe_candidate_path" });
+      continue;
+    }
+    let current = checkout;
+    let unsafe = false;
+    const parts = candidatePath.split("/");
+    for (let index = 0; index < parts.length; index += 1) {
+      current = join(current, parts[index]);
+      let stat;
+      try { stat = lstatSync(current); }
+      catch (error) {
+        if (error?.code === "ENOENT") { unsafe = true; break; }
+        throw error;
+      }
+      if (stat.isSymbolicLink() || (index < parts.length - 1 ? !stat.isDirectory() : !stat.isFile())) {
+        unsafe = true;
+        break;
+      }
+    }
+    if (unsafe) {
+      verifications.push({ path: candidatePath, outcome: "rejected_missing_or_unsafe_source" });
+      continue;
+    }
+    const realFile = realpathSync(current);
+    const rel = relative(checkout, realFile);
+    if (!rel || rel.startsWith(".." + sep) || rel === ".." || resolve(rel) === resolve(sep)) {
+      verifications.push({ path: candidatePath, outcome: "rejected_source_outside_checkout" });
+      continue;
+    }
+    const bytes = readFileSync(realFile);
+    const actualSha256 = createHash("sha256").update(bytes).digest("hex");
+    const text = bytes.toString("utf8");
+    const lineCount = text.length ? text.split(/\\r?\\n/).length : 0;
+    const evidenceLines = Array.isArray(candidate.evidence_lines) ? candidate.evidence_lines : [];
+    if (actualSha256 !== candidate.source_sha256) {
+      verifications.push({ path: candidatePath, outcome: "source_hash_mismatch", expected_sha256: candidate.source_sha256, actual_sha256: actualSha256 });
+    } else if (!evidenceLines.length || !evidenceLines.every(line => Number.isSafeInteger(line) && line >= 1 && line <= lineCount)) {
+      verifications.push({ path: candidatePath, outcome: "evidence_line_out_of_range", actual_sha256: actualSha256, line_count: lineCount });
+    } else {
+      verifications.push({
+        path: candidatePath, outcome: "source_hash_and_line_provenance_verified",
+        source_sha256: actualSha256, evidence_lines: [...evidenceLines], line_count: lineCount
+      });
+    }
+  }
+  const next = {
+    ...record,
+    candidate_verifications: verifications,
+    candidate_evidence_verified_at: verifiedAt,
+    semantic_defect_confirmed: false,
+    patch_authorized: false,
+    scope: { ...(record.scope && typeof record.scope === "object" ? record.scope : {}), allowed_actions: [] }
+  };
+  const temporary = recordPath + "." + randomUUID() + ".tmp";
+  writeFileSync(temporary, JSON.stringify(next, null, 2) + "\\n", { flag: "wx" });
+  renameSync(temporary, recordPath);
+  const verified = verifications.filter(item => item.outcome === "source_hash_and_line_provenance_verified").length;
+  return {
+    success: true, id: rootCauseId, verified_candidates: verified,
+    total_candidates: verifications.length, verifications,
+    semantic_defect_confirmed: false, patch_authorized: false, allowed_actions: []
+  };
 }
 
 const ROOT_CAUSE_DECISIONS = Object.freeze({
@@ -286,10 +383,10 @@ if (process.argv[1]?.endsWith("intelligence-github-native-risk-review.mjs")) {
   } else if (command === "disposition") {
     if (!/^[0-9a-fA-F-]{36}$/.test(args[4] || "")) throw new TypeError("attestation_nonce_required");
     result = applyOperationalRiskDisposition({ root, riskId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], attestationNonce: args[4], rationale: args.slice(5).join(" ") });
-  } else if (command === "root-cause-disposition") {\n    if (!/^[0-9a-fA-F-]{36}$/.test(args[5] || "")) throw new TypeError("attestation_nonce_required");\n    result = applyRootCauseReviewDisposition({ root, rootCauseId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], candidatePath: args[4], attestationNonce: args[5], rationale: args.slice(6).join(" ") });\n  } else if (command === "list") {
+  } else if (command === "root-cause-verify") {\n    result = verifyRootCauseCandidateEvidence({ root, rootCauseId: args[0], currentBaseSha: args[1], checkoutRoot: process.env.MEHRAN_CHECKOUT_ROOT || process.cwd() });\n  } else if (command === "root-cause-disposition") {\n    if (!/^[0-9a-fA-F-]{36}$/.test(args[5] || "")) throw new TypeError("attestation_nonce_required");\n    result = applyRootCauseReviewDisposition({ root, rootCauseId: args[0], decision: args[1], reviewer: args[2], expectedBaseSha: args[3], candidatePath: args[4], attestationNonce: args[5], rationale: args.slice(6).join(" ") });\n  } else if (command === "list") {
     result = listOperationalRiskReviews({ root });
   } else {
-    throw new Error("usage: risk-review.mjs list | record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <attestation-nonce> <rationale> | root-cause-disposition <root-cause-id> <decision> <reviewer> <expected-base-sha> <candidate-path> <attestation-nonce> <rationale>");
+    throw new Error("usage: risk-review.mjs list | record <diagnostics.json> | disposition <risk-id> <decision> <reviewer> <expected-base-sha> <attestation-nonce> <rationale> | root-cause-verify <root-cause-id> <current-base-sha> | root-cause-disposition <root-cause-id> <decision> <reviewer> <expected-base-sha> <candidate-path> <attestation-nonce> <rationale>");
   }
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
