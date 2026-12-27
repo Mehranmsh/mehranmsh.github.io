@@ -5,7 +5,7 @@
  * The Actions runner is the executor; Git is the durable store.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -18,7 +18,7 @@ import {
   writeFileSync
 } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -573,6 +573,93 @@ export function enqueueRepositoryTestMission({ baseSha } = {}) {
   };
   const queued = enqueueGithubNativeMission(mission);
   return { created: true, status: "queued", missionId: id, path: queued.path };
+}
+
+/**
+ * Persist a root-cause candidate as a non-executable human-review record.
+ * The record is idempotent for the same immutable analysis request and never
+ * grants patch authority.
+ */
+export function persistGithubNativeRootCauseReview({
+  baseSha, requestId, failureCode, testTargetPath, analysis,
+  observedAt = new Date().toISOString()
+} = {}) {
+  if (!/^[a-f0-9]{40}$/.test(String(baseSha || ""))) {
+    throw new TypeError("invalid_root_cause_review_base_sha");
+  }
+  if (!/^[a-f0-9]{64}$/.test(String(requestId || ""))) {
+    throw new TypeError("invalid_root_cause_review_request_id");
+  }
+  if (!["repository_tests_failed", "isolated_repair_tests_failed"].includes(failureCode)) {
+    throw new TypeError("invalid_root_cause_review_failure_code");
+  }
+  if (typeof testTargetPath !== "string" ||
+      !/^(?:scripts\\/.+\\.test\\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\\/test_[A-Za-z0-9_]+\\.py)$/.test(testTargetPath)) {
+    throw new TypeError("invalid_root_cause_review_test_target");
+  }
+  if (!Number.isFinite(Date.parse(observedAt)) || !analysis || typeof analysis !== "object" ||
+      Array.isArray(analysis) ||
+      !["source_defect", "test_defect", "environmental", "inconclusive"].includes(analysis.classification) ||
+      typeof analysis.confidence !== "number" || analysis.confidence < 0 || analysis.confidence > 1 ||
+      typeof analysis.summary !== "string" || analysis.summary.length < 12 || analysis.summary.length > 600 ||
+      !Array.isArray(analysis.causalChain) || analysis.causalChain.length < 1 || analysis.causalChain.length > 6 ||
+      !analysis.causalChain.every(item => typeof item === "string" && item.length >= 8 && item.length <= 300) ||
+      !Array.isArray(analysis.candidateTargets) || analysis.candidateTargets.length > 4 ||
+      !Array.isArray(analysis.missingEvidence) || analysis.missingEvidence.length > 6 ||
+      !analysis.missingEvidence.every(item => typeof item === "string" && item.length >= 4 && item.length <= 240) ||
+      !["separate_source_verification_required", "manual_review", "no_repair"].includes(analysis.repairDisposition)) {
+    throw new TypeError("invalid_root_cause_review_analysis");
+  }
+  const seenTargets = new Set();
+  const candidates = analysis.candidateTargets.map(target => {
+    if (!target || typeof target !== "object" || Array.isArray(target) ||
+        typeof target.path !== "string" || target.path === testTargetPath ||
+        !isAllowedInspectionPath(target.path) ||
+        !/^[a-f0-9]{64}$/.test(String(target.sourceSha256 || "")) ||
+        typeof target.rationale !== "string" || target.rationale.length < 8 || target.rationale.length > 300 ||
+        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 8 ||
+        !target.evidenceLines.every(line => Number.isSafeInteger(line) && line >= 1) ||
+        seenTargets.has(target.path)) {
+      throw new TypeError("invalid_root_cause_review_candidate");
+    }
+    seenTargets.add(target.path);
+    return {
+      path: target.path, source_sha256: target.sourceSha256,
+      rationale: target.rationale, evidence_lines: [...target.evidenceLines]
+    };
+  });
+  const id = "root-cause-" + createHash("sha256")
+    .update(baseSha + "\\n" + requestId).digest("hex").slice(0, 40);
+  for (const status of ["queued", "awaiting_merge", "completed", "failed", "review_required"]) {
+    const existing = listGithubNativeMissions(status).find(entry => entry.mission?.id === id);
+    if (existing) return { created: false, status, missionId: id, path: existing.path };
+  }
+  ensureDirs();
+  const record = {
+    schema_version: 1, id, status: "review_required",
+    source: "github_native_root_cause_analysis",
+    mode: "manual_review",
+    base_sha: baseSha, request_id: requestId,
+    failure_code: failureCode, test_target_path: testTargetPath,
+    observed_at: observedAt,
+    analysis: {
+      classification: analysis.classification, confidence: analysis.confidence,
+      summary: analysis.summary, causal_chain: [...analysis.causalChain],
+      candidate_targets: candidates, missing_evidence: [...analysis.missingEvidence],
+      repair_disposition: analysis.repairDisposition
+    },
+    patch_authorized: false,
+    scope: {
+      allowed_actions: [],
+      forbidden: ["source_changes", "patch_application", "branch_creation",
+        "pull_request_creation", "merge", "deployment", "secret_access",
+        "arbitrary_shell", "ai_inference"]
+    },
+    d1_required: false, ai_required: false
+  };
+  const path = join(GITHUB_NATIVE_REVIEW_REQUIRED_DIR, id + ".json");
+  writeJson(path, record);
+  return { created: true, status: "review_required", missionId: id, path };
 }
 
 export function claimNextGithubNativeMission() {
