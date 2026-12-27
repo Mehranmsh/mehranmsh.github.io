@@ -1233,6 +1233,7 @@ test("generic diagnostic batches accept up to the shared 40-file cap and reject 
 
 test("accepts unclassified exact-test failure triage with an allowlisted CommonJS test target", () => {
   const testTargetPath = "scripts/unclassified-runtime.test.cjs";
+  const sourceTargetPath = "scripts/unclassified_runtime_source.py";
   const valid = createGithubNativeTask({
     id: "unclassified-test-triage", idempotency_key: "unclassified-test-triage-key",
     title: "Reproduce an unclassified exact test failure",
@@ -1242,7 +1243,7 @@ test("accepts unclassified exact-test failure triage with an allowlisted CommonJ
       rootCauseKey: "repair_test_verification",
       findingCodes: ["recent_github_native_mission_failure"],
       failureCodes: ["unclassified_test_failure"],
-      severity: "medium", digest: "e".repeat(64), testTargetPath
+      severity: "medium", digest: "e".repeat(64), testTargetPath, sourceTargetPath
     }},
     base_sha: sha
   });

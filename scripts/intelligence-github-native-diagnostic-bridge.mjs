@@ -133,7 +133,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const testTargetPath = selectedTestFailure.targetPath;
     const failureCode = selectedTestFailure.failureCode ||
       (repairFailureCandidate.failureCodes.length === 1 ? repairFailureCandidate.failureCodes[0] : "");
-    const sourceTargetPath = failureCode === "isolated_repair_tests_failed"
+    const sourceTargetPath = ["isolated_repair_tests_failed", "unclassified_test_failure"].includes(failureCode)
       ? repairFailureCandidate.findingTargets.find(item =>
           item?.targetKind === "source" &&
           (item?.failureCode === failureCode ||
