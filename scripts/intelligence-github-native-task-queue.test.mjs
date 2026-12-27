@@ -695,3 +695,38 @@ test("a corrupt task record is isolated, reported, and does not block healthy qu
   const claim = claimNextGithubNativeTask({ baseSha: sha });
   assert.equal(claim.task.id, "healthy-task");
 }));
+
+
+test("a malformed lease collision is isolated and cannot crash or steal a queued task", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "lease-collision", idempotency_key: "lease-collision-key" }));
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/lease-collision.json", "{not-json");
+  assert.doesNotThrow(() => {
+    const claim = claimNextGithubNativeTask({ baseSha: sha });
+    assert.equal(claim, null);
+  });
+  assert.equal(existsSync("intelligence/github-native/tasks/queued/lease-collision.json"), true);
+  const summary = githubNativeTaskQueueSummary();
+  assert.ok(summary.integrity_errors.some(error => error.status === "leased" && error.name === "lease-collision.json"));
+}));
+
+
+test("untrusted task IDs cannot escape queue directories during claim or lease recovery", () => isolated(() => {
+  enqueueGithubNativeTask(task({ id: "identity-mismatch", idempotency_key: "identity-mismatch-key" }));
+  const queuedPath = "intelligence/github-native/tasks/queued/identity-mismatch.json";
+  const record = JSON.parse(readFileSync(queuedPath, "utf8"));
+  record.id = "../outside";
+  writeFileSync(queuedPath, JSON.stringify(record));
+  assert.equal(claimNextGithubNativeTask({ baseSha: sha }), null);
+  assert.equal(existsSync("intelligence/github-native/tasks/outside.json"), false);
+  assert.equal(existsSync("intelligence/github-native/tasks/failed/outside.json"), false);
+
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/leased/unsafe-lease.json", JSON.stringify({
+    ...task({ id: "../escape", idempotency_key: "unsafe-lease-key" }),
+    status: "leased", lease_token: "lease-token", lease_expires_at: "2020-01-01T00:00:00.000Z"
+  }));
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now: Date.now() });
+  assert.ok(recovered.some(item => item.taskId === "unsafe-lease" && item.status === "recovery_conflict"));
+  assert.equal(existsSync("intelligence/github-native/escape.json"), false);
+}));
