@@ -803,6 +803,7 @@ test("queue summary reports tampered quarantine archives without counting them",
 }));
 
 test("queue summary refuses to follow a symlinked quarantine directory", () => isolated(() => {
+  mkdirSync("intelligence/github-native/tasks", { recursive: true });
   mkdirSync("outside-quarantine", { recursive: true });
   writeFileSync("outside-quarantine/secret.json", "{}");
   symlinkSync(join(process.cwd(), "outside-quarantine"),
