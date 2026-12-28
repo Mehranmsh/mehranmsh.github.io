@@ -73,7 +73,7 @@ function validateBody(body) {
     if (totalContent > 18000) return false;
     if (file.path === body.testTargetPath) testFile = file;
   }
-  const sourceFile = body.sourceTargetPath ? fileMap.get(body.sourceTargetPath) : true;
+  const sourceFile = body.sourceTargetPath ? body.files.some(file => file?.path === body.sourceTargetPath) : true;
   return Boolean(testFile && testFile.sourceSha256 === body.testSourceSha256 && sourceFile);
 }
 
