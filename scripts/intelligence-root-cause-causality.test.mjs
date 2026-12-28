@@ -543,3 +543,14 @@ test("root-cause intake accepts every newly expanded diagnostic class", async ()
     assert.match(key, /^[a-f0-9]{64}$/, failureClass + " should pass the root-cause intake taxonomy");
   }
 });
+
+
+test("causal verification accepts the full 20-line source evidence window", () => {
+  const baseline = evidence();
+  const replay = evidence();
+  const evidenceLines = Array.from({ length: 20 }, (_, index) => index + 23);
+  const result = evaluateRootCauseCausality({
+    baseline, replay, candidatePath, evidenceLines
+  });
+  assert.equal(result.status, "causal_link_supported");
+});
