@@ -149,8 +149,8 @@ function classifyIsolatedTestFailureClasses(evidence, fallbackClass) {
   const rules = [
     ["environment_network", /ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|fetch failed|network error|socket hang up|TLS handshake|CERT_HAS_EXPIRED/i],
     ["environment_dns", /ENOTFOUND|EAI_AGAIN|DNS lookup|temporary failure in name resolution/i],
-    ["environment_rate_limit", /HTTP\\s?429|rate.?limit|too many requests|secondary rate limit|API rate limit/i],
-    ["environment_http_gateway", /HTTP\\s?(?:502|503|504)|bad gateway|service unavailable|gateway timeout/i],
+    ["environment_rate_limit", /HTTP\s?429|rate.?limit|too many requests|secondary rate limit|API rate limit/i],
+    ["environment_http_gateway", /HTTP\s?(?:502|503|504)|bad gateway|service unavailable|gateway timeout/i],
     ["environment_permission", /EACCES|EPERM|permission denied|operation not permitted|read-only file system/i],
     ["environment_resource", /out of memory|ENOMEM|heap out of memory|JavaScript heap|resource temporarily unavailable|no space left on device/i],
     ["environment_container", /docker daemon|cannot connect to the docker|container runtime|runner image .* unavailable|failed to start.*container/i],
@@ -158,7 +158,7 @@ function classifyIsolatedTestFailureClasses(evidence, fallbackClass) {
     ["module_resolution", /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i],
     ["syntax", /SyntaxError|ERR_PARSE/i],
     ["assertion", /AssertionError|ERR_ASSERTION/i],
-    ["test_framework_import_missing", /ReferenceError:\\s*(?:describe|it|test|expect)\\s+is not defined/i],
+    ["test_framework_import_missing", /ReferenceError:\s*(?:describe|it|test|expect)\s+is not defined/i],
     ["type_error", /TypeError/i],
     ["reference_error", /ReferenceError/i],
     ["timeout", /TimeoutError|timed? out/i]
