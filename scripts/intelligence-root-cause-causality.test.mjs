@@ -367,3 +367,33 @@ test("root-cause intake accepts supported Python test layouts including ai-singe
     "unknown/test_server.py"
   ]) assert.equal(isSupportedGithubNativeRootCauseTestPath(path), false, path);
 });
+
+
+test("failure classifier scans the full bounded excerpt and recognizes expanded platform causes", () => {
+  const cases = [
+    ["TLS handshake failed: CERT_HAS_EXPIRED", "environment_tls"],
+    ["proxy connection failed: tunnel connection failed", "environment_proxy"],
+    ["HTTP 429: daily quota exceeded", "environment_rate_limit"],
+    ["daily quota exceeded for provider", "environment_quota"],
+    ["EINTEGRITY: integrity checksum failed", "dependency_integrity"],
+    ["HTTP 422 response schema mismatch", "api_contract"],
+    ["ENOENT: no such file or directory", "filesystem"],
+    ["foreign key constraint failed", "data_integrity"],
+    ["migration version conflict", "migration"],
+    ["could not serialize access due to concurrent update", "serialization"],
+    ["race condition during concurrent modification", "race_condition"],
+    ["stale cache entry detected", "cache_consistency"],
+    ["worker runtime uncaught exception", "worker_runtime"],
+    ["operation not supported on this platform", "platform_compatibility"],
+    ["process exited unexpectedly with SIGSEGV", "process_crash"]
+  ];
+  for (const [signal, expected] of cases) {
+    const classes = classifyIsolatedTestFailureClasses({ stderrTail: signal });
+    assert.ok(classes.includes(expected), signal + " should classify as " + expected);
+  }
+  const longExcerpt = "TLS handshake failed: CERT_HAS_EXPIRED\\n" + "diagnostic context ".repeat(260) + "\\nAssertionError: trailing test assertion";
+  const longClasses = classifyIsolatedTestFailureClasses({ stderrTail: longExcerpt });
+  assert.ok(longClasses.includes("environment_tls"), "early TLS evidence must survive long excerpts");
+  assert.ok(longClasses.includes("assertion"), "later assertion evidence must also be retained");
+  assert.ok(longClasses.indexOf("environment_tls") < longClasses.indexOf("assertion"));
+});
