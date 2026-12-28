@@ -1190,7 +1190,7 @@ export function collectRepositoryYamlFiles(
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\\.ya?ml$/i.test(entry.name)) {
+      else if (entry.isFile() && /\.ya?ml$/i.test(entry.name)) {
         try { found.push({ path: child, source: readSource(child) }); }
         catch (error) { noteScanReadError(onReadError, child, "read_yaml_source", error); }
       }
