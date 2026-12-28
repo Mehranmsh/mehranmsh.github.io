@@ -11,6 +11,10 @@ async function sha256(value) {
 
 function fail(code) { return { ok: false, code }; }
 
+export function isSupportedGithubNativeRootCauseTestPath(value) {
+  return typeof value === "string" && TEST_PATH.test(value);
+}
+
 export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
   type: "object",
   additionalProperties: false,

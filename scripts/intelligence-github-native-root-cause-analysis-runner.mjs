@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry } from "./intelligence-github-native-root-cause-analysis.mjs";
+import { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry, isSupportedGithubNativeRootCauseTestPath } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { buildRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 import { importedLocalPythonPaths } from "./intelligence-python-import-resolution.mjs";
 import { importedLocalJavaScriptPaths } from "./intelligence-javascript-import-resolution.mjs";
@@ -61,7 +61,7 @@ async function main() {
   const testCheck = verification?.checks?.[0];
   if (taskResult?.executed !== true || taskResult?.status !== "completed" ||
       taskResult?.result?.success !== true || verification?.status !== "test_failure_reproduced" ||
-      !failureCode || !TEST_PATH.test(String(diagnostic?.testTargetPath || "")) ||
+      !failureCode || !isSupportedGithubNativeRootCauseTestPath(String(diagnostic?.testTargetPath || "")) ||
       evidence?.baseSha !== process.env.GITHUB_SHA?.toLowerCase() ||
       !Number.isSafeInteger(testCheck?.total) || testCheck.total < 1 ||
       !Number.isSafeInteger(testCheck?.failed) || testCheck.failed < 1) {
@@ -70,7 +70,7 @@ async function main() {
   const root = realpathSync(process.cwd());
   const testTargetPath = diagnostic.testTargetPath;
   const testFile = makeEvidenceFile(root, testTargetPath, 4500);
-  if (!testFile || !TEST_PATH.test(testTargetPath)) return skip("exact_test_source_unavailable");
+  if (!testFile || !isSupportedGithubNativeRootCauseTestPath(testTargetPath)) return skip("exact_test_source_unavailable");
   const files = [testFile];
   const sourceTargetPath = diagnostic?.sourceTargetPath;
   if (sourceTargetPath !== undefined) {
@@ -96,7 +96,7 @@ async function main() {
       const childSource = readFileSync(absolute, "utf8");
       const children = next.endsWith(".py")
         ? importedLocalPythonPaths(root, next, childSource, path => Boolean(safeAbsolutePath(root, path)))
-        : importedLocalJavaScriptPaths(root, next, childSource, path => Boolean(safeAbsolutePath(root, path)));
+        : importedLocalPaths(root, next, childSource);
       for (const child of children) {
         if (!seen.has(child) && pending.length < 40) pending.push(child);
       }

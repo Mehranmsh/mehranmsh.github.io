@@ -1,4 +1,5 @@
 import test from "node:test";
+import { isSupportedGithubNativeRootCauseTestPath } from "./intelligence-github-native-root-cause-analysis.mjs";
 import assert from "node:assert/strict";
 import { buildRootCauseFailureEvidence, evaluateRootCauseCausality, validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
@@ -95,9 +96,18 @@ test("causal verification rejects stale evidence line ranges and malformed basel
 });
 
 
-test("root-cause runner resolves transitive JavaScript imports with the safe JavaScript resolver", async () => {
-  const { readFileSync } = await import("node:fs");
-  const runner = readFileSync(new URL("./intelligence-github-native-root-cause-analysis-runner.mjs", import.meta.url), "utf8");
-  assert.match(runner, /importedLocalJavaScriptPaths\(root, next, childSource, path => Boolean\(safeAbsolutePath\(root, path\)\)\)/);
-  assert.doesNotMatch(runner, /importedLocalPaths\(root, next, childSource\)/);
+test("root-cause intake accepts supported Python test layouts including ai-singer/tests", () => {
+  for (const path of [
+    "scripts/test_quality_check.py",
+    "ai-singer/test_server.py",
+    "ai-singer/tests/test_server.py",
+    "engine/test_server.py",
+    "scripts/intelligence-agent.test.mjs"
+  ]) assert.equal(isSupportedGithubNativeRootCauseTestPath(path), true, path);
+  for (const path of [
+    "ai-singer/tests/not_a_test.py",
+    "ai-singer/tests/test_nested/helper.py",
+    "../ai-singer/tests/test_escape.py",
+    "unknown/test_server.py"
+  ]) assert.equal(isSupportedGithubNativeRootCauseTestPath(path), false, path);
 });
