@@ -1297,7 +1297,14 @@ test("classifies common repair failure families without exposing raw error messa
     [{ name: "Error", message: "invalid config: private setting" }, "configuration_invalid"],
     [{ name: "Error", message: "schema validation failed: private payload" }, "validation_failure"],
     [{ name: "Error", message: "concurrent update conflict" }, "concurrency_conflict"],
-    [{ name: "Error", message: "out of memory" }, "resource_exhausted"]
+    [{ name: "Error", message: "out of memory" }, "resource_exhausted"],
+    [{ name: "Error", code: "d1_internal_error", message: "stage=recover_expired_max_attempts operation=task_claim" }, "d1_internal_error"],
+    [{ name: "Error", message: "no such function: json_each" }, "d1_json1_unsupported"],
+    [{ name: "Error", message: "D1 daily read quota exceeded" }, "d1_quota_exceeded"],
+    [{ name: "Error", message: "D1 binding missing: env.DB" }, "d1_binding_missing"],
+    [{ name: "TimeoutError", message: "D1 query timed out" }, "d1_query_timeout"],
+    [{ name: "Error", message: "D1 schema mismatch: no such table" }, "d1_schema_mismatch"],
+    [{ name: "Error", message: "D1 database is locked during transaction" }, "d1_transaction_conflict"]
   ];
   const result = analyzeRecentGithubNativeFailures(cases.map(([error], index) => ({
     mission: {
