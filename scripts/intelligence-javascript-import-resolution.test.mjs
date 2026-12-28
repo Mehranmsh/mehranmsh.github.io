@@ -108,4 +108,6 @@ test("root-cause runner uses the safe JavaScript resolver for every graph depth"
   assert.ok((runner.match(/importedLocalJavaScriptPaths/g) || []).length >= 2);
   assert.match(runner, /collectBoundedDependencyPaths/);
   assert.match(runner, /resolveDependencies: path =>/);
+  assert.match(runner, /isAllowedInspectionPath\\(path\\)/);
+  assert.match(runner, /SOURCE_EXTENSION = \/\\\\\\\.\(\?:mjs\|js\|cjs\|jsx\|ts\|tsx\|py\)/);
 });
