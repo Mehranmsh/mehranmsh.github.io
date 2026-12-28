@@ -397,3 +397,19 @@ test("failure classifier scans the full bounded excerpt and recognizes expanded 
   assert.ok(longClasses.includes("assertion"), "later assertion evidence must also be retained");
   assert.ok(longClasses.indexOf("environment_tls") < longClasses.indexOf("assertion"));
 });
+
+
+test("root-cause intake accepts every newly expanded diagnostic class", async () => {
+  const classes = [
+    "environment_tls", "environment_proxy", "environment_quota", "dependency_integrity",
+    "migration", "data_integrity", "serialization", "race_condition", "cache_consistency",
+    "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "process_crash"
+  ];
+  for (const failureClass of classes) {
+    const body = rootCauseAnalysisBody();
+    body.failureClass = failureClass;
+    body.failureClasses = [failureClass];
+    const key = await createGithubNativeRootCauseCacheKey(body);
+    assert.match(key, /^[a-f0-9]{64}$/, failureClass + " should pass the root-cause intake taxonomy");
+  }
+});
