@@ -55,7 +55,7 @@ function dynamicImportedModuleNames(source) {
   for (const match of text.matchAll(/\bfrom\s+importlib\s+import\s+import_module(?:\s+as\s+([A-Za-z_]\w*))?/g)) {
     importModuleAliases.add(match[1] || "import_module");
   }
-  const literal = /(['"])([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\1/;
+  const literal = /^\\s*(['"])([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\1/;
   const calls = [
     /\b__import__\s*\(\s*/g,
     ...[...importlibAliases].map(alias => new RegExp("\\b" + alias + "\\s*\\.\\s*import_module\\s*\\(\\s*", "g")),

@@ -61,7 +61,8 @@ test("resolves literal Python dynamic imports through importlib aliases and __im
       "load_module(\"shared.dynamic_nested\")",
       "__import__('shared.alias_loader')",
       "il.import_module(module_name)",
-      "load_module(build_module_name())"
+      "load_module(build_module_name())",
+      "il.import_module(module_name, package=\\"shared.dynamic_loader\\")"
     ].join("\n");
     const result = importedLocalPythonPaths(root, "scripts/test_dynamic.py", source,
       path => existsSync(resolve(root, path)));
