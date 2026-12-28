@@ -285,6 +285,8 @@ test("root-cause review passes baseline failure evidence to the verifier and rec
     assert.equal(repairMission.mode, "bounded_app_repair");
     assert.equal(repairMission.scope.patch_target_path, "scripts/runtime.mjs");
     assert.equal(repairMission.scope.ai_patch_allowed, true);
+    assert.equal(repairMission.ai_required, true);
+    assert.equal(repairMission.d1_required, false);
     assert.ok(repairMission.scope.forbidden.includes("merge"));
     assert.ok(repairMission.scope.forbidden.includes("deployment"));
     assert.match(repairMission.objective, /scripts\/runtime\.test\.mjs/);
