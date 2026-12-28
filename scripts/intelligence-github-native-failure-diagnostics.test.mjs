@@ -837,7 +837,7 @@ test("retains 40 source candidates and explicitly marks overflow beyond that bou
           failureDetails: [{
             diagnostic: Array.from({ length: count }, (_, index =>
               "at fail" + index + " (scripts/diagnosis-source-" + index + ".mjs:" + (index + 1) + ":2)"
-            ).join("\\n")
+            ).join("\n")
           }]
         }
       }
