@@ -5,13 +5,15 @@ import { buildRootCauseFailureEvidence, collectBoundedDependencyPaths } from "./
 import { importedLocalPythonPaths, hasUnresolvedDynamicPythonImports } from "./intelligence-python-import-resolution.mjs";
 import { importedLocalJavaScriptPaths, hasUnresolvedDynamicJavaScriptImports } from "./intelligence-javascript-import-resolution.mjs";
 import { relative, resolve } from "node:path";
+import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 
-const SOURCE_PATH = /^(?:(?:worker|instrument-sampler)\.js|(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css)|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py))$/;
+const SOURCE_EXTENSION = /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i;
 
 function sha256(value) { return createHash("sha256").update(value, "utf8").digest("hex"); }
 function isTestPath(path) { return isSupportedGithubNativeRootCauseTestPath(path) || /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/i.test(path); }
 function safeAbsolutePath(root, path) {
-  if (typeof path !== "string" || !SOURCE_PATH.test(path) || path.split("/").some(part => !part || part === "." || part === "..")) return null;
+  if (typeof path !== "string" || !isAllowedInspectionPath(path) || !SOURCE_EXTENSION.test(path) ||
+      path.split("/").some(part => !part || part === "." || part === "..")) return null;
   const absolute = resolve(root, path);
   const rel = relative(root, absolute);
   if (!rel || rel === ".." || rel.startsWith(".." + "/") || rel.startsWith("/")) return null;
