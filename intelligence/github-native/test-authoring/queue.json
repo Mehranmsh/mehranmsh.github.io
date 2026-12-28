@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T19:42:29.706Z",
+  "updatedAt": "2026-12-28T12:31:57.924Z",
   "missions": [
     {
       "missionId": "evolution-837eb3db9f7ddb7f",
@@ -18,6 +18,22 @@
       "status": "queued",
       "attempts": 0,
       "queuedAt": "2026-12-27T19:42:29.706Z"
+    },
+    {
+      "missionId": "evolution-83a163baea2f99d8",
+      "backlogId": "test_coverage_4101c31f6f56",
+      "baseSha": "a2425f4b51d236373149e92b2c897dad159562b9",
+      "targetPath": "scripts/intelligence-jsonc-parser.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-jsonc-parser.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-jsonc-parser.mjs",
+      "priority": "medium",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "aiRequired": true,
+      "sourcePath": "scripts/intelligence-jsonc-parser.mjs",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-28T12:31:57.924Z"
     }
   ],
   "history": [
