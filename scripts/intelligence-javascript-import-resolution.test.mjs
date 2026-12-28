@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import test from "node:test";
+import { importedLocalJavaScriptPaths } from "./intelligence-javascript-import-resolution.mjs";
+
+test("resolves extensionless files and directory index modules across import forms", () => {
+  const root = mkdtempSync(resolve(tmpdir(), "mehran-js-import-resolution-"));
+  try {
+    mkdirSync(resolve(root, "scripts"), { recursive: true });
+    mkdirSync(resolve(root, "modules", "directory-entry"), { recursive: true });
+    writeFileSync(resolve(root, "modules", "plain-module.mjs"), "");
+    writeFileSync(resolve(root, "modules", "directory-entry", "index.js"), "");
+    writeFileSync(resolve(root, "modules", "cjs-entry.cjs"), "");
+    writeFileSync(resolve(root, "scripts", "self.mjs"), "");
+    const source = [
+      "import { run } from '../modules/plain-module';",
+      "export { run as forwarded } from '../modules/directory-entry';",
+      "const legacy = require('../modules/cjs-entry');",
+      "const lazy = import('../modules/directory-entry');",
+      "require.resolve('../modules/plain-module');",
+      "import(variableName);",
+      "require(buildModuleName());",
+      "import 'external-package';"
+    ].join("\n");
+    const result = importedLocalJavaScriptPaths(
+      root, "scripts/self.mjs", source,
+      path => existsSync(resolve(root, path))
+    );
+    assert.deepEqual(result, [
+      "modules/plain-module.mjs",
+      "modules/directory-entry/index.js",
+      "modules/cjs-entry.cjs"
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("rejects traversal and non-relative package specifiers", () => {
+  const root = mkdtempSync(resolve(tmpdir(), "mehran-js-import-boundary-"));
+  try {
+    mkdirSync(resolve(root, "scripts"), { recursive: true });
+    writeFileSync(resolve(root, "outside.js"), "");
+    const source = [
+      "import '../../../outside.js';",
+      "import 'package-name';",
+      "require('../../etc/passwd');"
+    ].join("\n");
+    const result = importedLocalJavaScriptPaths(
+      root, "scripts/self.mjs", source,
+      path => existsSync(resolve(root, path))
+    );
+    assert.deepEqual(result, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

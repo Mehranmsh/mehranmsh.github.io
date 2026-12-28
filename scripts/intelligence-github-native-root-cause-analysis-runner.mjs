@@ -3,11 +3,11 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFile
 import { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { buildRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 import { importedLocalPythonPaths } from "./intelligence-python-import-resolution.mjs";
-import { dirname, relative, resolve } from "node:path";
+import { importedLocalJavaScriptPaths } from "./intelligence-javascript-import-resolution.mjs";
+import { relative, resolve } from "node:path";
 
 const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/;
 const SOURCE_PATH = /^(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css)|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)$/;
-const IMPORTS = /\bfrom\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*["'](\.{1,2}\/[^"']+)["']|\brequire\s*\(\s*["'](\.{1,2}\/[^"']+)["']|\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']/g;
 
 function sha256(value) { return createHash("sha256").update(value, "utf8").digest("hex"); }
 function isTestPath(path) { return TEST_PATH.test(path) || /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/i.test(path); }
@@ -24,25 +24,6 @@ function safeAbsolutePath(root, path) {
     if (!realRel || realRel === ".." || realRel.startsWith(".." + "/") || realRel.startsWith("/")) return null;
     return absolute;
   } catch { return null; }
-}
-function resolveImport(root, importer, specifier) {
-  const base = resolve(root, dirname(importer), specifier);
-  const rel = relative(root, base).replaceAll("\\", "/");
-  const candidates = [rel, rel + ".mjs", rel + ".js", rel + ".cjs", rel + ".py"];
-  for (const candidate of candidates) {
-    const absolute = safeAbsolutePath(root, candidate);
-    if (absolute) return candidate;
-  }
-  return null;
-}
-function importedLocalPaths(root, path, source) {
-  const found = [];
-  for (const match of source.matchAll(IMPORTS)) {
-    const specifier = match[1] || match[2] || match[3] || match[4];
-    const resolved = resolveImport(root, path, specifier);
-    if (resolved && !isTestPath(resolved) && !found.includes(resolved)) found.push(resolved);
-  }
-  return found;
 }
 function makeEvidenceFile(root, path, maxChars) {
   const absolute = safeAbsolutePath(root, path);
@@ -101,7 +82,7 @@ async function main() {
   const testSource = readFileSync(safeAbsolutePath(root, testTargetPath), "utf8");
   const pending = testTargetPath.endsWith(".py")
     ? importedLocalPythonPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)))
-    : importedLocalPaths(root, testTargetPath, testSource);
+    : importedLocalJavaScriptPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)));
   const seen = new Set([testTargetPath, ...(sourceTargetPath ? [sourceTargetPath] : [])]);
   while (pending.length && files.length < 12) {
     const next = pending.shift();

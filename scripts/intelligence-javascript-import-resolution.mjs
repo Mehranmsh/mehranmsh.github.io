@@ -1,0 +1,38 @@
+import { dirname, relative, resolve } from "node:path";
+
+const RELATIVE_SPECIFIER = /^(?:\.{1,2})\//;
+const IMPORT_REFERENCES = /\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\b(?:require|import)\s*\(\s*["']([^"']+)["']\s*\)|\brequire\.resolve\s*\(\s*["']([^"']+)["']\s*\)/g;
+const EXTENSIONS = [".mjs", ".js", ".cjs", ".py"];
+
+function candidatesFor(base) {
+  if (/\.[A-Za-z0-9]+$/.test(base)) return [base];
+  return [
+    ...EXTENSIONS.map(extension => base + extension),
+    ...EXTENSIONS.map(extension => resolve(base, "index" + extension))
+  ];
+}
+
+function safeRelativePath(root, candidate, isSafeFile) {
+  const relativePath = relative(root, candidate).replaceAll("\\", "/");
+  if (!relativePath || relativePath === ".." || relativePath.startsWith("../") ||
+      relativePath.startsWith("/") || relativePath.split("/").some(part => !part || part === "." || part === "..")) {
+    return null;
+  }
+  return isSafeFile(relativePath) ? relativePath : null;
+}
+
+export function importedLocalJavaScriptPaths(root, importer, source, isSafeFile) {
+  if (typeof root !== "string" || typeof importer !== "string" ||
+      typeof source !== "string" || typeof isSafeFile !== "function") return [];
+  const found = [];
+  for (const match of source.matchAll(IMPORT_REFERENCES)) {
+    const specifier = match[1] || match[2] || match[3] || match[4];
+    if (typeof specifier !== "string" || !RELATIVE_SPECIFIER.test(specifier)) continue;
+    const base = resolve(root, dirname(importer), specifier);
+    const resolved = candidatesFor(base)
+      .map(candidate => safeRelativePath(root, candidate, isSafeFile))
+      .find(Boolean);
+    if (resolved && resolved !== importer && !found.includes(resolved)) found.push(resolved);
+  }
+  return found;
+}
