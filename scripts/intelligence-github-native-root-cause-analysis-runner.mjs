@@ -91,11 +91,18 @@ async function main() {
   const testFile = makeEvidenceFile(root, testTargetPath, 4500);
   if (!testFile || !TEST_PATH.test(testTargetPath)) return skip("exact_test_source_unavailable");
   const files = [testFile];
+  const sourceTargetPath = diagnostic?.sourceTargetPath;
+  if (sourceTargetPath !== undefined) {
+    const sourceFile = typeof sourceTargetPath === "string" && sourceTargetPath !== testTargetPath &&
+      !isTestPath(sourceTargetPath) ? makeEvidenceFile(root, sourceTargetPath, 1200) : null;
+    if (!sourceFile) return skip("exact_source_target_identity_unavailable");
+    files.push(sourceFile);
+  }
   const testSource = readFileSync(safeAbsolutePath(root, testTargetPath), "utf8");
   const pending = testTargetPath.endsWith(".py")
     ? importedLocalPythonPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)))
     : importedLocalPaths(root, testTargetPath, testSource);
-  const seen = new Set([testTargetPath]);
+  const seen = new Set([testTargetPath, ...(sourceTargetPath ? [sourceTargetPath] : [])]);
   while (pending.length && files.length < 12) {
     const next = pending.shift();
     if (seen.has(next) || isTestPath(next)) continue;
