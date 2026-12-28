@@ -351,7 +351,7 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
  * Compare the legacy Worker-backed runner with the D1-free GitHub-native
  * workflow using actual YAML triggers, not step-level event conditions.
  */
-export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNativeWorkflowSource = "") {
+export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNativeWorkflowSource = "", recoverySupervisorWorkflowSource = "", recoverySupervisorScriptSource = "") {
   const triggers = source => {
     const text = String(source || "");
     const onMatch = /(?:^|\n)on:\s*\n([\s\S]*?)(?=\n(?:permissions|concurrency|jobs):)/.exec(text);
@@ -364,6 +364,8 @@ export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNa
   };
   const legacyText = String(legacyRunnerSource || "");
   const nativeText = String(githubNativeWorkflowSource || "");
+  const supervisorWorkflowText = String(recoverySupervisorWorkflowSource || "");
+  const supervisorScriptText = String(recoverySupervisorScriptSource || "");
   const legacyTriggers = triggers(legacyText);
   const nativeTriggers = triggers(nativeText);
   const taskClaimModes = [...legacyText.matchAll(/\/agent\/v1\/tasks\/next\?mode=([a-z0-9-]+)/g)]
@@ -387,9 +389,18 @@ export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNa
     confirmationRequired: /confirm_autonomy_cycle[\s\S]{0,300}required:\s*true/i.test(nativeText),
     automaticSchedulePushPaused: /Automatic schedule and push execution are paused/i.test(nativeText)
   };
+  const recoverySupervisor = {
+    workflowPath: ".github/workflows/intelligence-recovery-supervisor.yml",
+    workflowRunTriggered: /workflow_run\s*:/.test(supervisorWorkflowText),
+    targetsLegacyRunner: /MEHRAN INTELLIGENCE private work-package runner/.test(supervisorWorkflowText) &&
+      /RUNNER_WORKFLOW_ID\s*=\s*426834000/.test(supervisorScriptText),
+    automaticallyRerunsFailedJobs: /rerun-failed-jobs/.test(supervisorScriptText),
+    maxAutomaticRetries: /if\s*\(attempt\s*<\s*2\)/.test(supervisorScriptText) ? 1 : 0
+  };
   return {
     legacyRunner,
     githubNative,
+    recoverySupervisor,
     automaticD1FreeRouteEnabled: githubNative.triggers.schedule || githubNative.triggers.push,
     routingGap: legacyRunner.usesD1TaskClaim && githubNative.manualOnly && !githubNative.triggers.schedule && !githubNative.triggers.push
   };
@@ -2024,7 +2035,12 @@ export function observeGithubNativeFindings(options = {}) {
   const runnerWorkflowSource = existsSync(runnerWorkflowPath) ? readFileSync(runnerWorkflowPath, "utf8") : "";
   const githubNativeWorkflowSource = existsSync(".github/workflows/intelligence-github-native.yml")
     ? readFileSync(".github/workflows/intelligence-github-native.yml", "utf8") : "";
-  const workflowRouting = inspectAutonomyWorkflowRouting(runnerWorkflowSource, githubNativeWorkflowSource);
+  const recoverySupervisorWorkflowSource = existsSync(".github/workflows/intelligence-recovery-supervisor.yml")
+    ? readFileSync(".github/workflows/intelligence-recovery-supervisor.yml", "utf8") : "";
+  const recoverySupervisorScriptSource = existsSync("scripts/intelligence-recovery-supervisor.cjs")
+    ? readFileSync("scripts/intelligence-recovery-supervisor.cjs", "utf8") : "";
+  const workflowRouting = inspectAutonomyWorkflowRouting(runnerWorkflowSource, githubNativeWorkflowSource,
+    recoverySupervisorWorkflowSource, recoverySupervisorScriptSource);
   const protocolPath = ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md";
   const protocolSource = existsSync(protocolPath) ? readFileSync(protocolPath, "utf8") : "";
   const securityAuditResult = buildIntelligenceStaticSecurityAudit({
@@ -2316,6 +2332,7 @@ export function observeGithubNativeFindings(options = {}) {
     githubNativeWorkflowManualOnly: workflowRouting.githubNative.manualOnly,
     githubNativeWorkflowD1FreeDeclared: workflowRouting.githubNative.d1FreeDeclared,
     automaticD1FreeRouteEnabled: workflowRouting.automaticD1FreeRouteEnabled,
+    legacyRunnerAutomaticFailureRetries: workflowRouting.recoverySupervisor.maxAutomaticRetries,
     legacyWorkerSchedulerConfiguredEnabled: wrangler?.vars?.MEHRAN_LEGACY_SCHEDULER_ENABLED === "true",
     legacyWorkerScheduledTriggerConfiguredInWrangler: cron.length > 0,
     workerCronD1UseConfirmed,
