@@ -271,6 +271,61 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
   };
 }
 
+/**
+ * Inventory the legacy /agent/v1/tasks/next D1 claim path with stage and
+ * SQL-operation metadata only. SQL text, bindings, and task data are omitted.
+ */
+export function inspectWorkerTaskClaimD1Usage(workerSource = "") {
+  const source = String(workerSource || "");
+  const routeMarker = 'if (path === "/agent/v1/tasks/next" && method === "GET") {';
+  const routeStart = source.indexOf(routeMarker);
+  if (routeStart < 0) {
+    return {
+      path: "worker.js",
+      routePath: "/agent/v1/tasks/next",
+      method: "GET",
+      routeOperation: "task_claim",
+      routePresent: false,
+      referencesD1: false,
+      guardedByLegacySchedulerFlag: false,
+      stageTransitions: [],
+      d1CallSites: []
+    };
+  }
+  const catchStart = source.indexOf("} catch (err) {", routeStart);
+  const routeSource = source.slice(routeStart, catchStart >= 0 ? catchStart : source.length);
+  const stageTransitions = [...routeSource.matchAll(/diagnosticStage\s*=\s*"([a-z0-9_]+)"/g)]
+    .map(match => ({
+      stage: match[1],
+      line: source.slice(0, routeStart + match.index).split("\n").length
+    }));
+  const callPattern = /runIntelligenceD1OperationWithRetry\s*\(\s*\(\)\s*=>\s*env\.DB\.prepare\s*\(\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g;
+  const d1CallSites = [...routeSource.matchAll(callPattern)].map(match => {
+    const sqlLiteral = match[1];
+    const sql = sqlLiteral.slice(1, -1);
+    const sqlOperation = /^\s*(SELECT|UPDATE|INSERT|DELETE|REPLACE)\b/i.exec(sql)?.[1]?.toLowerCase() || "unknown";
+    const table = /(?:FROM|UPDATE|INTO|JOIN)\s+([a-z_][a-z0-9_]*)/i.exec(sql)?.[1]?.toLowerCase() || null;
+    const line = source.slice(0, routeStart + match.index).split("\n").length;
+    const stage = [...stageTransitions].reverse().find(item => item.line <= line)?.stage || "unknown";
+    return { stage, operation: sqlOperation, ...(table ? { table } : {}), line };
+  });
+  const firstD1Line = d1CallSites[0]?.line ?? null;
+  const guardIndex = routeSource.indexOf('MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"');
+  return {
+    path: "worker.js",
+    routePath: "/agent/v1/tasks/next",
+    method: "GET",
+    routeOperation: "task_claim",
+    routePresent: true,
+    referencesD1: d1CallSites.length > 0,
+    guardedByLegacySchedulerFlag: guardIndex >= 0 && (firstD1Line === null ||
+      source.slice(0, routeStart + guardIndex).split("\n").length < firstD1Line),
+    stageTransitions,
+    ...(firstD1Line !== null ? { firstD1Line } : {}),
+    d1CallSites
+  };
+}
+
 /** Report only legacy quota paths that are not already isolated by the active policy. */
 export function inspectLegacyIndependenceConfiguration(
   wrangler = {}, scheduledD1Usage = {}, aiBudgetPolicy = {}
