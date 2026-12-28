@@ -631,7 +631,7 @@ test("does not use bounded-response correction recovery for unrelated or already
     };
     writeFileSync("intelligence/github-native/failed/already-corrected.json", JSON.stringify({
       backlog_id: "test_coverage_b5fda36150df", base_sha: "a".repeat(40), ai_request_attempt: 1,
-      ai_correction_used: true, ai_correction_version: "failure-evidence-v2",
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v3",
       scope: {
         source_target_path: "scripts/intelligence-bounded-response.mjs",
         test_target_path: "scripts/intelligence-bounded-response.test.mjs"
@@ -809,7 +809,7 @@ test("requeues an uncorrected syntax failure once after the immutable base advan
     assert.equal(saved.base_sha, "b".repeat(40));
     writeFileSync("intelligence/github-native/failed/syntax-corrected.json", JSON.stringify({
       backlog_id: backlogId, base_sha: "b".repeat(40), ai_request_attempt: 2,
-      ai_correction_used: true, ai_correction_version: "failure-evidence-v2",
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v3",
       outcome: {
         error: "isolated_new_test_not_verified_pass:syntax",
         failure_evidence: { failureClass: "syntax" }
@@ -877,7 +877,7 @@ test("does not repeat a bounded-response correction already used under the curre
     };
     writeFileSync("intelligence/github-native/failed/current-correction.json", JSON.stringify({
       backlog_id: backlogId, base_sha: "a".repeat(40), ai_request_attempt: 2,
-      ai_correction_used: true, ai_correction_version: "failure-evidence-v2",
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v3",
       mode: "bounded_test_authoring",
       scope: {
         source_target_path: "scripts/intelligence-bounded-response.mjs",
@@ -965,7 +965,7 @@ test("reopens only the assertion correction budget after a syntax-corrected miss
       base_sha: "b".repeat(40),
       ai_request_attempt: 1,
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v2",
+      ai_correction_version: "failure-evidence-v3",
       mode: "bounded_test_authoring",
       scope: {
         source_target_path: "scripts/intelligence-css-create-file-validator.mjs",
@@ -991,7 +991,7 @@ test("reopens only the assertion correction budget after a syntax-corrected miss
       backlog_id: backlogId,
       base_sha: "c".repeat(40),
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v2",
+      ai_correction_version: "failure-evidence-v3",
       ai_syntax_correction_used: true,
       ai_assertion_correction_used: true,
       outcome: {
@@ -1064,7 +1064,7 @@ test("recovers one invalid Node.js test-import contract on a newer base and neve
     };
     writeFileSync("intelligence/github-native/failed/invalid-import.json", JSON.stringify({
       backlog_id: backlogId, base_sha: "a".repeat(40), ai_request_attempt: 1,
-      ai_correction_used: true, ai_correction_version: "failure-evidence-v2",
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v3",
       outcome: {
         error: "generated_test_contract_invalid",
         provider_diagnostic: { reason: "node_test_import_missing_or_invalid" }
