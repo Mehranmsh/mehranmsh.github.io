@@ -10,6 +10,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { realpathSync } from "node:fs";
 import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
+import { buildGithubNativeSelfRepairMission, enqueueGithubNativeMission, listGithubNativeMissions } from "./intelligence-github-native-queue.mjs";
 import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
