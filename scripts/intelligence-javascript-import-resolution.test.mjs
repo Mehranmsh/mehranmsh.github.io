@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import test from "node:test";
@@ -56,4 +56,11 @@ test("rejects traversal and non-relative package specifiers", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test("root-cause runner uses the safe JavaScript resolver for every graph depth", () => {
+  const runner = readFileSync(new URL("./intelligence-github-native-root-cause-analysis-runner.mjs", import.meta.url), "utf8");
+  assert.equal(runner.includes("importedLocalPaths"), false);
+  assert.ok((runner.match(/importedLocalJavaScriptPaths/g) || []).length >= 3);
 });
