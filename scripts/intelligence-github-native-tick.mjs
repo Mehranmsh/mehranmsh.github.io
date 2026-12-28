@@ -84,7 +84,10 @@ function noteScanReadError(onReadError, path, operation, error) {
 }
 
 function safeReadJson(path) {
-  try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
+  try {
+    const source = readFileSync(path, "utf8");
+    return /\\.jsonc$/i.test(path) ? parseJsoncSource(source) : JSON.parse(source);
+  } catch { return null; }
 }
 function addFinding(findings, severity, code, detail, extra = {}) {
   findings.push({ severity, code, detail: String(detail || "").slice(0, 240), ...extra });
@@ -1066,7 +1069,7 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
     let names = [];
     try { names = readdirSync(dir).filter(name => name.endsWith(".json")).sort(); }
     catch (error) {
-      addFinding(findings, "high", "queue_directory_unreadable", status + ": " + error.message);
+      addFinding(findings, "high", "queue_directory_unreadable", status + ": " + error.message, { evidencePath: dir });
       continue;
     }
     result[status === "queue" ? "queued" : status] += names.length;
@@ -1074,7 +1077,7 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
       result.truncated.push({ status, discovered: names.length, checked: maxEntries });
       addFinding(findings, "high", "queue_scan_limit_exceeded",
         status + " contains " + names.length + " mission files; only " + maxEntries + " were checked.",
-        { targetPath: "scripts/intelligence-github-native-queue.mjs" });
+        { targetPath: "scripts/intelligence-github-native-queue.mjs", evidencePath: dir });
     }
     for (const name of names.slice(0, maxEntries)) {
       let source;
@@ -1083,7 +1086,7 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
         const item = { path: join(dir, name), operation: "read_queue_mission", error: String(error?.message || error) };
         result.unreadable.push(status + "/" + name);
         if (typeof onReadError === "function") onReadError(item);
-        addFinding(findings, "high", "queue_mission_unreadable", status + "/" + name);
+        addFinding(findings, "high", "queue_mission_unreadable", status + "/" + name, { evidencePath: join(dir, name) });
         continue;
       }
       let value;
@@ -1096,8 +1099,8 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
       if (value.status !== expected) result.statusMismatches.push(status + "/" + name);
     }
   }
-  if (result.malformed.length) addFinding(findings, "high", "queue_json_corrupt", result.malformed.slice(0, 5).join(","));
-  if (result.statusMismatches.length) addFinding(findings, "medium", "queue_status_mismatch", result.statusMismatches.slice(0, 5).join(","));
+  if (result.malformed.length) addFinding(findings, "high", "queue_json_corrupt", result.malformed.slice(0, 5).join(","), { evidencePaths: result.malformed.slice(0, 20).map(path => join(root, path)) });
+  if (result.statusMismatches.length) addFinding(findings, "medium", "queue_status_mismatch", result.statusMismatches.slice(0, 5).join(","), { evidencePaths: result.statusMismatches.slice(0, 20).map(path => join(root, path)) });
   return result;
 }
 
@@ -1677,7 +1680,7 @@ export function observeGithubNativeFindings(options = {}) {
   ];
   const inventory = criticalPaths.map(path => {
     if (!existsSync(path)) {
-      addFinding(findings, "high", "critical_path_missing", path);
+      addFinding(findings, "high", "critical_path_missing", path, { evidencePath: path });
       return { path, present: false };
     }
     const buf = readFileSync(path);
@@ -1694,7 +1697,7 @@ export function observeGithubNativeFindings(options = {}) {
   if (unsupportedSourceFiles.length) {
     addFinding(findings, "high", "unsupported_source_syntax_scan",
       unsupportedSourceFiles.length + " TypeScript/JSX/component source file(s) are inventoried but not syntax-checked by the current scanner.",
-      { unsupportedSourceFiles: unsupportedSourceFiles.slice(0, 20),
+      { evidencePaths: unsupportedSourceFiles.slice(0, 20), unsupportedSourceFiles: unsupportedSourceFiles.slice(0, 20),
         unsupportedSourceFilesTruncated: Math.max(0, unsupportedSourceFiles.length - 20) });
   }
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
@@ -1723,7 +1726,7 @@ export function observeGithubNativeFindings(options = {}) {
       const queueEligibleTarget = /^(?:assets\/css|public\/css)\//i.test(check.path);
       addFinding(findings, "high", "css_structure_invalid",
         check.path + ": " + check.detail,
-        queueEligibleTarget ? { targetPath: check.path } : {});
+        { evidencePath: check.path, ...(queueEligibleTarget ? { targetPath: check.path } : {}) });
     }
   }
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, readSourceCached, onScanReadError);
@@ -1736,7 +1739,7 @@ export function observeGithubNativeFindings(options = {}) {
     // verifier can prove the exact malformed token; never authorize an AI patch here.
     addFinding(findings, "high", "html_structure_invalid",
       page.pagePath + ": " + page.count + " structural HTML error(s) require review",
-      { pagePath: page.pagePath, affectedCount: page.count,
+      { pagePath: page.pagePath, evidencePath: page.pagePath, affectedCount: page.count,
         structureErrors: Array.isArray(page.errors) ? page.errors.slice(0, 20) : [],
         manualReviewRequired: true });
   }
@@ -1819,8 +1822,8 @@ export function observeGithubNativeFindings(options = {}) {
           isAllowedDiagnosticSourcePath(sourcePath) ? "python_absolute_import_target_missing" : "protected_python_absolute_import_target_missing",
           sourcePath + " -> " + check.target,
           isAllowedDiagnosticSourcePath(sourcePath)
-            ? { targetPath: sourcePath, missingSpecifier: check.target }
-            : { missingSpecifier: check.target });
+            ? { targetPath: sourcePath, missingSpecifier: check.target, evidencePath: sourcePath }
+            : { missingSpecifier: check.target, evidencePath: sourcePath });
       }
       for (const check of inspectPythonRelativeImports(sourcePath, source)) {
         importChecks.push({ ...check, source: check.source || sourcePath });
@@ -1828,8 +1831,8 @@ export function observeGithubNativeFindings(options = {}) {
           isAllowedDiagnosticSourcePath(sourcePath) ? "python_relative_import_target_missing" : "protected_python_relative_import_target_missing",
           sourcePath + " -> " + check.target,
           isAllowedDiagnosticSourcePath(sourcePath)
-            ? { targetPath: sourcePath, missingSpecifier: check.target }
-            : { missingSpecifier: check.target });
+            ? { targetPath: sourcePath, missingSpecifier: check.target, evidencePath: sourcePath }
+            : { missingSpecifier: check.target, evidencePath: sourcePath });
       }
       continue;
     }
@@ -1878,13 +1881,13 @@ export function observeGithubNativeFindings(options = {}) {
   for (const check of jsonChecks) {
     if (!check.passed && check.reason === "invalid_json") {
       addFinding(findings, "high", "repository_json_invalid", check.path + ": " + check.detail,
-        isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {});
+        { evidencePath: check.path, ...(isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {}) });
     }
   }
   const workflowFiles = collectWorkflowFiles(onScanReadError, ".github/workflows", undefined, readSourceCached);
   const workflowYamlChecks = inspectWorkflowYamlSyntax(workflowFiles);
   for (const check of workflowYamlChecks) {
-    if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail);
+    if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail, { evidencePath: check.path });
   }
   const repairRunnerForWorkerGuard = existsSync("scripts/intelligence-github-native-repair-runner.mjs")
     ? readFileSync("scripts/intelligence-github-native-repair-runner.mjs", "utf8") : "";
@@ -1924,7 +1927,7 @@ export function observeGithubNativeFindings(options = {}) {
   });
 
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
-  if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
+  if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON", { evidencePath: "wrangler.jsonc" });
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
 
   const aiFunctionIndex = workerSource.indexOf("async function runIntelligenceAI");
@@ -1990,15 +1993,15 @@ export function observeGithubNativeFindings(options = {}) {
     });
   }
   if (cron.some(value => value === "* * * * *")) {
-    addFinding(findings, "high", "high_frequency_worker_cron", "Minute-level Worker cron can cause unnecessary external service and quota use");
+    addFinding(findings, "high", "high_frequency_worker_cron", "Minute-level Worker cron can cause unnecessary external service and quota use", { evidencePath: "wrangler.jsonc" });
   }
 
   const workflowPath = ".github/workflows/intelligence-github-native.yml";
   const workflow = existsSync(workflowPath) ? readFileSync(workflowPath, "utf8") : "";
   const workflowChecks = [];
   const workflowCheck = (name, passed, detail) => {
-    workflowChecks.push({ name, passed, detail: passed ? "ok" : detail });
-    if (!passed) addFinding(findings, "high", "github_native_workflow_invalid", name + ": " + detail);
+    workflowChecks.push({ name, path: workflowPath, passed, detail: passed ? "ok" : detail });
+    if (!passed) addFinding(findings, "high", "github_native_workflow_invalid", name + ": " + detail, { evidencePath: workflowPath });
   };
   const diagnosticsOnlyWorkflow =
     /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"true"/.test(workflow) &&
@@ -2049,7 +2052,7 @@ export function observeGithubNativeFindings(options = {}) {
     { name: "worker_ai_transport_is_quota_gated_and_d1_free", passed: /d1_required:\s*false/.test(runner) && ( /mission\.ai_required === true \|\| mission\.scope\?\.ai_patch_allowed === true/.test(runner) || (runner.includes("shouldUseGithubNativeRepairAI") && /const aiRequired = shouldUseGithubNativeRepairAI\(/.test(runner)) ) && runner.includes("generateGithubNativeAIProposal") && runner.includes("delete childEnv.MEHRAN_ORCHESTRATOR_TOKEN") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {
-    if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name);
+    if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name, { evidencePath: "scripts/intelligence-github-native-repair-runner.mjs" });
   }
 
 
@@ -2068,7 +2071,7 @@ export function observeGithubNativeFindings(options = {}) {
     { name: "critical_reserve_is_protected", passed: Number.isFinite(INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE) && INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE > 0 && INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE < INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP }
   ];
   for (const check of aiBudgetChecks) {
-    if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name);
+    if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name, { evidencePath: "scripts/intelligence-ai-budget-policy.mjs" });
   }
   operationalRisks.push(...inspectLegacyIndependenceConfiguration(wrangler, workerScheduledD1Usage, {
     routineInferenceBlocked: routineBudget.inferenceAllowed === false,
@@ -2085,7 +2088,7 @@ export function observeGithubNativeFindings(options = {}) {
   }
   for (const issue of taskQueueIntegrity.integrity_errors || []) {
     addFinding(findings, "high", "github_native_task_queue_integrity_failure",
-      issue.status + "/" + issue.name + ": " + issue.reason);
+      issue.status + "/" + issue.name + ": " + issue.reason, { evidencePath: "intelligence/github-native/tasks" });
   }
   const recentMissionFailures = readRecentGithubNativeFailures("intelligence/github-native/failed", {
     currentBaseSha: options.baseSha,
@@ -2095,16 +2098,16 @@ export function observeGithubNativeFindings(options = {}) {
   if (recentMissionFailures.inventoryTruncated) {
     addFinding(findings, "high", "failed_mission_inventory_truncated",
       "Failed mission inventory contains " + recentMissionFailures.recordsDiscovered +
-      " records; only the newest " + recentMissionFailures.recordsInspected + " were inspected.");
+      " records; only the newest " + recentMissionFailures.recordsInspected + " were inspected.", { evidencePath: "intelligence/github-native/failed" });
   }
   if (recentMissionFailures.recordsDiscovered === null) {
     addFinding(findings, "high", "failed_mission_inventory_unreadable",
-      "Failed mission inventory could not be listed; historical failure diagnosis is incomplete.");
+      "Failed mission inventory could not be listed; historical failure diagnosis is incomplete.", { evidencePath: "intelligence/github-native/failed" });
   }
   if (scanReadErrors.length) {
     addFinding(findings, "high", "repository_scan_incomplete",
       scanReadErrors.length + " repository file/directory read operation(s) failed; affected checks are incomplete.",
-      { scanReadErrors: scanReadErrors.slice(0, 20), scanReadErrorsTruncated: Math.max(0, scanReadErrors.length - 20) });
+      { evidencePaths: scanReadErrors.slice(0, 20).map(item => item.path), scanReadErrors: scanReadErrors.slice(0, 20), scanReadErrorsTruncated: Math.max(0, scanReadErrors.length - 20) });
   }
   const independence = {
     d1RequiredForThisTick: false,
