@@ -219,3 +219,20 @@ test("does not truncate validated evidence-only paths", () => {
   assert.equal(groups[0].evidencePaths.length, 90);
   assert.deepEqual(groups[0].evidencePaths, [...paths].sort());
 });
+
+
+test("groups D1 runtime failures by safe class without changing the repair failure code", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "unclassified_repair_failure",
+    repairFailureClass: "d1_internal_error",
+    severity: "medium",
+    targetPath: "scripts/intelligence-github-native-task-queue.mjs"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].rootCauseKey, "d1_runtime");
+  assert.deepEqual(groups[0].failureCodes, ["unclassified_repair_failure"]);
+  assert.deepEqual(groups[0].repairFailureClasses, ["d1_internal_error"]);
+  assert.equal(groups[0].findingTargets[0].failureCode, "unclassified_repair_failure");
+  assert.equal(groups[0].findingTargets[0].repairFailureClass, undefined);
+});
