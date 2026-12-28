@@ -120,7 +120,7 @@ test("root-cause evidence retains expanded HTTP service and resource failure lin
     "vitest not found in workspace"
   ];
   const result = buildRootCauseFailureEvidence({
-    output: signals.join("\\n"),
+    output: signals.join("\n"),
     failureClass: "environment_service",
     failureClasses: ["environment_service", "environment_http_gateway", "environment_resource", "environment_dependency_registry"],
     total: 1, failed: 1, root
