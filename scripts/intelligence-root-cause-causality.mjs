@@ -5,7 +5,7 @@ const SHA256 = /^[a-f0-9]{64}$/;
 const STACK_FRAME_LINE = /^\s*(?:at .+\.(?:mjs|js|cjs|py):\d+:\d+|File ".*", line \d+)/i;
 const FAILURE_CLASS = /^[a-z][a-z0-9_]{0,63}$/;
 const SOURCE_EXTENSION = /\.(?:mjs|js|cjs|py)$/i;
-const RELEVANT_LINE = /(?:^\s*not ok \d+\b|AssertionError|ERR_ASSERTION|SyntaxError|ReferenceError|TypeError|ModuleNotFoundError|ImportError|Traceback|^\s*File ".*", line \d+|^\s*(?:E|F)\s|^FAILED \(|^ERROR:|^FAIL:|Expected:|Actual:|expected:|actual:|^\s*at .+\.(?:mjs|js|cjs|py):\d+:\d+)/i;
+const RELEVANT_LINE = /(?:^\s*not ok \d+\b|AssertionError|ERR_ASSERTION|SyntaxError|ReferenceError|TypeError|ModuleNotFoundError|ImportError|Traceback|^\s*File ".*", line \d+|^\s*(?:E|F)\s|^FAILED \(|^ERROR:|^FAIL:|Expected:|Actual:|expected:|actual:|ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|fetch failed|network error|socket hang up|TLS handshake|HTTP\s?(?:429|502|503|504)|rate.?limit|too many requests|EACCES|EPERM|permission denied|operation not permitted|ENOMEM|out of memory|no space left on device|docker daemon|container runtime|^\s*at .+\.(?:mjs|js|cjs|py):\d+:\d+)/i;
 
 function sha256(value) {
   return createHash("sha256").update(value, "utf8").digest("hex");
