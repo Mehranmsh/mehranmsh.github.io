@@ -2271,3 +2271,31 @@ test("scheduled Worker D1 inventory retains exact read-only callsite evidence", 
   assert.equal(unguarded.schedulingDisabled, false);
   assert.equal(unguarded.firstD1Line, 3);
 });
+
+
+test("task-claim D1 inventory preserves stage, SQL operation, table, and line without SQL text", async () => {
+  const { inspectWorkerTaskClaimD1Usage } = await import("./intelligence-github-native-tick.mjs");
+  const source = [
+    'if (path === "/agent/v1/tasks/next" && method === "GET") {',
+    '  let diagnosticStage = "validate_claim_mode";',
+    '  diagnosticStage = "recover_expired_max_attempts_select";',
+    '  const rows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("SELECT id FROM intelligence_tasks WHERE status=\'in_progress\'").all());',
+    '  diagnosticStage = "recover_expired_max_attempts_update";',
+    '  await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("UPDATE intelligence_tasks SET status=\'blocked\' WHERE id=?").bind("id").run());',
+    "} catch (err) {",
+    '  diagnosticStage = "unknown";',
+    "}"
+  ].join("\n");
+  const result = inspectWorkerTaskClaimD1Usage(source);
+  assert.equal(result.routePresent, true);
+  assert.equal(result.referencesD1, true);
+  assert.equal(result.routeOperation, "task_claim");
+  assert.equal(result.firstD1Line, 4);
+  assert.equal(result.guardedByLegacySchedulerFlag, false);
+  assert.deepEqual(result.d1CallSites, [
+    { stage: "recover_expired_max_attempts_select", operation: "select", table: "intelligence_tasks", line: 4 },
+    { stage: "recover_expired_max_attempts_update", operation: "update", table: "intelligence_tasks", line: 6 }
+  ]);
+  assert.equal(JSON.stringify(result).includes("SELECT id"), false);
+  assert.equal(JSON.stringify(result).includes("UPDATE intelligence_tasks"), false);
+});
