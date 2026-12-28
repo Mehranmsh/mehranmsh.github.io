@@ -37,7 +37,7 @@ export function groupDiagnosticFindings(findings = []) {
     const rule = RULES.find(item => item.match(classificationCode));
     const key = rule?.key || "finding:" + classificationCode;
     const label = rule?.label || "Unclassified diagnostic: " + classificationCode;
-    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), failureCodes: new Set(), affectedTargets: new Set(), evidencePaths: new Set(), evidencePathsTruncated: 0, findingTargets: [] });
+    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), failureCodes: new Set(), affectedTargets: new Set(), evidencePaths: new Set(), findingTargets: [] });
     const group = groups.get(key);
     group.count += 1;
     group.findingCodes.add(code);
@@ -48,8 +48,7 @@ export function groupDiagnosticFindings(findings = []) {
     ];
     for (const path of evidencePaths) {
       if (!isSafeDiagnosticEvidencePath(path) || group.evidencePaths.has(path)) continue;
-      if (group.evidencePaths.size < 80) group.evidencePaths.add(path);
-      else group.evidencePathsTruncated += 1;
+      group.evidencePaths.add(path);
     }
     const severity = typeof finding.severity === "string" ? finding.severity.toLowerCase() : "info";
     if ((severityRank[severity] ?? 0) > (severityRank[group.maxSeverity] ?? 0)) group.maxSeverity = severityRank[severity] === undefined ? "info" : severity;
@@ -111,7 +110,6 @@ export function groupDiagnosticFindings(findings = []) {
     // beyond an arbitrary display cap before the repair bridge evaluates it.
     affectedTargets: [...group.affectedTargets].sort(),
     ...(group.evidencePaths.size ? { evidencePaths: [...group.evidencePaths].sort() } : {}),
-    ...(group.evidencePathsTruncated ? { evidencePathsTruncated: group.evidencePathsTruncated } : {}),
     ...(group.findingTargets.length ? { findingTargets: group.findingTargets
       .sort((a, b) => a.code.localeCompare(b.code) ||
         (a.targetKind || "").localeCompare(b.targetKind || "") || a.targetPath.localeCompare(b.targetPath))
