@@ -1160,6 +1160,36 @@ export function collectWorkflowFiles(
   return files;
 }
 
+/** Inventory every repository YAML configuration, not only Actions workflows. */
+export function collectRepositoryYamlFiles(
+  onReadError,
+  readSource = path => readFileSync(path, "utf8")
+) {
+  const found = [];
+  const ignored = new Set([
+    ".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor",
+    ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel",
+    "build", "target", "out"
+  ]);
+  const visit = path => {
+    let entries = [];
+    try { entries = readdirSync(path, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, path, "readdir_yaml_directory", error); return; }
+    for (const entry of entries) {
+      if (entry.isDirectory() && ignored.has(entry.name)) continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile() && /\\.ya?ml$/i.test(entry.name)) {
+        try { found.push({ path: child, source: readSource(child) }); }
+        catch (error) { noteScanReadError(onReadError, child, "read_yaml_source", error); }
+      }
+    }
+  };
+  visit(".");
+  return [...new Map(found.map(item => [item.path, item])).values()]
+    .sort((left, right) => left.path.localeCompare(right.path));
+}
+
 function collectRepositoryJsonFiles(onReadError) {
   const found = [];
   const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
@@ -2036,6 +2066,12 @@ export function observeGithubNativeFindings(options = {}) {
         { evidencePath: check.path, ...(isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {}) });
     }
   }
+  const repositoryYamlFiles = collectRepositoryYamlFiles(onScanReadError, readSourceCached);
+  const repositoryYamlChecks = inspectWorkflowYamlSyntax(repositoryYamlFiles);
+  for (const check of repositoryYamlChecks) {
+    if (!check.passed) addFinding(findings, "high", "repository_yaml_invalid",
+      check.path + ": " + check.detail, { evidencePath: check.path });
+  }
   const workflowFiles = collectWorkflowFiles(onScanReadError, ".github/workflows", undefined, readSourceCached);
   const workflowYamlChecks = inspectWorkflowYamlSyntax(workflowFiles);
   for (const check of workflowYamlChecks) {
@@ -2288,7 +2324,7 @@ export function observeGithubNativeFindings(options = {}) {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, unsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: unsupportedSourceFiles.length, unsupportedSourceFileSamples: unsupportedSourceFiles.slice(0, 20), truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
+  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, unsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: unsupportedSourceFiles.length, unsupportedSourceFileSamples: unsupportedSourceFiles.slice(0, 20), truncated: sourceScanTruncated }, repositoryYamlScan: { filesDiscovered: repositoryYamlFiles.length, filesChecked: repositoryYamlChecks.length, invalidFiles: repositoryYamlChecks.filter(item => !item.passed).length }, repositoryYamlChecks, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
     externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, workerScheduledD1Usage, workerTaskClaimD1Usage, workflowRouting, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
