@@ -355,7 +355,7 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
     "Use await/assert.rejects for async and assert.throws only for sync.",
     "Use only Node's node:assert/strict API; never Chai/Jest/Mocha/expect/assert.notOk.",
     "For negative checks use assert.ok(!condition) or assert.equal(condition, false).",
-    "Never weaken, delete, skip, or smoke-test meaningful assertions. If source is defective, keep the failing assertion; return a complete Node test file."
+    "Keep meaningful assertions; never weaken, delete, skip, or smoke-test them. If source is defective, keep the failing assertion; return a complete Node test file."
   ].join(" ");
   const prefix = [
     failureDetails ? "Observed failures: " + failureDetails : "",
