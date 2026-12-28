@@ -1399,3 +1399,36 @@ test("routes unknown failed-check codes with exact test evidence into read-only 
   assert.equal(result.failures[0].failedChecks.includes("unclassified_test_failure"), true);
   assert.equal(JSON.stringify(result).includes("new_unmapped_test_runner_check"), false);
 });
+
+
+test("retains safe D1 failure class and recovery stage on read-only mission findings", () => {
+  const mission = {
+    id: "d1-recovery-stage",
+    status: "failed",
+    base_sha: "a".repeat(40),
+    created_at: "2026-12-27T10:00:00.000Z",
+    scope: { patch_target_path: "scripts/intelligence-github-native-task-queue.mjs" },
+    outcome: {
+      success: false,
+      error: {
+        code: "d1_internal_error",
+        message: "stage=recover_expired_max_attempts operation=task_claim private-detail"
+      }
+    }
+  };
+  const result = readRecentGithubNativeFailures("failed", {
+    nowMs: Date.parse("2026-12-27T11:00:00.000Z"),
+    currentBaseSha: "a".repeat(40),
+    pathExists: () => true,
+    readDirectory: () => ["d1-recovery-stage.json"],
+    readSource: () => JSON.stringify(mission)
+  });
+  const finding = result.findings.find(item => item.failureCode === "unclassified_repair_failure");
+  assert.equal(finding?.repairFailureClass, "d1_internal_error");
+  assert.deepEqual(finding?.repairFailureClasses, ["d1_internal_error"]);
+  assert.deepEqual(finding?.repairFailureContext, {
+    stage: "recover_expired_max_attempts", operation: "task_claim"
+  });
+  assert.equal(finding?.failureCode, "unclassified_repair_failure");
+  assert.equal(JSON.stringify(result).includes("private-detail"), false);
+});
