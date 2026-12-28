@@ -2305,7 +2305,8 @@ test("task-claim D1 inventory preserves stage, SQL operation, table, and line wi
   assert.deepEqual(result.errorClassification, {
     d1InternalErrorMapped: true,
     logsErrorMessage: true,
-    errorLogMessageCap: 300
+    errorLogMessageCap: 300,
+    errorLogLine: 8
   });
   assert.deepEqual(result.retryPolicy, {
     defaultMaxAttempts: 3,
