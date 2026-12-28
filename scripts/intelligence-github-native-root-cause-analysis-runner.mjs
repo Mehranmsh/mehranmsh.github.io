@@ -6,11 +6,10 @@ import { importedLocalPythonPaths } from "./intelligence-python-import-resolutio
 import { importedLocalJavaScriptPaths } from "./intelligence-javascript-import-resolution.mjs";
 import { relative, resolve } from "node:path";
 
-const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/;
 const SOURCE_PATH = /^(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css)|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)$/;
 
 function sha256(value) { return createHash("sha256").update(value, "utf8").digest("hex"); }
-function isTestPath(path) { return TEST_PATH.test(path) || /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/i.test(path); }
+function isTestPath(path) { return isSupportedGithubNativeRootCauseTestPath(path) || /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/i.test(path); }
 function safeAbsolutePath(root, path) {
   if (typeof path !== "string" || !SOURCE_PATH.test(path) || path.split("/").some(part => !part || part === "." || part === "..")) return null;
   const absolute = resolve(root, path);
