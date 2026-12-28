@@ -1931,7 +1931,7 @@ test("root-cause runner requires and includes an explicitly paired same-SHA sour
   assert.match(runner, /exact_source_target_identity_unavailable/);
   assert.match(runner, /collectBoundedDependencyPaths/);
   assert.match(runner, /sourceCandidatePaths\.length > 40/);
-  assert.match(runner, /maxPaths: Math\.max\(0, 41 - files\.length\)/);
+  assert.match(runner, /maxPaths: Math\.max\(0, 81 - files\.length\)/);
   assert.match(runner, /maxPending: 160/);
   assert.match(runner, /if \(files\.length > 81\)/);
   assert.match(runner, /if \(!dependencyGraph\.complete\)/);
