@@ -39,6 +39,25 @@ test("resolves extensionless files and directory index modules across import for
 });
 
 
+test("resolves extensionless TypeScript and JSX imports", () => {
+  const root = mkdtempSync(resolve(tmpdir(), "mehran-js-ts-import-resolution-"));
+  try {
+    mkdirSync(resolve(root, "scripts"), { recursive: true });
+    mkdirSync(resolve(root, "modules"), { recursive: true });
+    writeFileSync(resolve(root, "modules", "typed-module.ts"), "export const typed = true;\n");
+    writeFileSync(resolve(root, "modules", "view.tsx"), "export const View = () => null;\n");
+    const result = importedLocalJavaScriptPaths(
+      root, "scripts/self.mjs",
+      "import { typed } from '../modules/typed-module';\\nimport { View } from '../modules/view';",
+      path => existsSync(resolve(root, path))
+    );
+    assert.deepEqual(result, ["modules/typed-module.ts", "modules/view.tsx"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
 test("flags computed and composed dynamic imports as unresolved evidence", () => {
   assert.equal(hasUnresolvedDynamicJavaScriptImports([
     "import(moduleName);",
