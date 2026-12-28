@@ -35,7 +35,7 @@ function safeFailedChecks(mission) {
     : Array.isArray(mission?.outcome?.checks)
       ? mission.outcome.checks.filter(item => item?.passed === false).map(item => item.name)
       : [];
-  const mappedChecks = values.slice(0, 30).flatMap(value => {
+  const mappedChecks = values.flatMap(value => {
     if (typeof value !== "string") return [];
     if (value.startsWith("path_exists:")) {
       const path = value.slice("path_exists:".length);
@@ -141,26 +141,32 @@ function classifyRepairFailure(error) {
   return rules.find(([, pattern]) => pattern.test(text))?.[0] || null;
 }
 
-function classifyIsolatedTestFailure(evidence, fallbackClass) {
+function classifyIsolatedTestFailureClasses(evidence, fallbackClass) {
   const text = [evidence?.stderrTail, evidence?.stdoutTail]
     .filter(value => typeof value === "string").join("\\n").slice(-4000);
-  // Infrastructure signatures are classified before source-level failures.
-  // This prevents transient runner/network/host faults from being treated as patchable code defects.
-  if (/ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|fetch failed|network error|socket hang up|TLS handshake|CERT_HAS_EXPIRED/i.test(text)) return "environment_network";
-  if (/ENOTFOUND|EAI_AGAIN|DNS lookup|temporary failure in name resolution/i.test(text)) return "environment_dns";
-  if (/HTTP\s?(?:429|502|503|504)|rate.?limit|too many requests|secondary rate limit|API rate limit/i.test(text)) return "environment_rate_limit";
-  if (/EACCES|EPERM|permission denied|operation not permitted|read-only file system/i.test(text)) return "environment_permission";
-  if (/out of memory|ENOMEM|heap out of memory|JavaScript heap|resource temporarily unavailable|no space left on device/i.test(text)) return "environment_resource";
-  if (/docker daemon|cannot connect to the docker|container runtime|runner image .* unavailable|failed to start.*container/i.test(text)) return "environment_container";
-  if (/does not provide an export named|has no exported member|not exported by/i.test(text)) return "module_export_mismatch";
-  if (/ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(text)) return "module_resolution";
-  if (/SyntaxError|ERR_PARSE/i.test(text)) return "syntax";
-  if (/AssertionError|ERR_ASSERTION/i.test(text)) return "assertion";
-  if (/ReferenceError:\s*(?:describe|it|test|expect)\s+is not defined/i.test(text)) return "test_framework_import_missing";
-  if (/TypeError/i.test(text)) return "type_error";
-  if (/ReferenceError/i.test(text)) return "reference_error";
-  if (/TimeoutError|timed? out/i.test(text)) return "timeout";
-  return fallbackClass;
+  // Preserve every independently observed cause. The first item remains the
+  // conservative primary classification; infrastructure causes stay first.
+  const rules = [
+    ["environment_network", /ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|fetch failed|network error|socket hang up|TLS handshake|CERT_HAS_EXPIRED/i],
+    ["environment_dns", /ENOTFOUND|EAI_AGAIN|DNS lookup|temporary failure in name resolution/i],
+    ["environment_rate_limit", /HTTP\s?429|rate.?limit|too many requests|secondary rate limit|API rate limit/i],
+    ["environment_http_gateway", /HTTP\s?(?:502|503|504)|bad gateway|service unavailable|gateway timeout/i],
+    ["environment_permission", /EACCES|EPERM|permission denied|operation not permitted|read-only file system/i],
+    ["environment_resource", /out of memory|ENOMEM|heap out of memory|JavaScript heap|resource temporarily unavailable|no space left on device/i],
+    ["environment_container", /docker daemon|cannot connect to the docker|container runtime|runner image .* unavailable|failed to start.*container/i],
+    ["module_export_mismatch", /does not provide an export named|has no exported member|not exported by/i],
+    ["module_resolution", /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i],
+    ["syntax", /SyntaxError|ERR_PARSE/i],
+    ["assertion", /AssertionError|ERR_ASSERTION/i],
+    ["test_framework_import_missing", /ReferenceError:\s*(?:describe|it|test|expect)\s+is not defined/i],
+    ["type_error", /TypeError/i],
+    ["reference_error", /ReferenceError/i],
+    ["timeout", /TimeoutError|timed? out/i]
+  ];
+  const matched = rules.filter(([, pattern]) => pattern.test(text)).map(([code]) => code);
+  if (typeof fallbackClass === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(fallbackClass) &&
+      !matched.includes(fallbackClass)) matched.push(fallbackClass);
+  return matched.length ? matched : [];
 }
 
 function safeFailureEvidence(mission) {
@@ -171,7 +177,7 @@ function safeFailureEvidence(mission) {
   // Failure class is untrusted mission data: expose only a known taxonomy value.
   const allowedFailureClasses = new Set([
     "module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout",
-    "environment_network", "environment_dns", "environment_rate_limit", "environment_permission", "environment_resource", "environment_container",
+    "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container",
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
@@ -205,8 +211,9 @@ function safeFailureEvidence(mission) {
     ? outcome.failure_evidence : embeddedFailure;
   const fallbackFailureClass = allowedFailureClasses.has(isolated?.failureClass)
     ? isolated.failureClass : null;
-  const isolatedFailureClass = isolated
-    ? classifyIsolatedTestFailure(isolated, fallbackFailureClass) : null;
+  const isolatedFailureClasses = isolated
+    ? classifyIsolatedTestFailureClasses(isolated, fallbackFailureClass) : [];
+  const isolatedFailureClass = isolatedFailureClasses[0] || null;
   const isolatedSummary = isolated?.summary && typeof isolated.summary === "object"
     ? {
         total: Number.isSafeInteger(isolated.summary.total) ? isolated.summary.total : 0,
@@ -282,6 +289,7 @@ function safeFailureEvidence(mission) {
   })();
   const isolatedTestFailure = isolatedFailureClass ? {
     failureClass: isolatedFailureClass,
+    failureClasses: isolatedFailureClasses,
     exitCode: Number.isInteger(isolated.exitCode) ? isolated.exitCode : 1,
     valid: isolated.valid === true,
     passed: isolated.passed === true,

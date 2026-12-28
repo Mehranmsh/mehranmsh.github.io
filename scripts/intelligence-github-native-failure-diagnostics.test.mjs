@@ -546,7 +546,7 @@ test("consumes structured isolated test failure evidence without exposing raw ou
     failedChecks: ["isolated_test_authoring_failed"],
     failureClass: "assertion",
     isolatedTestFailure: {
-      failureClass: "assertion", exitCode: 1, valid: true, passed: false,
+      failureClass: "assertion", failureClasses: ["assertion"], exitCode: 1, valid: true, passed: false,
       summary: { total: 3, passed: 2, failed: 1 }, failedTestCount: 2
     }
   });
@@ -608,7 +608,9 @@ test("classifies infrastructure failures from isolated test output without expos
     ["Error: ECONNRESET private endpoint", "environment_network"],
     ["getaddrinfo ENOTFOUND private-registry", "environment_dns"],
     ["HTTP 429 Too Many Requests private quota", "environment_rate_limit"],
-    ["HTTP 503 Service Unavailable private gateway", "environment_rate_limit"],
+    ["HTTP 502 Bad Gateway private proxy", "environment_http_gateway"],
+    ["HTTP 503 Service Unavailable private gateway", "environment_http_gateway"],
+    ["HTTP 504 Gateway Timeout private proxy", "environment_http_gateway"],
     ["EACCES: permission denied, private workspace path", "environment_permission"],
     ["FATAL ERROR: JavaScript heap out of memory", "environment_resource"],
     ["Cannot connect to the Docker daemon at private socket", "environment_container"]
@@ -634,6 +636,42 @@ test("classifies infrastructure failures from isolated test output without expos
     assert.equal(result.failures[0].isolatedTestFailure.failureClass, expected);
     assert.equal(JSON.stringify(result).includes("private"), false);
   }
+});
+
+test("preserves multiple independent failure causes without exposing raw output", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "multicause1",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "test_failure_unclassified",
+          summary: { total: 2, passed: 0, failed: 2 },
+          stderrTail: "HTTP 503 Service Unavailable; ECONNRESET; AssertionError: expected value; private token"
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+  assert.equal(result.failures[0].failureClass, "environment_network");
+  assert.deepEqual(result.failures[0].isolatedTestFailure.failureClasses, [
+    "environment_network", "environment_http_gateway", "assertion", "test_failure_unclassified"
+  ]);
+  assert.equal(JSON.stringify(result).includes("private token"), false);
+});
+
+test("does not silently discard recognized failures after the thirtieth failed check", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "manychecks1",
+      created_at: "2026-12-28T10:00:00.000Z",
+      outcome: {
+        failed_checks: [...Array(30).fill("unrecognized_private_check"), "action_dispatch:run_repository_tests"]
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+  assert.deepEqual(result.failures[0].failedChecks, ["repository_tests_failed"]);
 });
 
 test("retains an allowlisted failed test target and non-generic mission id", () => {
