@@ -184,7 +184,8 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
     ? ["none"]
     : classifyIsolatedTestFailureClasses({ stderrTail: output }, fallbackFailureClass);
   const failureClass = failureClasses[0] || fallbackFailureClass;
-  const safeOutput = output.slice(-6000)
+  const outputTruncated = output.length > 3500;
+  const safeOutput = output.slice(-3500)
     .replace(/(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
     .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
     .replace(/(token|secret|password)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[redacted]");
@@ -198,6 +199,7 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
     runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null,
     ...(status === "test_failure_reproduced" ? {
       outputExcerpt: safeOutput,
+      outputTruncated,
       failureDetails
     } : {}) };
   return { status, checks: [check], ...(status === "inconclusive" ? {

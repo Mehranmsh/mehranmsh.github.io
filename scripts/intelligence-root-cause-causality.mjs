@@ -45,7 +45,71 @@ function extractFrames(output, root) {
     if (!path || !Number.isSafeInteger(line) || line < 1) continue;
     found.set(path + ":" + line + ":0", { path, line, column: 0 });
   }
-  return [...found.values()].slice(0, 40);
+  const frames = [...found.values()];
+  return frames.length > 40 ? null : frames;
+}
+
+
+/**
+ * Collect a bounded, cycle-safe dependency graph. Any dropped node or resolver
+ * failure marks the graph incomplete so callers cannot present partial evidence
+ * as a complete root-cause analysis.
+ */
+export function collectBoundedDependencyPaths({
+  seedPaths, resolveDependencies, maxPaths = 11, maxPending = 40
+} = {}) {
+  if (!Array.isArray(seedPaths) || seedPaths.length < 1 ||
+      !seedPaths.every(path => typeof path === "string" && path.length > 0) ||
+      typeof resolveDependencies !== "function" ||
+      !Number.isSafeInteger(maxPaths) || maxPaths < 0 || maxPaths > 200 ||
+      !Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 200) {
+    return { paths: [], complete: false, reason: "invalid_dependency_graph_input" };
+  }
+  const visited = new Set(seedPaths);
+  const queued = new Set();
+  const pending = [];
+  const paths = [];
+  let overflow = false;
+  let resolutionFailed = false;
+  const enqueue = children => {
+    if (!Array.isArray(children)) {
+      resolutionFailed = true;
+      return;
+    }
+    for (const child of children) {
+      if (typeof child !== "string" || child.length < 1) {
+        resolutionFailed = true;
+        continue;
+      }
+      if (visited.has(child) || queued.has(child)) continue;
+      if (pending.length >= maxPending) {
+        overflow = true;
+        continue;
+      }
+      pending.push(child);
+      queued.add(child);
+    }
+  };
+  for (const seed of seedPaths) {
+    try { enqueue(resolveDependencies(seed)); }
+    catch { resolutionFailed = true; }
+  }
+  while (pending.length && paths.length < maxPaths) {
+    const next = pending.shift();
+    queued.delete(next);
+    if (visited.has(next)) continue;
+    visited.add(next);
+    paths.push(next);
+    try { enqueue(resolveDependencies(next)); }
+    catch { resolutionFailed = true; }
+  }
+  if (pending.length) overflow = true;
+  return {
+    paths,
+    complete: !overflow && !resolutionFailed,
+    ...(overflow ? { reason: "dependency_graph_limit_reached" } : {}),
+    ...(resolutionFailed ? { resolverFailed: true } : {})
+  };
 }
 
 export function buildRootCauseFailureEvidence({
@@ -63,10 +127,10 @@ export function buildRootCauseFailureEvidence({
     .split(/\r?\n/)
     .map(line => line.trimEnd())
     .filter(line => RELEVANT_LINE.test(line))
-    .map(line => line.slice(0, 500))
-    .slice(0, 40);
-  if (!normalized.length) return null;
+    .map(line => line.slice(0, 500));
+  if (!normalized.length || normalized.length > 40) return null;
   const frames = extractFrames(output, root);
+  if (!frames) return null;
   const signatureLines = normalized.filter(line => !STACK_FRAME_LINE.test(line));
   if (!signatureLines.length) return null;
   const signature = JSON.stringify({ failureClass, total, failed, lines: signatureLines });

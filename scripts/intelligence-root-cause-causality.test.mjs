@@ -2,7 +2,7 @@ import test from "node:test";
 import { isSupportedGithubNativeRootCauseTestPath, createGithubNativeRootCauseCacheKey } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { buildRootCauseFailureEvidence, evaluateRootCauseCausality, validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { buildRootCauseFailureEvidence, collectBoundedDependencyPaths, evaluateRootCauseCausality, validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
 const root = "/workspace/repo";
 const candidatePath = "scripts/runtime.mjs";
@@ -19,12 +19,86 @@ function evidence(overrides = {}) {
   });
 }
 
+
+test("dependency graph traversal is cycle-safe and visits each node once", () => {
+  const graph = {
+    "scripts/a.mjs": ["scripts/b.mjs", "scripts/c.mjs"],
+    "scripts/b.mjs": ["scripts/a.mjs", "scripts/d.mjs"],
+    "scripts/c.mjs": ["scripts/d.mjs"],
+    "scripts/d.mjs": ["scripts/a.mjs"]
+  };
+  const result = collectBoundedDependencyPaths({
+    seedPaths: ["scripts/a.mjs"],
+    resolveDependencies: path => graph[path] || []
+  });
+  assert.equal(result.complete, true);
+  assert.deepEqual(result.paths, ["scripts/b.mjs", "scripts/c.mjs", "scripts/d.mjs"]);
+});
+
+test("dependency graph traversal reports incomplete when pending-node bound is exceeded", () => {
+  const children = Array.from({ length: 41 }, (_, index) => "scripts/module-" + index + ".mjs");
+  const result = collectBoundedDependencyPaths({
+    seedPaths: ["scripts/root.mjs"],
+    resolveDependencies: path => path === "scripts/root.mjs" ? children : [],
+    maxPaths: 40,
+    maxPending: 40
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "dependency_graph_limit_reached");
+  assert.equal(result.paths.length, 40);
+});
+
+test("dependency graph traversal reports incomplete when node bound leaves queued dependencies", () => {
+  const graph = {
+    "scripts/root.mjs": ["scripts/a.mjs", "scripts/b.mjs"],
+    "scripts/a.mjs": ["scripts/c.mjs"]
+  };
+  const result = collectBoundedDependencyPaths({
+    seedPaths: ["scripts/root.mjs"],
+    resolveDependencies: path => graph[path] || [],
+    maxPaths: 1
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "dependency_graph_limit_reached");
+  assert.deepEqual(result.paths, ["scripts/a.mjs"]);
+});
+
+test("dependency graph traversal reports resolver failures instead of claiming completeness", () => {
+  const result = collectBoundedDependencyPaths({
+    seedPaths: ["scripts/root.mjs"],
+    resolveDependencies: () => { throw new Error("resolver failed"); }
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.resolverFailed, true);
+});
+
 test("failure evidence stores a stable signature and normalized repository stack frames", () => {
   const result = evidence();
   assert.equal(validateRootCauseFailureEvidence(result), true);
   assert.match(result.signatureSha256, /^[a-f0-9]{64}$/);
   assert.ok(result.frames.some(frame => frame.path === candidatePath && frame.line === 42));
   assert.ok(result.frames.some(frame => frame.path === "scripts/runtime.test.mjs" && frame.line === 18));
+});
+
+
+test("failure evidence rejects logs with more relevant lines than the bounded excerpt can preserve", () => {
+  const output = Array.from({ length: 41 }, (_, index) =>
+    "AssertionError: failure signal " + index).join("\n");
+  assert.equal(buildRootCauseFailureEvidence({
+    output, failureClass: "assertion", total: 1, failed: 1, root
+  }), null);
+});
+
+test("failure evidence rejects stack traces whose frame count exceeds the evidence bound", () => {
+  const output = [
+    "not ok 1 - excessive stack",
+    "  error: AssertionError: failed",
+    ...Array.from({ length: 41 }, (_, index) =>
+      "    at run (/workspace/repo/scripts/runtime.mjs:" + (index + 1) + ":1)")
+  ].join("\n");
+  assert.equal(buildRootCauseFailureEvidence({
+    output, failureClass: "assertion", total: 1, failed: 1, root
+  }), null);
 });
 
 test("retains infrastructure failure signatures even when no source stack frame exists", () => {

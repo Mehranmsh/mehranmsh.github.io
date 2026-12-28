@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import test from "node:test";
-import { importedLocalJavaScriptPaths } from "./intelligence-javascript-import-resolution.mjs";
+import { importedLocalJavaScriptPaths, hasUnresolvedDynamicJavaScriptImports } from "./intelligence-javascript-import-resolution.mjs";
 
 test("resolves extensionless files and directory index modules across import forms", () => {
   const root = mkdtempSync(resolve(tmpdir(), "mehran-js-import-resolution-"));
@@ -38,6 +38,20 @@ test("resolves extensionless files and directory index modules across import for
   }
 });
 
+
+test("flags computed and composed dynamic imports as unresolved evidence", () => {
+  assert.equal(hasUnresolvedDynamicJavaScriptImports([
+    "import(moduleName);",
+    "require(buildName());",
+    'import("./modules/" + moduleName);',
+    "import(`./modules/\u0024{name}.mjs`);"
+  ].join("\n")), true);
+  assert.equal(hasUnresolvedDynamicJavaScriptImports([
+    'import("./modules/known.mjs");',
+    'require("./legacy.cjs");'
+  ].join("\n")), false);
+});
+
 test("rejects traversal and non-relative package specifiers", () => {
   const root = mkdtempSync(resolve(tmpdir(), "mehran-js-import-boundary-"));
   try {
@@ -62,5 +76,7 @@ test("rejects traversal and non-relative package specifiers", () => {
 test("root-cause runner uses the safe JavaScript resolver for every graph depth", () => {
   const runner = readFileSync(new URL("./intelligence-github-native-root-cause-analysis-runner.mjs", import.meta.url), "utf8");
   assert.equal(runner.includes("importedLocalPaths"), false);
-  assert.ok((runner.match(/importedLocalJavaScriptPaths/g) || []).length >= 3);
+  assert.ok((runner.match(/importedLocalJavaScriptPaths/g) || []).length >= 2);
+  assert.match(runner, /collectBoundedDependencyPaths/);
+  assert.match(runner, /resolveDependencies: path =>/);
 });

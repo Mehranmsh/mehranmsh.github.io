@@ -1877,8 +1877,9 @@ test("root-cause runner requires and includes an explicitly paired same-SHA sour
   const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
   assert.match(runner, /const sourceTargetPath = diagnostic\?\.sourceTargetPath/);
   assert.match(runner, /exact_source_target_identity_unavailable/);
-  assert.match(runner, /files\.push\(sourceFile\)/);
-  assert.match(runner, /files\.length < 12/);
+  assert.match(runner, /collectBoundedDependencyPaths/);
+  assert.match(runner, /maxPaths: Math\.max\(0, 12 - files\.length\)/);
+  assert.match(runner, /if \(!dependencyGraph\.complete\)/);
 });
 
 test("root-cause evidence excerpts preserve original source line numbers", () => {
