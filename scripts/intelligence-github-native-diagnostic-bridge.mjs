@@ -144,7 +144,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
             (repairFailureCandidate.failureCodes.length === 1 &&
               repairFailureCandidate.failureCodes[0] === failureCode)) &&
           typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-          /\.(?:mjs|js|cjs|py)$/.test(item.targetPath) &&
+          /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(item.targetPath) &&
           !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
           !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))?.targetPath
       : undefined;
