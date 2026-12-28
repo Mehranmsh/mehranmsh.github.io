@@ -292,8 +292,9 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
       d1CallSites: []
     };
   }
+  const routeEndMarker = source.indexOf("const checkpointMatch = path.match", routeStart);
+  const routeEnd = routeEndMarker >= 0 ? routeEndMarker : source.length;
   const catchStart = source.indexOf("} catch (err) {", routeStart);
-  const routeEnd = catchStart >= 0 ? (() => { const marker = source.indexOf("const checkpointMatch = path.match", catchStart); return marker >= 0 ? marker : source.length; })() : source.length;
   const routeSource = source.slice(routeStart, catchStart >= 0 ? catchStart : routeEnd);
   const routeCatchSource = catchStart >= 0 ? source.slice(catchStart, routeEnd) : "";
   const stageTransitions = [...routeSource.matchAll(/diagnosticStage\s*=\s*"([a-z0-9_]+)"/g)]
