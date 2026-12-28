@@ -274,6 +274,18 @@ function rootCauseAnalysisBody() {
   };
 }
 
+test("root-cause evidence intake accepts a broad bounded source graph beyond the former 12-file ceiling", async () => {
+  const body = rootCauseAnalysisBody();
+  const content = "export const evidence = " + JSON.stringify("x".repeat(900)) + ";";
+  const digest = value => createHash("sha256").update(value, "utf8").digest("hex");
+  for (let index = 0; index < 18; index += 1) {
+    const path = "scripts/diagnosis-evidence-" + index + ".mjs";
+    body.files.push({ path, sourceSha256: digest(content), content, contentSha256: digest(content), truncated: false });
+  }
+  const key = await createGithubNativeRootCauseCacheKey(body);
+  assert.match(key, /^[a-f0-9]{64}$/);
+});
+
 test("root-cause analysis rejects source_defect without a same-SHA candidate target", async () => {
   const result = await analyzeGithubNativeRootCause({
     body: rootCauseAnalysisBody(),

@@ -151,7 +151,7 @@ function safeFailureEvidence(mission) {
   // Failure class is untrusted mission data: expose only a known taxonomy value.
   const allowedFailureClasses = new Set([
     "module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout",
-    "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container",
+    "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "configuration", "database", "concurrency_conflict", "validation_failure", "test_discovery", "test_framework",
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
@@ -239,7 +239,7 @@ function safeFailureEvidence(mission) {
     return [...explicit, ...stackPaths];
   }).filter(path => typeof path === "string" && !isTestSourcePath(path) &&
     isAllowedInspectionPath(path) && isAllowedPatchPath(path)))].sort();
-  const sourceCandidatePaths = allSourceCandidatePaths.slice(0, 8);
+  const sourceCandidatePaths = allSourceCandidatePaths.slice(0, 24);
   const sourceCandidatePathsTruncated = Math.max(0, allSourceCandidatePaths.length - sourceCandidatePaths.length);
   const structuredSourceTargetPath = sourceCandidatePaths.length === 1 ? sourceCandidatePaths[0] : null;
   const rawErrorTestTargetPath = typeof outcome.error === "string"

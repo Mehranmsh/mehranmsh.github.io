@@ -76,27 +76,27 @@ async function main() {
   if (Number.isSafeInteger(diagnostic?.sourceCandidatePathsTruncated) && diagnostic.sourceCandidatePathsTruncated > 0) {
     return skip("source_candidate_paths_truncated");
   }
-  if (sourceCandidatePaths.length > 8 || new Set(sourceCandidatePaths).size !== sourceCandidatePaths.length ||
+  if (sourceCandidatePaths.length > 24 || new Set(sourceCandidatePaths).size !== sourceCandidatePaths.length ||
       sourceCandidatePaths.some(path => typeof path !== "string" || path === testTargetPath || isTestPath(path) || !safeAbsolutePath(root, path))) {
     return skip("source_candidate_paths_invalid");
   }
   if (sourceTargetPath !== undefined) {
     const sourceFile = typeof sourceTargetPath === "string" && sourceTargetPath !== testTargetPath &&
-      !isTestPath(sourceTargetPath) ? makeEvidenceFile(root, sourceTargetPath, 1200) : null;
+      !isTestPath(sourceTargetPath) ? makeEvidenceFile(root, sourceTargetPath, 3000) : null;
     if (!sourceFile) return skip("exact_source_target_identity_unavailable");
     files.push(sourceFile);
   }
   for (const candidatePath of sourceCandidatePaths) {
     if (files.some(file => file.path === candidatePath)) continue;
-    const candidateFile = makeEvidenceFile(root, candidatePath, 1200);
+    const candidateFile = makeEvidenceFile(root, candidatePath, 3000);
     if (!candidateFile) return skip("source_candidate_identity_unavailable");
     files.push(candidateFile);
   }
-  if (files.length > 12) return skip("source_candidate_evidence_limit_exceeded");
+  if (files.length > 40) return skip("source_candidate_evidence_limit_exceeded");
   const dependencyGraph = collectBoundedDependencyPaths({
     seedPaths: files.map(file => file.path),
-    maxPaths: Math.max(0, 12 - files.length),
-    maxPending: 40,
+    maxPaths: Math.max(0, 40 - files.length),
+    maxPending: 120,
     resolveDependencies: path => {
       const absolute = safeAbsolutePath(root, path);
       if (!absolute) throw new Error("dependency_source_unavailable");
@@ -114,7 +114,7 @@ async function main() {
       ? "dependency_graph_resolution_failed" : "dependency_graph_incomplete"));
   }
   for (const dependencyPath of dependencyGraph.paths) {
-    const dependencyFile = makeEvidenceFile(root, dependencyPath, 900);
+    const dependencyFile = makeEvidenceFile(root, dependencyPath, 1600);
     if (!dependencyFile) return skip("dependency_source_identity_unavailable");
     files.push(dependencyFile);
   }
