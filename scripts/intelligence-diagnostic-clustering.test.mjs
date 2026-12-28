@@ -207,7 +207,7 @@ test("D1 runtime evidence takes grouping priority over a generic repair-test fai
   }]);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].rootCauseKey, "d1_runtime");
-  assert.deepEqual(groups[0].repairFailureClasses, ["environment_network", "d1_internal_error"]);
+  assert.deepEqual(groups[0].repairFailureClasses, ["d1_internal_error", "environment_network"]);
 });
 
 test("groups generic migration failures separately from D1 schema failures", () => {
