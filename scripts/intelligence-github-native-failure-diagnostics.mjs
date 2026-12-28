@@ -121,7 +121,8 @@ function classifyRepairFailureClasses(error) {
     : error && typeof error === "object"
       ? [error.name, error.code, error.message]
       : [];
-  const text = values.filter(value => typeof value === "string").join(" ").slice(0, 4000);
+  const text = values.filter(value => typeof value === "string").join(" ");
+  const text = rawText.length <= 12000 ? rawText : rawText.slice(0, 6000) + " " + rawText.slice(-6000);
   if (!text) return [];
   const rules = [
     ["d1_internal_error", /d1_internal_error|D1 internal error|D1_ERROR/i],
@@ -502,7 +503,7 @@ export function analyzeRecentGithubNativeFailures(records, {
         code: "recent_github_native_mission_failure",
         failureCode,
         ...(typeof evidence.repairFailureClass === "string" && /^[a-z0-9_]{1,80}$/.test(evidence.repairFailureClass) ? { repairFailureClass: evidence.repairFailureClass } : {}),
-        ...(Array.isArray(evidence.repairFailureClasses) ? { repairFailureClasses: evidence.repairFailureClasses.filter(code => typeof code === "string" && /^[a-z0-9_]{1,80}$/.test(code)).slice(0, 20) } : {}),
+        ...(Array.isArray(evidence.repairFailureClasses) ? { repairFailureClasses: evidence.repairFailureClasses.filter(code => typeof code === "string" && /^[a-z0-9_]{1,80}$/.test(code)) } : {}),
         ...(evidence.repairFailureContext && typeof evidence.repairFailureContext === "object" ? { repairFailureContext: evidence.repairFailureContext } : {}),
         failureObservedAt,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
