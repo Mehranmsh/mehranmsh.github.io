@@ -24,19 +24,20 @@ test("recent failed missions produce bounded allowlisted findings only", () => {
   assert.equal(JSON.stringify(result).includes("unknown-private-check"), false);
 });
 
-test("stale and future records are excluded while recent unrecognized checks are reported", () => {
+test("stale and future records are excluded while recent unknown failures enter safe triage", () => {
   const result = analyzeRecentGithubNativeFailures([
     { mission: { id: "old", created_at: "2026-12-07T00:00:00.000Z", outcome: { failed_checks: ["wrangler_parse"] } } },
     { mission: { id: "future", created_at: "2026-12-10T00:00:00.000Z", outcome: { failed_checks: ["wrangler_parse"] } } },
     { mission: { id: "unknown", created_at: "2026-12-09T03:00:00.000Z", outcome: { failed_checks: ["raw-provider-error"] } } }
   ], { nowMs: Date.parse("2026-12-09T04:00:00.000Z") });
-  assert.deepEqual(result.findings.map(finding => finding.code), ["failed_mission_outcome_unrecognized"]);
+  assert.deepEqual(result.findings.map(finding => finding.code), ["recent_github_native_mission_failure"]);
+  assert.equal(result.findings[0].failureCode, "unclassified_repair_failure");
   assert.equal(result.recordsInspected, 3);
   assert.equal(result.recordsOutsideWindow, 1);
   assert.equal(result.recordsFutureDated, 1);
   assert.equal(result.recordsInvalidTimestamp, 0);
-  assert.equal(result.recordsWithoutRecognizedFailure, 1);
-  assert.equal(result.recordsWithRecognizedFailure, 0);
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.equal(result.recordsWithRecognizedFailure, 1);
 });
 
 
@@ -123,13 +124,13 @@ test("bounded repair runner error codes create safe recent-failure findings", ()
       outcome: { success: false, error: "raw-token-or-private-provider-detail" }
     } }
   ], { nowMs: Date.parse("2026-12-09T23:14:57.000Z") });
-  assert.deepEqual(result.failures, [{
-    missionId: "repair12",
-    failedChecks: ["isolated_repair_tests_failed"]
-  }]);
+  assert.deepEqual(result.failures, [
+    { missionId: "repair12", failedChecks: ["isolated_repair_tests_failed"] },
+    { missionId: "unknown1", failedChecks: ["unclassified_repair_failure"] }
+  ]);
   assert.equal(result.findings.length, 2);
-  assert.deepEqual(result.findings.map(finding => finding.code).sort(), [
-    "failed_mission_outcome_unrecognized",
+  assert.deepEqual(result.findings.map(finding => finding.code), [
+    "recent_github_native_mission_failure",
     "recent_github_native_mission_failure"
   ]);
   assert.equal(result.findings.find(finding => finding.code === "recent_github_native_mission_failure").severity, "medium");
@@ -327,16 +328,17 @@ test("historical failed missions are classified separately without becoming acti
   ], { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
 
   assert.equal(result.recordsOutsideWindow, 2);
-  assert.equal(result.historicalRecordsWithRecognizedFailure, 1);
-  assert.equal(result.historicalRecordsWithoutRecognizedFailure, 1);
+  assert.equal(result.historicalRecordsWithRecognizedFailure, 2);
+  assert.equal(result.historicalRecordsWithoutRecognizedFailure, 0);
   assert.deepEqual(result.historicalFailureCountsByCode, {
     critical_path_missing: 1,
+    unclassified_repair_failure: 1,
     wrangler_config_parse_failed: 1
   });
-  assert.deepEqual(result.historicalFailures, [{
-    missionId: "historic",
-    failedChecks: ["critical_path_missing", "wrangler_config_parse_failed"]
-  }]);
+  assert.deepEqual(result.historicalFailures, [
+    { missionId: "historic", failedChecks: ["critical_path_missing", "wrangler_config_parse_failed"] },
+    { missionId: "historic2", failedChecks: ["unclassified_repair_failure"] }
+  ]);
   assert.deepEqual(result.findings.map(finding => finding.code), [
     "recent_github_native_mission_failure"
   ]);
@@ -1024,7 +1026,7 @@ test("unknown failed-mission error shapes enter non-actionable diagnosis without
   ]);
   assert.equal(genericFindings[2].detail.includes("unscoped001"), true);
   assert.equal(genericFindings[2].targetPath, undefined);
-  assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), true);
+  assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), false);
   assert.equal(JSON.stringify(result).includes("private provider payload"), false);
   assert.equal(JSON.stringify(result).includes("private raw runtime failure"), false);
 });
