@@ -2359,7 +2359,7 @@ test("task-claim D1 inventory preserves stage, SQL operation, table, and line wi
 });
 
 
-test("workflow routing distinguishes manual legacy D1 runner from manual D1-free GitHub-native path", async () => {
+test("workflow routing recognizes the durable scheduled D1-free bounded repair path", async () => {
   const { inspectAutonomyWorkflowRouting } = await import("./intelligence-github-native-tick.mjs");
   const legacy = [
     "name: Legacy runner",
@@ -2396,6 +2396,25 @@ test("workflow routing distinguishes manual legacy D1 runner from manual D1-free
     "    steps:",
     "      - name: Verify GitHub-native AI and D1 isolation"
   ].join("\n");
+  const boundedRepair = [
+    "name: Bounded repair",
+    "on:",
+    "  schedule:",
+    '    - cron: "47 * * * *"',
+    "  push:",
+    "    branches: [main]",
+    "    paths:",
+    '      - "scripts/intelligence-github-native-*.mjs"',
+    "  workflow_dispatch:",
+    "    inputs:",
+    "      confirm_bounded_repair:",
+    "        required: true",
+    "jobs:",
+    "  bounded-repair:",
+    "    if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)",
+    "    env:",
+    '      MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"'
+  ].join("\n");
   const supervisorWorkflow = [
     "name: Independent recovery supervisor",
     "on:",
@@ -2411,7 +2430,7 @@ test("workflow routing distinguishes manual legacy D1 runner from manual D1-free
     '  await github.request("POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs", args);',
     "}"
   ].join("\n");
-  const result = inspectAutonomyWorkflowRouting(legacy, native, supervisorWorkflow, supervisorScript);
+  const result = inspectAutonomyWorkflowRouting(legacy, native, supervisorWorkflow, supervisorScript, boundedRepair);
   assert.equal(result.legacyRunner.manualOnly, true);
   assert.equal(result.legacyRunner.usesD1TaskClaim, true);
   assert.equal(result.legacyRunner.schedulePushStepConditionUnreachable, true);
@@ -2423,8 +2442,16 @@ test("workflow routing distinguishes manual legacy D1 runner from manual D1-free
   assert.equal(result.githubNative.d1FreeDeclared, true);
   assert.equal(result.githubNative.confirmationRequired, true);
   assert.equal(result.githubNative.automaticSchedulePushPaused, true);
-  assert.equal(result.automaticD1FreeRouteEnabled, false);
-  assert.equal(result.routingGap, true);
+  assert.equal(result.boundedRepair.triggers.schedule, true);
+  assert.equal(result.boundedRepair.triggers.push, true);
+  assert.equal(result.boundedRepair.automatic, true);
+  assert.equal(result.boundedRepair.manualConfirmationRequired, true);
+  assert.equal(result.boundedRepair.mainBranchGuarded, true);
+  assert.equal(result.boundedRepair.schedulePushExecutionAllowed, true);
+  assert.equal(result.boundedRepair.autoMergeDisabled, true);
+  assert.equal(result.boundedRepair.usesLegacyD1TaskClaim, false);
+  assert.equal(result.automaticD1FreeRouteEnabled, true);
+  assert.equal(result.routingGap, false);
   assert.equal(result.recoverySupervisor.workflowRunTriggered, true);
   assert.equal(result.recoverySupervisor.targetsLegacyRunner, true);
   assert.equal(result.recoverySupervisor.automaticallyRerunsFailedJobs, true);
