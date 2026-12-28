@@ -1992,6 +1992,9 @@ export function observeGithubNativeFindings(options = {}) {
   const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
   const runnerWorkflowPath = ".github/workflows/mehran-intelligence-runner.yml";
   const runnerWorkflowSource = existsSync(runnerWorkflowPath) ? readFileSync(runnerWorkflowPath, "utf8") : "";
+  const githubNativeWorkflowSource = existsSync(".github/workflows/intelligence-github-native.yml")
+    ? readFileSync(".github/workflows/intelligence-github-native.yml", "utf8") : "";
+  const workflowRouting = inspectAutonomyWorkflowRouting(runnerWorkflowSource, githubNativeWorkflowSource);
   const protocolPath = ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md";
   const protocolSource = existsSync(protocolPath) ? readFileSync(protocolPath, "utf8") : "";
   const securityAuditResult = buildIntelligenceStaticSecurityAudit({
