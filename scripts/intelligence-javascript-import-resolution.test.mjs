@@ -48,7 +48,7 @@ test("resolves extensionless TypeScript and JSX imports", () => {
     writeFileSync(resolve(root, "modules", "view.tsx"), "export const View = () => null;\n");
     const result = importedLocalJavaScriptPaths(
       root, "scripts/self.mjs",
-      "import { typed } from '../modules/typed-module';\\nimport { View } from '../modules/view';",
+      "import { typed } from '../modules/typed-module';\nimport { View } from '../modules/view';",
       path => existsSync(resolve(root, path))
     );
     assert.deepEqual(result, ["modules/typed-module.ts", "modules/view.tsx"]);
@@ -108,6 +108,6 @@ test("root-cause runner uses the safe JavaScript resolver for every graph depth"
   assert.ok((runner.match(/importedLocalJavaScriptPaths/g) || []).length >= 2);
   assert.match(runner, /collectBoundedDependencyPaths/);
   assert.match(runner, /resolveDependencies: path =>/);
-  assert.match(runner, /isAllowedInspectionPath\\(path\\)/);
-  assert.match(runner, /SOURCE_EXTENSION = \/\\\\\\\.\(\?:mjs\|js\|cjs\|jsx\|ts\|tsx\|py\)/);
+  assert.ok(runner.includes("isAllowedInspectionPath(path)"));
+  assert.ok(runner.includes("SOURCE_EXTENSION.test(path)"));
 });
