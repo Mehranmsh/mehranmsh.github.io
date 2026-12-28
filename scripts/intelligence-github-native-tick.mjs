@@ -347,6 +347,54 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
   };
 }
 
+/**
+ * Compare the legacy Worker-backed runner with the D1-free GitHub-native
+ * workflow using actual YAML triggers, not step-level event conditions.
+ */
+export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNativeWorkflowSource = "") {
+  const triggers = source => {
+    const text = String(source || "");
+    const onMatch = /(?:^|\n)on:\s*\n([\s\S]*?)(?=\n(?:permissions|concurrency|jobs):)/.exec(text);
+    const block = onMatch?.[1] || "";
+    return {
+      workflowDispatch: /^\s{2}workflow_dispatch\s*:/m.test(block),
+      schedule: /^\s{2}schedule\s*:/m.test(block),
+      push: /^\s{2}push\s*:/m.test(block)
+    };
+  };
+  const legacyText = String(legacyRunnerSource || "");
+  const nativeText = String(githubNativeWorkflowSource || "");
+  const legacyTriggers = triggers(legacyText);
+  const nativeTriggers = triggers(nativeText);
+  const taskClaimModes = [...legacyText.matchAll(/\/agent\/v1\/tasks\/next\?mode=([a-z0-9-]+)/g)]
+    .map(match => match[1]);
+  const legacyRunner = {
+    workflowPath: ".github/workflows/mehran-intelligence-runner.yml",
+    triggers: legacyTriggers,
+    manualOnly: legacyTriggers.workflowDispatch && !legacyTriggers.schedule && !legacyTriggers.push,
+    usesD1TaskClaim: /\/agent\/v1\/tasks\/next/.test(legacyText),
+    taskClaimModes,
+    hasD1ConnectivityProbeOnFailure: /d1_connectivity_probe/.test(legacyText),
+    schedulePushStepConditionUnreachable:
+      /github\.event_name\s*===?\s*['"]schedule['"]\s*\|\|\s*github\.event_name\s*===?\s*['"]push['"]/.test(legacyText) &&
+      !legacyTriggers.schedule && !legacyTriggers.push
+  };
+  const githubNative = {
+    workflowPath: ".github/workflows/intelligence-github-native.yml",
+    triggers: nativeTriggers,
+    manualOnly: nativeTriggers.workflowDispatch && !nativeTriggers.schedule && !nativeTriggers.push,
+    d1FreeDeclared: /No Cloudflare D1 required for this path/i.test(nativeText),
+    confirmationRequired: /confirm_autonomy_cycle[\s\S]{0,300}required:\s*true/i.test(nativeText),
+    automaticSchedulePushPaused: /Automatic schedule and push execution are paused/i.test(nativeText)
+  };
+  return {
+    legacyRunner,
+    githubNative,
+    automaticD1FreeRouteEnabled: githubNative.triggers.schedule || githubNative.triggers.push,
+    routingGap: legacyRunner.usesD1TaskClaim && githubNative.manualOnly && !githubNative.triggers.schedule && !githubNative.triggers.push
+  };
+}
+
 /** Report only legacy quota paths that are not already isolated by the active policy. */
 export function inspectLegacyIndependenceConfiguration(
   wrangler = {}, scheduledD1Usage = {}, aiBudgetPolicy = {}
