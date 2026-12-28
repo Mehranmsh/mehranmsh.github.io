@@ -3,7 +3,7 @@ import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 const SHA40 = /^[a-f0-9]{40}$/;
 const SHA64 = /^[a-f0-9]{64}$/;
 const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py|ai-singer\/tests\/test_[A-Za-z0-9_]+\.py)$/;
-const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "configuration", "database", "concurrency_conflict", "validation_failure", "test_discovery", "test_framework", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
+const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "environment_network", "environment_dns", "environment_tls", "environment_proxy", "environment_rate_limit", "environment_quota", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "dependency_integrity", "configuration", "migration", "data_integrity", "serialization", "concurrency_conflict", "race_condition", "cache_consistency", "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "database", "process_crash", "validation_failure", "test_discovery", "test_framework", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
 
 async function sha256(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -25,7 +25,7 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
     classification: { type: "string", enum: ["source_defect", "test_defect", "environmental", "inconclusive"] },
     confidence: { type: "number", minimum: 0, maximum: 1 },
     summary: { type: "string", minLength: 12, maxLength: 600 },
-    causalChain: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 8, maxLength: 300 } },
+    causalChain: { type: "array", minItems: 1, maxItems: 16, items: { type: "string", minLength: 8, maxLength: 300 } },
     candidateTargets: {
       type: "array", maxItems: 24,
       items: {
@@ -39,7 +39,7 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
         }
       }
     },
-    missingEvidence: { type: "array", maxItems: 10, items: { type: "string", minLength: 4, maxLength: 240 } },
+    missingEvidence: { type: "array", maxItems: 16, items: { type: "string", minLength: 4, maxLength: 240 } },
     repairDisposition: { type: "string", enum: ["separate_source_verification_required", "manual_review", "no_repair"] }
   }
 });
