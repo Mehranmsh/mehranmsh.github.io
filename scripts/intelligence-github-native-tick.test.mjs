@@ -1663,6 +1663,7 @@ test("unsupported source inventory discovers TypeScript and JSX while excluding 
     process.chdir(root);
     mkdirSync("src", { recursive: true });
     mkdirSync("dist", { recursive: true });
+    mkdirSync("scripts", { recursive: true });
     writeFileSync("src/App.tsx", "export const App = () => <main />;");
     writeFileSync("src/runtime.ts", "export const value: number = 1;");
     writeFileSync("dist/generated.jsx", "export default 1;");
