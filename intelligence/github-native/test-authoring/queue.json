@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-28T18:54:30.688Z",
+  "updatedAt": "2026-12-28T18:58:12.526Z",
   "missions": [
     {
       "missionId": "evolution-83a163baea2f99d8",
@@ -19,9 +19,9 @@
       "queuedAt": "2026-12-28T12:31:57.924Z"
     },
     {
-      "missionId": "evolution-457e9a8bffa2d459",
+      "missionId": "evolution-5c3da8164b2da809",
       "backlogId": "test_coverage_31fe40ace7b3",
-      "baseSha": "d9aa8789cae19e5fe65bf238fa97987a93e3671a",
+      "baseSha": "c335a7ceefbf2b3846f05851cb445f347eeafd68",
       "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
       "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
       "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
@@ -33,7 +33,7 @@
       "authoringMode": "deterministic_static_source_contract",
       "status": "queued",
       "attempts": 0,
-      "queuedAt": "2026-12-28T18:54:30.688Z"
+      "queuedAt": "2026-12-28T18:58:12.526Z"
     }
   ],
   "history": [
@@ -4619,6 +4619,29 @@
       "queuedAt": "2026-12-28T18:48:38.617Z",
       "updatedAt": "2026-12-28T18:54:30.688Z",
       "finishedAt": "2026-12-28T18:53:53.293Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
+    },
+    {
+      "missionId": "evolution-457e9a8bffa2d459",
+      "backlogId": "test_coverage_31fe40ace7b3",
+      "baseSha": "d9aa8789cae19e5fe65bf238fa97987a93e3671a",
+      "targetPath": "scripts/intelligence-github-native-root-cause-analysis-runner.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-github-native-root-cause-analysis-runner.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
+      "priority": "high",
+      "lane": "deterministic_static_source_contract",
+      "requiresAI": false,
+      "aiRequired": false,
+      "sourcePath": "scripts/intelligence-github-native-root-cause-analysis-runner.mjs",
+      "authoringMode": "deterministic_static_source_contract",
+      "status": "superseded",
+      "attempts": 0,
+      "queuedAt": "2026-12-28T18:54:30.688Z",
+      "updatedAt": "2026-12-28T18:58:12.526Z",
+      "finishedAt": "2026-12-28T18:57:40.442Z",
       "leaseToken": null,
       "leaseRunId": null,
       "leaseStartedAt": null,
