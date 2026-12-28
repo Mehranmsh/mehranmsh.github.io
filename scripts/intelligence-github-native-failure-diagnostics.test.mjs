@@ -1022,7 +1022,7 @@ test("unknown failed-mission error shapes enter non-actionable diagnosis without
     "src/application.js",
     undefined
   ]);
-  assert.equal(genericFindings[2].id, undefined);
+  assert.equal(genericFindings[2].detail.includes("unscoped001"), true);
   assert.equal(genericFindings[2].targetPath, undefined);
   assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), true);
   assert.equal(JSON.stringify(result).includes("private provider payload"), false);
