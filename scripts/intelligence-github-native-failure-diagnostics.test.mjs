@@ -1438,6 +1438,7 @@ test("classifies common repair failure families without exposing raw error messa
     [{ name: "Error", message: "D1 binding missing: env.DB" }, "d1_binding_missing"],
     [{ name: "TimeoutError", message: "D1 query timed out" }, "d1_query_timeout"],
     [{ name: "Error", message: "D1 schema mismatch: no such table" }, "d1_schema_mismatch"],
+    [{ name: "Error", message: "migration failed while applying version 12" }, "migration_failure"],
     [{ name: "Error", message: "D1 database is locked during transaction" }, "d1_transaction_conflict"],
     [{ name: "Error", code: "d1_internal_error", message: "stage=recover_expired_max_attempts " + "diagnostic filler ".repeat(900) + " operation=task_claim" }, "d1_internal_error"]
   ];
