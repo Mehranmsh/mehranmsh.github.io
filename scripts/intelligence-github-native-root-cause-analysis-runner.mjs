@@ -92,10 +92,10 @@ async function main() {
     if (!candidateFile) return skip("source_candidate_identity_unavailable");
     files.push(candidateFile);
   }
-  if (files.length > 40) return skip("source_candidate_evidence_limit_exceeded");
+  if (files.length > 41) return skip("source_candidate_evidence_limit_exceeded");
   const dependencyGraph = collectBoundedDependencyPaths({
     seedPaths: files.map(file => file.path),
-    maxPaths: Math.max(0, 40 - files.length),
+    maxPaths: Math.max(0, 41 - files.length),
     maxPending: 120,
     resolveDependencies: path => {
       const absolute = safeAbsolutePath(root, path);
