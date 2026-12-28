@@ -1328,6 +1328,6 @@ test("root-cause candidate verification retains 20 evidence lines and rejects ov
     }
   });
   assert.equal(validateGithubNativeTask(makeTask(Array.from({ length: 20 }, (_, i) => i + 1))).valid, true);
-  assert.equal(validateGithubNativeTask(makeTask(Array.from({ length: 21 }, (_, i) => i + 1))).reason,
-    "invalid_root_cause_candidate_verification_payload");
+  assert.throws(() => makeTask(Array.from({ length: 21 }, (_, i) => i + 1)),
+    /invalid_root_cause_candidate_verification_payload/);
 });
