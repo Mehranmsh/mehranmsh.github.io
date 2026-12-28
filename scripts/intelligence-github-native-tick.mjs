@@ -331,7 +331,7 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
   const directHelperInvocations = [...routeSource.matchAll(/resolveIntelligenceAuthorizedTaskIds\s*\(\s*env\s*,\s*([a-zA-Z0-9_]+)/g)]
     .filter(match => !helperAliasMatch || match.index < helperAliasMatch.index || match.index >= aliasDefinitionEnd);
   const aliasedHelperInvocations = helperAlias
-    ? [...routeSource.matchAll(new RegExp("\\b" + helperAlias + "\\s*\\(\\s*([a-zA-Z0-9_]+)\\s*\\)", "g"))]
+    ? [...routeSource.matchAll(new RegExp("\\b" + helperAlias + "\\s*\\(\\s*([a-zA-Z0-9_]+)(?:\\.results)?(?:\\s*\\|\\|\\s*\\[\\])?\\s*\\)", "g"))]
     : [];
   const helperInvocations = (helperAlias ? aliasedHelperInvocations : directHelperInvocations).sort((a, b) => a.index - b.index);
   const transitiveD1CallSites = helperInvocations.flatMap(invocation => {
