@@ -25,6 +25,20 @@ test("failure evidence stores a stable signature and normalized repository stack
   assert.ok(result.frames.some(frame => frame.path === "scripts/runtime.test.mjs" && frame.line === 18));
 });
 
+test("retains infrastructure failure signatures even when no source stack frame exists", () => {
+  const result = buildRootCauseFailureEvidence({
+    output: "Error: ECONNRESET while contacting private registry",
+    failureClass: "environment_network",
+    total: 1,
+    failed: 1,
+    root
+  });
+  assert.equal(validateRootCauseFailureEvidence(result), true);
+  assert.equal(result.failureClass, "environment_network");
+  assert.deepEqual(result.frames, []);
+  assert.match(result.signatureSha256, /^[a-f0-9]{64}$/);
+});
+
 test("causal verification requires the same reproduced failure signature and candidate frame", () => {
   const baseline = evidence();
   const replay = evidence();

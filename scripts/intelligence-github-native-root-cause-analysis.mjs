@@ -48,7 +48,7 @@ function validateBody(body) {
       !TEST_PATH.test(String(body.testTargetPath || "")) ||
       (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || TEST_PATH.test(body.sourceTargetPath) || !isAllowedInspectionPath(body.sourceTargetPath))) ||
       !SHA64.test(String(body.testSourceSha256 || "")) ||
-      !["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"].includes(body.failureClass) ||
+      !["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "environment_network", "environment_dns", "environment_rate_limit", "environment_permission", "environment_resource", "environment_container", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"].includes(body.failureClass) ||
       !body.testSummary || typeof body.testSummary !== "object" || Array.isArray(body.testSummary) ||
       Object.keys(body.testSummary).sort().join(",") !== "failed,passed,total" ||
       !Number.isSafeInteger(body.testSummary.total) || body.testSummary.total < 1 ||

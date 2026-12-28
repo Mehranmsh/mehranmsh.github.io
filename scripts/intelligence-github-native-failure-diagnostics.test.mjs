@@ -603,6 +603,38 @@ test("classifies ReferenceError from isolated generated-test evidence without ex
 });
 
 
+test("classifies infrastructure failures from isolated test output without exposing raw details", () => {
+  const cases = [
+    ["Error: ECONNRESET private endpoint", "environment_network"],
+    ["getaddrinfo ENOTFOUND private-registry", "environment_dns"],
+    ["HTTP 429 Too Many Requests private quota", "environment_rate_limit"],
+    ["EACCES: permission denied, private workspace path", "environment_permission"],
+    ["FATAL ERROR: JavaScript heap out of memory", "environment_resource"],
+    ["Cannot connect to the Docker daemon at private socket", "environment_container"]
+  ];
+  for (const [stderrTail, expected] of cases) {
+    const result = analyzeRecentGithubNativeFailures([{
+      mission: {
+        id: "infra-classification",
+        created_at: "2026-12-28T10:00:00.000Z",
+        scope: { test_target_path: "scripts/example.test.mjs" },
+        outcome: {
+          error: "isolated_repository_tests_not_verified_pass",
+          failure_evidence: {
+            failureClass: "test_failure_unclassified",
+            exitCode: 1, valid: true, passed: false,
+            summary: { total: 1, passed: 0, failed: 1 },
+            stderrTail
+          }
+        }
+      }
+    }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+    assert.equal(result.failures[0].failureClass, expected);
+    assert.equal(result.failures[0].isolatedTestFailure.failureClass, expected);
+    assert.equal(JSON.stringify(result).includes("private"), false);
+  }
+});
+
 test("retains an allowlisted failed test target and non-generic mission id", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {
