@@ -2,7 +2,7 @@ import { dirname, relative, resolve } from "node:path";
 
 const RELATIVE_SPECIFIER = /^(?:\.{1,2})\//;
 const IMPORT_REFERENCES = /\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\b(?:require|import)\s*\(\s*["']([^"']+)["']\s*\)|\brequire\.resolve\s*\(\s*["']([^"']+)["']\s*\)/g;
-const EXTENSIONS = [".mjs", ".js", ".cjs", ".py"];
+const EXTENSIONS = [".mjs", ".js", ".cjs", ".jsx", ".ts", ".tsx", ".py"];
 
 function candidatesFor(base) {
   if (/\.[A-Za-z0-9]+$/.test(base)) return [base];
