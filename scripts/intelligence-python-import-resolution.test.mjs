@@ -17,13 +17,14 @@ test("resolves Python absolute and relative imports, package initializers, and e
     writeFileSync(join(root, "shared", "utils.py"), "");
     const importer = "ai-singer/tests/test_loader.py";
     const source = [
-      "import importlib as il",
-      "from importlib import import_module as load_module",
-      "il.import_module('shared.dynamic_loader')",
-      "load_module(\"shared.dynamic_nested\")",
-      "__import__('shared.alias_loader')",
-      "il.import_module(module_name, package='shared.dynamic_loader')",
-      "load_module(build_module_name())"
+      "from ..models import loader",
+      "from ..models.nested import (",
+      "    codec as selected_codec,",
+      ")",
+      "from shared import utils",
+      "import os",
+      "import installed_package.submodule",
+      "import shared.utils as shared_utils",
     ].join("\n");
     const result = importedLocalPythonPaths(root, importer, source, path => existsSync(resolve(root, path)));
     assert.deepEqual(result.sort(), [
@@ -59,9 +60,8 @@ test("resolves literal Python dynamic imports through importlib aliases and __im
       "il.import_module('shared.dynamic_loader')",
       "load_module(\"shared.dynamic_nested\")",
       "__import__('shared.alias_loader')",
-      "il.import_module(module_name, package='shared.dynamic_loader')"
-      "load_module(build_module_name())",
-      "il.import_module(module_name, package=\\"shared.dynamic_loader\\")"
+      "il.import_module(module_name, package='shared.dynamic_loader')",
+      "load_module(build_module_name())"
     ].join("\n");
     const result = importedLocalPythonPaths(root, "scripts/test_dynamic.py", source,
       path => existsSync(resolve(root, path)));
