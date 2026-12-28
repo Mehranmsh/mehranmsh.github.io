@@ -136,7 +136,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const sourceCandidatePaths = [...new Set((Array.isArray(selectedTestFailure.sourceCandidatePaths) ? selectedTestFailure.sourceCandidatePaths : [])
       .filter(path => typeof path === "string" && isQueueInspectionPath(path) &&
         /\.(?:mjs|js|cjs|py)$/.test(path) && !/\.test\.(?:mjs|js|cjs)$/.test(path) &&
-        !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path))].sort().slice(0, 8);
+        !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path)))].sort().slice(0, 8);
     const sourceTargetPath = ["isolated_repair_tests_failed", "unclassified_test_failure"].includes(failureCode)
       ? repairFailureCandidate.findingTargets.find(item =>
           item?.targetKind === "source" &&

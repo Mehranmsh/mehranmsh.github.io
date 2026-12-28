@@ -17,9 +17,6 @@ test("grouping preserves bounded source candidate paths on exact test targets", 
   assert.equal(groups[0].findingTargets[0].sourceCandidatePathsTruncated, 2);
 });
 
-import test from "node:test";
-import assert from "node:assert/strict";
-import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
 test("groups repeated syntax findings as one likely shared root cause", () => {
   const groups = groupDiagnosticFindings([
     { code: "critical_source_syntax_invalid", severity: "high", targetPath: "scripts/a.mjs" },
