@@ -1311,7 +1311,7 @@ test("root-cause candidate verification accepts JSX and TypeScript source extens
 test("root-cause candidate verification retains 20 evidence lines and rejects overflow", () => {
   const baselineFailureEvidence = {
     schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1,
-    signatureSha256: "c".repeat(64), frames: []
+    signatureSha256: "c".repeat(64), frames: [{ path: "scripts/runtime.tsx", line: 12, column: 3 }]
   };
   const makeTask = evidenceLines => task({
     id: "verify-evidence-lines-" + evidenceLines.length,
