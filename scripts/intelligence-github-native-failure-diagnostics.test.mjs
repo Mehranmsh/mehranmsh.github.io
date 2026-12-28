@@ -823,6 +823,34 @@ test("preserves multiple allowlisted stack source candidates without falsely sel
 });
 
 
+test("retains 40 source candidates and explicitly marks overflow beyond that bound", () => {
+  const analyze = count => analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "multisource-bound-" + count,
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "assertion",
+          summary: { total: 2, passed: 1, failed: 1 },
+          failureDetails: [{
+            diagnostic: Array.from({ length: count }, (_, index =>
+              "at fail" + index + " (scripts/diagnosis-source-" + index + ".mjs:" + (index + 1) + ":2)"
+            ).join("\\n")
+          }]
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+  const complete = analyze(40).failures[0];
+  assert.equal(complete.sourceCandidatePaths.length, 40);
+  assert.equal(complete.sourceCandidatePathsTruncated, undefined);
+  const overflow = analyze(41).failures[0];
+  assert.equal(overflow.sourceCandidatePaths.length, 40);
+  assert.equal(overflow.sourceCandidatePathsTruncated, 1);
+});
+
 test("recognizes allowlisted root-level Worker sources in failure stacks", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {
