@@ -2425,10 +2425,11 @@ test("task-claim inventory follows authorization helper D1 calls transitively", 
     "  }",
     "}",
     'if (path === "/agent/v1/tasks/next" && method === "GET") {',
+    "  const authorizedTaskIds = async taskRows => resolveIntelligenceAuthorizedTaskIds(env, taskRows);",
     '  diagnosticStage = "recover_expired_max_attempts_authorize";',
-    "  await resolveIntelligenceAuthorizedTaskIds(env, expiredMaxRows);",
+    "  await authorizedTaskIds(expiredMaxRows);",
     '  diagnosticStage = "recover_expired_retryable_claims";',
-    "  await resolveIntelligenceAuthorizedTaskIds(env, expiredRetryableRows);",
+    "  await authorizedTaskIds(expiredRetryableRows);",
     "} catch (err) {",
     "}"
   ].join("\n");
@@ -2439,9 +2440,9 @@ test("task-claim inventory follows authorization helper D1 calls transitively", 
   assert.equal(result.potentialD1CallCount, 2);
   assert.deepEqual(result.transitiveD1CallSites, [
     { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "recover_expired_max_attempts_authorize",
-      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 9, conditional: true },
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 10, conditional: true },
     { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "recover_expired_retryable_claims",
-      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 11, conditional: true }
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 12, conditional: true }
   ]);
   assert.equal(JSON.stringify(result).includes("SELECT id,scope_json"), false);
 });
