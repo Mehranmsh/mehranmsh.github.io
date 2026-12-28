@@ -72,17 +72,29 @@ async function main() {
   if (!testFile || !isSupportedGithubNativeRootCauseTestPath(testTargetPath)) return skip("exact_test_source_unavailable");
   const files = [testFile];
   const sourceTargetPath = diagnostic?.sourceTargetPath;
+  const sourceCandidatePaths = Array.isArray(diagnostic?.sourceCandidatePaths) ? diagnostic.sourceCandidatePaths : [];
+  if (sourceCandidatePaths.length > 8 || new Set(sourceCandidatePaths).size !== sourceCandidatePaths.length ||
+      sourceCandidatePaths.some(path => typeof path !== "string" || path === testTargetPath || isTestPath(path) || !safeAbsolutePath(root, path))) {
+    return skip("source_candidate_paths_invalid");
+  }
   if (sourceTargetPath !== undefined) {
     const sourceFile = typeof sourceTargetPath === "string" && sourceTargetPath !== testTargetPath &&
       !isTestPath(sourceTargetPath) ? makeEvidenceFile(root, sourceTargetPath, 1200) : null;
     if (!sourceFile) return skip("exact_source_target_identity_unavailable");
     files.push(sourceFile);
   }
+  for (const candidatePath of sourceCandidatePaths) {
+    if (files.some(file => file.path === candidatePath)) continue;
+    const candidateFile = makeEvidenceFile(root, candidatePath, 1200);
+    if (!candidateFile) return skip("source_candidate_identity_unavailable");
+    files.push(candidateFile);
+  }
+  if (files.length > 12) return skip("source_candidate_evidence_limit_exceeded");
   const testSource = readFileSync(safeAbsolutePath(root, testTargetPath), "utf8");
   const pending = testTargetPath.endsWith(".py")
     ? importedLocalPythonPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)))
     : importedLocalJavaScriptPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)));
-  const seen = new Set([testTargetPath, ...(sourceTargetPath ? [sourceTargetPath] : [])]);
+  const seen = new Set([testTargetPath, ...(sourceTargetPath ? [sourceTargetPath] : []), ...sourceCandidatePaths]);
   while (pending.length && files.length < 12) {
     const next = pending.shift();
     if (seen.has(next) || isTestPath(next)) continue;

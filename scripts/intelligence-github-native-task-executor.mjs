@@ -788,27 +788,34 @@ export function executeGithubNativeTask(task) {
               code === "isolated_repair_tests_failed" || code === "unclassified_test_failure") &&
             verification.status === "test_failure_reproduced") {
           const sourceTargetPath = task.payload.diagnostic?.sourceTargetPath;
-          if (sourceTargetPath !== undefined && (
-              typeof sourceTargetPath !== "string" ||
-              !isAllowedInspectionPath(sourceTargetPath) ||
-              !/\.(?:mjs|js|cjs|py)$/.test(sourceTargetPath) ||
-              /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath))) {
-            verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_target_disallowed" };
-          } else if (typeof sourceTargetPath === "string") {
-            const sourceSnapshot = inspect([sourceTargetPath], { ignoreMissing: true });
-            const sourceFile = sourceSnapshot.files.find(file => file.path === sourceTargetPath);
-            if (!sourceFile) {
-              verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_target_missing" };
+          const rawSourceCandidates = task.payload.diagnostic?.sourceCandidatePaths;
+          const sourceCandidatePaths = rawSourceCandidates === undefined ? [] : rawSourceCandidates;
+          const sourceTargets = [...new Set([
+            ...(typeof sourceTargetPath === "string" ? [sourceTargetPath] : []),
+            ...(Array.isArray(sourceCandidatePaths) ? sourceCandidatePaths : [])
+          ])];
+          if ((sourceTargetPath !== undefined && typeof sourceTargetPath !== "string") ||
+              !Array.isArray(sourceCandidatePaths) || sourceCandidatePaths.length > 8 ||
+              new Set(sourceCandidatePaths).size !== sourceCandidatePaths.length ||
+              sourceTargets.some(path => typeof path !== "string" ||
+                !isAllowedInspectionPath(path) || !/\.(?:mjs|js|cjs|py)$/.test(path) ||
+                /\.test\.(?:mjs|js|cjs)$/.test(path) || /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path))) {
+            verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_candidates_disallowed" };
+          } else if (sourceTargets.length) {
+            const sourceSnapshot = inspect(sourceTargets, { ignoreMissing: true });
+            const sourceFiles = sourceSnapshot.files.filter(file => sourceTargets.includes(file.path));
+            if (sourceFiles.length !== sourceTargets.length) {
+              verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_candidate_missing" };
             } else {
               verification = {
                 ...verification,
-                checks: [...verification.checks, {
-                  path: sourceTargetPath,
+                checks: [...verification.checks, ...sourceFiles.map(sourceFile => ({
+                  path: sourceFile.path,
                   findingCode: task.payload.diagnostic.failureCodes[0],
                   verifier: "same_sha_source_identity",
                   passed: true,
                   sourceSha256: sourceFile.sha256
-                }]
+                }))]
               };
             }
           }
@@ -857,9 +864,13 @@ export function executeGithubNativeTask(task) {
       if (isExactTestFailureTriage && verificationAccepted) {
         const sourceTargetPath = verification.status === "test_failure_reproduced"
           ? task.payload.diagnostic?.sourceTargetPath : null;
+        const sourceCandidatePaths = verification.status === "test_failure_reproduced" &&
+          Array.isArray(task.payload.diagnostic?.sourceCandidatePaths)
+          ? task.payload.diagnostic.sourceCandidatePaths : [];
         inspected = inspect([
           ...task.payload.paths,
-          ...(typeof sourceTargetPath === "string" ? [sourceTargetPath] : [])
+          ...(typeof sourceTargetPath === "string" ? [sourceTargetPath] : []),
+          ...sourceCandidatePaths
         ]);
       }
       return { success: verificationAccepted, evidence: { verified: verificationAccepted, baseSha: task.base_sha,
