@@ -347,18 +347,20 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   const source = safeFailureText(evidence.sourceContent || "").slice(0, 12000);
   const cliReportsExitStatus = /\bprocess\.exitCode\s*=|\bprocess\.stderr\.write\s*\(/.test(source);
   const instructions = [
-    "One bounded assertion correction only. Inspect source and failures; edit only the new test file.",
-    "Derive expectations from source; do not invent helpers, fixtures, or APIs.",
+    "One bounded assertion correction. Inspect the source and exact failures; edit only the new test file, never source.",
+    "Derive expected behavior from source; do not invent APIs, helpers, or fixtures.",
     cliReportsExitStatus
-      ? "This CLI reports errors via stderr/process.exitCode; test it as a child process and assert exit status and stderr, not a thrown import."
-      : "Choose invocation from source; do not assume a function throws when errors are reported another way.",
-    "Use await and assert.rejects for async behavior; use assert.throws only for synchronous throws.",
-    "Use only Node's node:assert/strict API; never use Chai, Jest, Mocha, expect, or assert.notOk.",
+      ? "This CLI reports errors via stderr/process.exitCode; test a child process and assert exit status and stderr."
+      : "Choose invocation from source; do not assume errors throw.",
+    "Use await/assert.rejects for async and assert.throws only for sync.",
+    "Use only Node's node:assert/strict API; never Chai/Jest/Mocha/expect/assert.notOk.",
     "For negative checks use assert.ok(!condition) or assert.equal(condition, false).",
-    "Keep meaningful assertions; never weaken, delete, skip, or replace them with smoke tests. If source is defective, keep the failing assertion; return a complete Node test file."
+    "Never weaken, delete, skip, or smoke-test meaningful assertions. If source is defective, keep the failing assertion; return a complete Node test file."
   ].join(" ");
-  const prefix = [safeObjective ? "Objective: " + safeObjective : "",
-    failureDetails ? "Observed failures: " + failureDetails : ""].filter(Boolean).join(" ");
+  const prefix = [
+    failureDetails ? "Observed failures: " + failureDetails : "",
+    safeObjective ? "Objective: " + safeObjective : ""
+  ].filter(Boolean).join(" ");
   return instructions + (prefix ? " " + prefix.slice(0, Math.max(0, 780 - instructions.length - 1)) : "");
 }
 
