@@ -242,8 +242,8 @@ test("root-cause intake validates and fingerprints all co-occurring failure clas
 
 
 function rootCauseAnalysisBody() {
-  const testContent = 'import test from "node:test";\\ntest("reproduced failure", () => {});\\n';
-  const sourceContent = "export function run() { return false; }\\n";
+  const testContent = 'import test from "node:test";\ntest("reproduced failure", () => {});\n';
+  const sourceContent = "export function run() { return false; }\n";
   const digest = value => createHash("sha256").update(value, "utf8").digest("hex");
   return {
     baseSha: "a".repeat(40),
@@ -254,7 +254,7 @@ function rootCauseAnalysisBody() {
     failureClass: "assertion",
     failureClasses: ["assertion"],
     testSummary: { total: 1, passed: 0, failed: 1 },
-    failureOutput: "not ok 1 - reproduced failure\\nAssertionError: expected true",
+    failureOutput: "not ok 1 - reproduced failure\nAssertionError: expected true",
     files: [
       {
         path: "scripts/example.test.mjs",
@@ -391,7 +391,7 @@ test("failure classifier scans the full bounded excerpt and recognizes expanded 
     const classes = classifyIsolatedTestFailureClasses({ stderrTail: signal });
     assert.ok(classes.includes(expected), signal + " should classify as " + expected);
   }
-  const longExcerpt = "TLS handshake failed: CERT_HAS_EXPIRED\\n" + "diagnostic context ".repeat(260) + "\\nAssertionError: trailing test assertion";
+  const longExcerpt = "TLS handshake failed: CERT_HAS_EXPIRED\n" + "diagnostic context ".repeat(260) + "\nAssertionError: trailing test assertion";
   const longClasses = classifyIsolatedTestFailureClasses({ stderrTail: longExcerpt });
   assert.ok(longClasses.includes("environment_tls"), "early TLS evidence must survive long excerpts");
   assert.ok(longClasses.includes("assertion"), "later assertion evidence must also be retained");
