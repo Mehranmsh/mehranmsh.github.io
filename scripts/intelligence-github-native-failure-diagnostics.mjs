@@ -248,7 +248,7 @@ function safeFailureEvidence(mission) {
   const allSourceCandidatePaths = [...new Set(failureDetails.flatMap(item => {
     const explicit = typeof item?.source_file === "string" ? [item.source_file] : [];
     const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
-    const stackPaths = [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:(?:ai-singer|engine|scripts|src)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)|(?:worker|instrument-sampler)\.js)):\d+:\d+/g)]
+    const stackPaths = [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:(?:ai-singer|engine|scripts|src|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|assets|public)\/[A-Za-z0-9_./-]+|(?:worker|instrument-sampler))\.(?:mjs|js|cjs|jsx|ts|tsx|py|html|css|jsonc?)):\d+:\d+/g)]
       .map(match => match[1]);
     return [...explicit, ...stackPaths];
   }).filter(path => typeof path === "string" && !isTestSourcePath(path) &&
