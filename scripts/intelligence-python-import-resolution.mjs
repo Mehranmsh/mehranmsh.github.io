@@ -70,6 +70,32 @@ function dynamicImportedModuleNames(source) {
   return [...names];
 }
 
+
+/** True when Python dynamic-import calls use a computed module expression. */
+export function hasUnresolvedDynamicPythonImports(source) {
+  const text = String(source || "");
+  const importlibAliases = new Set(["importlib"]);
+  const importModuleAliases = new Set(["import_module"]);
+  for (const match of text.matchAll(/\\bimport\\s+importlib(?:\\s+as\\s+([A-Za-z_]\\w*))?/g)) {
+    importlibAliases.add(match[1] || "importlib");
+  }
+  for (const match of text.matchAll(/\\bfrom\\s+importlib\\s+import\\s+import_module(?:\\s+as\\s+([A-Za-z_]\\w*))?/g)) {
+    importModuleAliases.add(match[1] || "import_module");
+  }
+  const patterns = [
+    /\\b__import__\\s*\\(\\s*(?!["'])/,
+    ...[...importlibAliases].map(alias => new RegExp("\\\\b" + alias + "\\\\s*\\\\.\\\\s*import_module\\\\s*\\\\(\\\\s*(?![\"'])")),
+    ...[...importModuleAliases].map(alias => new RegExp("\\\\b" + alias + "\\\\s*\\\\(\\\\s*(?![\"'])"))
+  ];
+  if (patterns.some(pattern => pattern.test(text))) return true;
+  const aliases = [...importModuleAliases].map(alias => alias.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export function importedLocalPythonPaths("));
+  const literalComposition = /\\b__import__\\s*\\(\\s*["'][^"']*["']\\s*[+%]/;
+  return literalComposition.test(text) || aliases.some(alias =>
+    new RegExp("\\\\b" + alias + "\\\\s*\\\\(\\\\s*['\"][^'\"]*['\"]\\\\s*[+%]").test(text)) ||
+    [...importlibAliases].some(alias =>
+      new RegExp("\\\\b" + alias + "\\\\s*\\\\.\\\\s*import_module\\\\s*\\\\(\\\\s*['\"][^'\"]*['\"]\\\\s*[+%]").test(text));
+}
+
 export function importedLocalPythonPaths(root, importer, source, isSafeFile) {
   if (typeof isSafeFile !== "function" || typeof root !== "string" ||
       typeof importer !== "string" || !importer.endsWith(".py")) return [];

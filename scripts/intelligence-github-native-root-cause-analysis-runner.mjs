@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry, isSupportedGithubNativeRootCauseTestPath } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { buildRootCauseFailureEvidence, collectBoundedDependencyPaths } from "./intelligence-root-cause-causality.mjs";
-import { importedLocalPythonPaths } from "./intelligence-python-import-resolution.mjs";
-import { importedLocalJavaScriptPaths } from "./intelligence-javascript-import-resolution.mjs";
+import { importedLocalPythonPaths, hasUnresolvedDynamicPythonImports } from "./intelligence-python-import-resolution.mjs";
+import { importedLocalJavaScriptPaths, hasUnresolvedDynamicJavaScriptImports } from "./intelligence-javascript-import-resolution.mjs";
 import { relative, resolve } from "node:path";
 
 const SOURCE_PATH = /^(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css)|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)$/;
@@ -101,9 +101,12 @@ async function main() {
       const absolute = safeAbsolutePath(root, path);
       if (!absolute) throw new Error("dependency_source_unavailable");
       const source = readFileSync(absolute, "utf8");
-      return path.endsWith(".py")
-        ? importedLocalPythonPaths(root, path, source, child => Boolean(safeAbsolutePath(root, child)))
-        : importedLocalJavaScriptPaths(root, path, source, child => Boolean(safeAbsolutePath(root, child)));
+      if (path.endsWith(".py")) {
+        if (hasUnresolvedDynamicPythonImports(source)) throw new Error("unresolved_dynamic_python_imports");
+        return importedLocalPythonPaths(root, path, source, child => Boolean(safeAbsolutePath(root, child)));
+      }
+      if (hasUnresolvedDynamicJavaScriptImports(source)) throw new Error("unresolved_dynamic_javascript_imports");
+      return importedLocalJavaScriptPaths(root, path, source, child => Boolean(safeAbsolutePath(root, child)));
     }
   });
   if (!dependencyGraph.complete) {

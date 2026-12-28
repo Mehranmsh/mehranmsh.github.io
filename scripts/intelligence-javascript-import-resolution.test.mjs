@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import test from "node:test";
-import { importedLocalJavaScriptPaths } from "./intelligence-javascript-import-resolution.mjs";
+import { importedLocalJavaScriptPaths, hasUnresolvedDynamicJavaScriptImports } from "./intelligence-javascript-import-resolution.mjs";
 
 test("resolves extensionless files and directory index modules across import forms", () => {
   const root = mkdtempSync(resolve(tmpdir(), "mehran-js-import-resolution-"));
@@ -36,6 +36,20 @@ test("resolves extensionless files and directory index modules across import for
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test("flags computed and composed dynamic imports as unresolved evidence", () => {
+  assert.equal(hasUnresolvedDynamicJavaScriptImports([
+    "import(moduleName);",
+    "require(buildName());",
+    'import("./modules/" + moduleName);',
+    "import(`./modules/\u0024{name}.mjs`);"
+  ].join("\\n")), true);
+  assert.equal(hasUnresolvedDynamicJavaScriptImports([
+    'import("./modules/known.mjs");',
+    'require("./legacy.cjs");'
+  ].join("\\n")), false);
 });
 
 test("rejects traversal and non-relative package specifiers", () => {

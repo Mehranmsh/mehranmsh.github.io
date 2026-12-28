@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { importedLocalPythonPaths } from "./intelligence-python-import-resolution.mjs";
+import { importedLocalPythonPaths, hasUnresolvedDynamicPythonImports } from "./intelligence-python-import-resolution.mjs";
 
 test("resolves Python absolute and relative imports, package initializers, and excludes external packages", () => {
   const root = mkdtempSync(join(tmpdir(), "mehran-python-imports-"));
@@ -34,6 +34,23 @@ test("resolves Python absolute and relative imports, package initializers, and e
       "shared/utils.py",
     ].sort());
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+
+test("flags computed Python dynamic imports as unresolved evidence", () => {
+  assert.equal(hasUnresolvedDynamicPythonImports([
+    "import importlib as il",
+    "il.import_module(module_name)",
+    "from importlib import import_module as load",
+    "load(build_module_name())",
+    "load('shared.' + module_name)",
+    "__import__(module_name)"
+  ].join("\\n")), true);
+  assert.equal(hasUnresolvedDynamicPythonImports([
+    "import importlib",
+    "importlib.import_module('shared.loader')",
+    "__import__('shared.other')"
+  ].join("\\n")), false);
 });
 
 test("resolves one-level relative imports from the importing package", () => {

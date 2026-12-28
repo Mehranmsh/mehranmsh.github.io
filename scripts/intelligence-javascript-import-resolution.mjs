@@ -21,6 +21,15 @@ function safeRelativePath(root, candidate, isSafeFile) {
   return isSafeFile(relativePath) ? relativePath : null;
 }
 
+
+/** True when a dynamic JavaScript import cannot be statically resolved to a literal specifier. */
+export function hasUnresolvedDynamicJavaScriptImports(source) {
+  const text = String(source || "");
+  const computedCall = /\\b(?:import|require)\\s*\\(\\s*(?!["'])|\\brequire\\.resolve\\s*\\(\\s*(?!["'])/;
+  const composedLiteral = /\\b(?:import|require(?:\\.resolve)?)\\s*\\(\\s*["'][^"'\\\\]*(?:\\\\.[^"'\\\\]*)?["']\\s*[+%]/;
+  return computedCall.test(text) || composedLiteral.test(text);
+}
+
 export function importedLocalJavaScriptPaths(root, importer, source, isSafeFile) {
   if (typeof root !== "string" || typeof importer !== "string" ||
       typeof source !== "string" || typeof isSafeFile !== "function") return [];
