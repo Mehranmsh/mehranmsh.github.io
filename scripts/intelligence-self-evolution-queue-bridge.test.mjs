@@ -230,7 +230,7 @@ test("retries a generated test contract failure once after the immutable base ad
     assert.equal(retry.queued, true);
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.ai_request_attempt, 1);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v2");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
     assert.equal(saved.base_sha, "b".repeat(40));
     writeFileSync("intelligence/github-native/failed/contract-retry.json", JSON.stringify({
       backlog_id: "test_coverage_abcdef123456", base_sha: "b".repeat(40),
@@ -805,7 +805,7 @@ test("requeues an uncorrected syntax failure once after the immutable base advan
     assert.equal(retry.queued, true);
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.ai_request_attempt, 1);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v2");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
     assert.equal(saved.base_sha, "b".repeat(40));
     writeFileSync("intelligence/github-native/failed/syntax-corrected.json", JSON.stringify({
       backlog_id: backlogId, base_sha: "b".repeat(40), ai_request_attempt: 2,
@@ -854,7 +854,7 @@ test("recovers a bounded-response mission once when the correction evidence poli
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.base_sha, currentBase);
     assert.equal(saved.ai_request_attempt, 1);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v2");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -919,7 +919,7 @@ test("recovers syntax failures from the reconciled mission ledger exactly once",
     assert.equal(retry.queued, true);
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.ai_correction_used, false);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v2");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
     assert.equal(saved.ai_syntax_correction_used, false);
     assert.equal(saved.ai_assertion_correction_used, false);
     assert.equal(saved.base_sha, "b".repeat(40));
@@ -1038,7 +1038,7 @@ test("prioritizes the one-shot syntax correction over exhausted generic model-ou
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.backlog_id, backlogId);
     assert.equal(saved.ai_correction_used, false);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v2");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
     assert.equal(saved.ai_syntax_correction_used, false);
     assert.equal(saved.ai_assertion_correction_used, false);
     assert.equal(saved.base_sha, "c".repeat(40));
@@ -1265,6 +1265,96 @@ test("a newer-base one-shot retry supersedes an older PR-permission failure for 
     assert.equal(saved.base_sha, currentBase);
     assert.equal(saved.ai_request_attempt, 1);
     assert.equal(saved.mode, "bounded_test_authoring");
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("requeues one failed assert.notOk test-authoring mission after the correction contract advances", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-node-assert-recovery-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    const backlogId = "test_coverage_eb4369678ee2";
+    const sourcePath = "scripts/intelligence-test-failure-policy.mjs";
+    const targetPath = "scripts/intelligence-test-failure-policy.test.mjs";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "high", sourcePath, sourceHasExports: true,
+        targetPath, objective: "Add focused tests for the observed public contracts."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/assert-notok.json", JSON.stringify({
+      id: "evolution-assert-notok",
+      backlog_id: backlogId,
+      base_sha: "a".repeat(40),
+      ai_request_attempt: 1,
+      ai_correction_version: "failure-evidence-v2",
+      mode: "bounded_test_authoring",
+      scope: { source_target_path: sourcePath, test_target_path: targetPath },
+      outcome: {
+        error: "isolated_new_test_not_verified_pass:type_error",
+        failure_evidence: {
+          failureClass: "type_error",
+          stdoutTail: "TypeError: assert.notOk is not a function"
+        }
+      }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false,
+      "do not retry on the same immutable base");
+    const recovered = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(recovered.queued, true);
+    assert.equal(recovered.backlog_id, backlogId);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue",
+      readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.base_sha, "b".repeat(40));
+    assert.equal(saved.ai_request_attempt, 1);
+    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
+    assert.equal(saved.ai_correction_used, false);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("does not requeue unrelated Node TypeErrors as assertion API corrections", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-node-typeerror-guard-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    const backlogId = "test_coverage_abcdef123456";
+    const sourcePath = "scripts/sample.mjs";
+    const targetPath = "scripts/sample.test.mjs";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "high", sourcePath, sourceHasExports: true,
+        targetPath, objective: "Add focused tests for the sample module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/unrelated-typeerror.json", JSON.stringify({
+      backlog_id: backlogId,
+      base_sha: "a".repeat(40),
+      ai_request_attempt: 1,
+      ai_correction_version: "failure-evidence-v2",
+      outcome: {
+        error: "isolated_new_test_not_verified_pass:type_error",
+        failure_evidence: {
+          failureClass: "type_error",
+          stdoutTail: "TypeError: unrelated runtime failure"
+        }
+      }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) }).queued, false);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
