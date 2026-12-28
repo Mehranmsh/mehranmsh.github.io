@@ -18,7 +18,7 @@ const FAILED = join(ROOT, "failed");
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
 const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
-const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v2";
+const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v3";
 
 function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
@@ -176,8 +176,16 @@ export async function generateTestAuthoringArtifact({
     };
   }
 
+  const nodeAssertionContract = [
+    "Node.js tests must use the built-in node:test and node:assert/strict APIs.",
+    "Do not use Chai, Jest, Mocha, expect, or assert.notOk; assert.notOk is not part of node:assert/strict.",
+    "For negative assertions use assert.ok(!condition) or assert.equal(condition, false)."
+  ].join(" ");
+  const generationObjective = isPython
+    ? objective
+    : [String(objective || "").trim(), nodeAssertionContract].filter(Boolean).join(" ");
   const result = await generateAIProposal({
-    baseSha, objective, targetPaths: [targetPath], attempt, lane: "test_authoring"
+    baseSha, objective: generationObjective, targetPaths: [targetPath], attempt, lane: "test_authoring"
   });
   if (!result.ok) {
     if (isPython && result.code === "intelligence_ai_operation_not_complex") {
@@ -345,6 +353,8 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
       ? "This source reports CLI failures through stderr and process.exitCode. Test it as a child process and assert its exit status and stderr; do not expect importing or calling it to throw."
       : "Choose the test invocation from the source contract; do not assume a function throws when the source reports errors another way.",
     "For asynchronous behavior use await and assert.rejects; use assert.throws only for synchronous throws.",
+    "Use only Node's built-in node:assert/strict API. Never use Chai, Jest, Mocha, expect, or assert.notOk; assert.notOk does not exist in node:assert/strict.",
+    "For negative assertions use assert.ok(!condition) or assert.equal(condition, false); use only supported Node assert methods such as ok, equal, strictEqual, deepEqual, deepStrictEqual, throws, rejects, match, and doesNotMatch.",
     "Keep meaningful assertions; never weaken, delete, skip, or replace them with smoke tests. If source is defective, retain a failing assertion. Return a complete Node.js test file."
   ].join(" ");
   const prefix = [safeObjective ? "Objective: " + safeObjective : "",
@@ -354,10 +364,14 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
 
 export function shouldAttemptTestAuthoringCorrection(evidence = {}) {
   if (evidence.failureClass === "assertion") return true;
+  const output = String(evidence.stderrTail || "") + "\n" + String(evidence.stdoutTail || "");
+  // A generated test may use a Chai-only assertion despite importing node:assert/strict.
+  // Correct only this exact, known API mismatch; unrelated TypeErrors remain manual.
+  if (evidence.failureClass === "type_error" &&
+      /assert\.notOk\s+is not a function/i.test(output)) return true;
   // This known runtime error came from the generated "valid response" fixture
   // declaring a body length above the helper's configured bound. Permit one
   // test-only correction; all other unclassified runtime failures stay manual.
-  const output = String(evidence.stderrTail || "") + "\n" + String(evidence.stdoutTail || "");
   return evidence.failureClass === "test_failure_unclassified" &&
     /Response exceeded the configured byte limit\./.test(output);
 }
