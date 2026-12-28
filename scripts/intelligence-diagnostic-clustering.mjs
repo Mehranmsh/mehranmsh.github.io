@@ -37,8 +37,21 @@ export function groupDiagnosticFindings(findings = []) {
     const repairFailureClass = code === "recent_github_native_mission_failure" &&
       typeof finding.repairFailureClass === "string" && /^[a-z0-9_]{1,80}$/.test(finding.repairFailureClass)
       ? finding.repairFailureClass : "";
-    const classificationCode = failureCode === "unclassified_repair_failure" && repairFailureClass
-      ? repairFailureClass : failureCode || code;
+    const repairFailureClasses = code === "recent_github_native_mission_failure" &&
+      Array.isArray(finding.repairFailureClasses)
+      ? [...new Set(finding.repairFailureClasses.filter(value => typeof value === "string" && /^[a-z0-9_]{1,80}$/.test(value)))]
+      : (repairFailureClass ? [repairFailureClass] : []);
+    const primaryRepairFailureClass = repairFailureClasses.find(value => value.startsWith("d1_")) || repairFailureClass;
+    const repairFailureContext = code === "recent_github_native_mission_failure" &&
+      finding.repairFailureContext && typeof finding.repairFailureContext === "object"
+      ? {
+          ...(typeof finding.repairFailureContext.stage === "string" && /^[a-z][a-z0-9_]{0,79}$/.test(finding.repairFailureContext.stage)
+            ? { stage: finding.repairFailureContext.stage } : {}),
+          ...(typeof finding.repairFailureContext.operation === "string" && /^[a-z][a-z0-9_]{0,79}$/.test(finding.repairFailureContext.operation)
+            ? { operation: finding.repairFailureContext.operation } : {})
+        } : null;
+    const classificationCode = failureCode === "unclassified_repair_failure" && primaryRepairFailureClass
+      ? primaryRepairFailureClass : failureCode || code;
     const rule = RULES.find(item => item.match(classificationCode));
     const key = rule?.key || "finding:" + classificationCode;
     const label = rule?.label || "Unclassified diagnostic: " + classificationCode;
@@ -47,7 +60,10 @@ export function groupDiagnosticFindings(findings = []) {
     group.count += 1;
     group.findingCodes.add(code);
     if (failureCode) group.failureCodes.add(failureCode);
-    if (repairFailureClass) group.repairFailureClasses.add(repairFailureClass);
+    for (const value of repairFailureClasses) group.repairFailureClasses.add(value);
+    if (repairFailureContext && Object.keys(repairFailureContext).length) {
+      group.repairFailureContexts.set(JSON.stringify(repairFailureContext), repairFailureContext);
+    }
     const evidencePaths = [
       ...(typeof finding.evidencePath === "string" ? [finding.evidencePath] : []),
       ...(Array.isArray(finding.evidencePaths) ? finding.evidencePaths : [])
