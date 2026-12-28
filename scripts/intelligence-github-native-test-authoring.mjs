@@ -348,7 +348,7 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   const cliReportsExitStatus = /\bprocess\.exitCode\s*=|\bprocess\.stderr\.write\s*\(/.test(source);
   const instructions = [
     "One bounded assertion correction. Inspect the source and exact failures; edit only the new test file, never source.",
-    "Derive expected behavior from source; do not invent APIs, helpers, or fixtures.",
+    "Derive expected behavior from the supplied source; do not invent APIs, helpers, or fixtures.",
     cliReportsExitStatus
       ? "This CLI reports errors via stderr/process.exitCode; test a child process and assert exit status and stderr."
       : "Choose invocation from source; do not assume errors throw.",
