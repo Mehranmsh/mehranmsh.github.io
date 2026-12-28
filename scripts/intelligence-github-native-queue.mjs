@@ -605,10 +605,10 @@ export function persistGithubNativeRootCauseReview({
       !["source_defect", "test_defect", "environmental", "inconclusive"].includes(analysis.classification) ||
       typeof analysis.confidence !== "number" || analysis.confidence < 0 || analysis.confidence > 1 ||
       typeof analysis.summary !== "string" || analysis.summary.length < 12 || analysis.summary.length > 600 ||
-      !Array.isArray(analysis.causalChain) || analysis.causalChain.length < 1 || analysis.causalChain.length > 6 ||
+      !Array.isArray(analysis.causalChain) || analysis.causalChain.length < 1 || analysis.causalChain.length > 16 ||
       !analysis.causalChain.every(item => typeof item === "string" && item.length >= 8 && item.length <= 300) ||
-      !Array.isArray(analysis.candidateTargets) || analysis.candidateTargets.length > 4 ||
-      !Array.isArray(analysis.missingEvidence) || analysis.missingEvidence.length > 6 ||
+      !Array.isArray(analysis.candidateTargets) || analysis.candidateTargets.length > 40 ||
+      !Array.isArray(analysis.missingEvidence) || analysis.missingEvidence.length > 16 ||
       !analysis.missingEvidence.every(item => typeof item === "string" && item.length >= 4 && item.length <= 240) ||
       !["separate_source_verification_required", "manual_review", "no_repair"].includes(analysis.repairDisposition)) {
     throw new TypeError("invalid_root_cause_review_analysis");
@@ -620,7 +620,7 @@ export function persistGithubNativeRootCauseReview({
         !isAllowedInspectionPath(target.path) ||
         !/^[a-f0-9]{64}$/.test(String(target.sourceSha256 || "")) ||
         typeof target.rationale !== "string" || target.rationale.length < 8 || target.rationale.length > 300 ||
-        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 8 ||
+        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 20 ||
         !target.evidenceLines.every(line => Number.isSafeInteger(line) && line >= 1) ||
         seenTargets.has(target.path)) {
       throw new TypeError("invalid_root_cause_review_candidate");

@@ -1,6 +1,13 @@
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+test("root-cause runner carries 40 source candidates plus the reproduced test file", () => {
+  const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
+  assert.match(runner, /sourceCandidatePaths\.length > 40/);
+  assert.match(runner, /files\.length > 81/);
+  assert.match(runner, /maxPaths: Math\.max\(0, 81 - files\.length\)/);
+});
+
 test("bounded repair workflow dispatches leased operational-risk tasks through lease recovery", () => {
   const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
   const executor = readFileSync("scripts/intelligence-github-native-task-executor.mjs", "utf8");
@@ -42,6 +49,21 @@ test("does not mark isolated GitHub-native quota paths as blocking legacy risks"
   assert.deepEqual(unguardedScheduler.map(item => item.code), [
     "legacy_worker_scheduled_handler_d1_dependency"
   ]);
+  const enabledLegacyScheduler = inspectLegacyIndependenceConfiguration({
+    vars: { MEHRAN_LEGACY_SCHEDULER_ENABLED: "true" },
+    triggers: { crons: ["*/5 * * * *"] }
+  }, {
+    referencesD1: true, schedulingDisabled: true, guardLine: 8137, firstD1Line: 8146,
+    d1CallSites: [{ operation: "prepare", line: 8172 }]
+  }, {
+    routineInferenceBlocked: true,
+    complexInferenceAllowed: true
+  });
+  assert.equal(enabledLegacyScheduler.length, 1);
+  assert.equal(enabledLegacyScheduler[0].configuredEnabled, true);
+  assert.equal(enabledLegacyScheduler[0].triggerConfiguredInWrangler, true);
+  assert.equal(enabledLegacyScheduler[0].triggerActivationUnknown, false);
+  assert.deepEqual(enabledLegacyScheduler[0].d1CallSites, [{ operation: "prepare", line: 8172 }]);
 });
 
 test("preserves legacy risk inspection as read-only evidence, never confirmed repair evidence", async () => {
@@ -1634,24 +1656,54 @@ test("scan completeness reports TypeScript, JSX and component files as unsupport
 
 
 test("unsupported source inventory discovers TypeScript and JSX while excluding ignored build folders", async () => {
-  const { collectRepositoryUnsupportedSourceFiles } = await import("./intelligence-github-native-tick.mjs");
+  const { collectRepositoryUnsupportedSourceFiles, collectRepositoryDockerfiles } = await import("./intelligence-github-native-tick.mjs");
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-unsupported-source-"));
   try {
     process.chdir(root);
     mkdirSync("src", { recursive: true });
     mkdirSync("dist", { recursive: true });
+    mkdirSync("scripts", { recursive: true });
     writeFileSync("src/App.tsx", "export const App = () => <main />;");
     writeFileSync("src/runtime.ts", "export const value: number = 1;");
     writeFileSync("dist/generated.jsx", "export default 1;");
     writeFileSync("src/runtime.mjs", "export const value = 1;");
-    assert.deepEqual(collectRepositoryUnsupportedSourceFiles(), ["src/App.tsx", "src/runtime.ts"]);
+    writeFileSync("Dockerfile", "FROM node:22");
+    writeFileSync("scripts/runner.Dockerfile", "FROM python:3.12");
+    assert.deepEqual(collectRepositoryUnsupportedSourceFiles(), [
+      "src/App.tsx", "src/runtime.ts"
+    ]);
+    assert.deepEqual(collectRepositoryDockerfiles(), ["Dockerfile", "scripts/runner.Dockerfile"]);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
   }
 });
 
+
+test("repository YAML inventory includes issue templates as well as workflow files", async () => {
+  const { collectRepositoryYamlFiles } = await import("./intelligence-github-native-tick.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-repository-yaml-"));
+  try {
+    process.chdir(root);
+    mkdirSync(".github/ISSUE_TEMPLATE", { recursive: true });
+    mkdirSync(".github/workflows", { recursive: true });
+    mkdirSync("dist", { recursive: true });
+    writeFileSync(".github/ISSUE_TEMPLATE/health.yml", "name: Health\nbody: []\n");
+    writeFileSync(".github/workflows/check.yml", "name: Check\non: workflow_dispatch\n");
+    writeFileSync("dist/generated.yml", "invalid: [");
+    const files = collectRepositoryYamlFiles();
+    assert.deepEqual(files.map(item => item.path), [
+      ".github/ISSUE_TEMPLATE/health.yml",
+      ".github/workflows/check.yml"
+    ]);
+    assert.match(files[0].source, /name: Health/);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("root-cause analysis accepts only SHA-bound supplied files and never authorizes a patch", async () => {
   const { createHash } = await import("node:crypto");
@@ -1878,9 +1930,13 @@ test("root-cause runner requires and includes an explicitly paired same-SHA sour
   assert.match(runner, /const sourceTargetPath = diagnostic\?\.sourceTargetPath/);
   assert.match(runner, /exact_source_target_identity_unavailable/);
   assert.match(runner, /collectBoundedDependencyPaths/);
-  assert.match(runner, /maxPaths: Math\.max\(0, 12 - files\.length\)/);
+  assert.match(runner, /sourceCandidatePaths\.length > 40/);
+  assert.match(runner, /maxPaths: Math\.max\(0, 81 - files\.length\)/);
+  assert.match(runner, /maxPending: 160/);
+  assert.match(runner, /if \(files\.length > 81\)/);
   assert.match(runner, /if \(!dependencyGraph\.complete\)/);
-  assert.ok(runner.includes("(?:worker|instrument-sampler)\\.js"));
+  assert.ok(runner.includes("isAllowedInspectionPath(path)"));
+  assert.ok(runner.includes("SOURCE_EXTENSION.test(path)"));
 });
 
 test("root-cause evidence excerpts preserve original source line numbers", () => {
@@ -2210,4 +2266,208 @@ test("pairs an unclassified reproduced test failure with same-SHA source identit
   assert.equal(planned.mission.ai_required, true);
   assert.equal(planned.mission.d1_required, false);
   assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
+});
+
+
+test("Wrangler diagnostics use the JSONC parser for wrangler.jsonc", () => {
+  const tick = readFileSync("scripts/intelligence-github-native-tick.mjs", "utf8");
+  assert.ok(tick.includes('return /\\.jsonc$/i.test(path) ? parseJsoncSource(source) : JSON.parse(source);'));
+});
+
+
+test("control-plane and repository coverage findings retain evidence-only paths", () => {
+  const tick = readFileSync("scripts/intelligence-github-native-tick.mjs", "utf8");
+  assert.match(tick, /workflow_yaml_invalid[^\n]*evidencePath: check\.path/);
+  assert.match(tick, /wrangler_config_invalid[^\n]*evidencePath: "wrangler\.jsonc"/);
+  assert.match(tick, /github_native_workflow_invalid[^\n]*evidencePath: workflowPath/);
+  assert.match(tick, /unsupported_source_syntax_scan[\s\S]{0,300}evidencePaths: unsupportedSourceFiles\.slice\(0, 20\)/);
+});
+
+
+test("scheduled Worker D1 inventory retains exact read-only callsite evidence", async () => {
+  const { inspectWorkerScheduledD1Usage } = await import("./intelligence-github-native-tick.mjs");
+  const source = [
+    "export default {",
+    "  async scheduled(controller, env, ctx) {",
+    '    if (env.MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true") return;',
+    '    await env.DB.prepare("SELECT 1").run();',
+    "  },",
+    "  async fetch(request, env) { return new Response('ok'); }",
+    "};"
+  ].join("\n");
+  const guarded = inspectWorkerScheduledD1Usage(source);
+  assert.equal(guarded.path, "worker.js");
+  assert.equal(guarded.handlerPresent, true);
+  assert.equal(guarded.referencesD1, true);
+  assert.equal(guarded.schedulingDisabled, true);
+  assert.equal(guarded.guardLine, 3);
+  assert.equal(guarded.firstD1Line, 4);
+  assert.deepEqual(guarded.d1CallSites, [{ operation: "prepare", line: 4 }]);
+  assert.equal(JSON.stringify(guarded).includes("SELECT 1"), false);
+  const unguarded = inspectWorkerScheduledD1Usage(source.replace(
+    '    if (env.MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true") return;\n', ""
+  ));
+  assert.equal(unguarded.schedulingDisabled, false);
+  assert.equal(unguarded.firstD1Line, 3);
+});
+
+
+test("task-claim D1 inventory preserves stage, SQL operation, table, and line without SQL text", async () => {
+  const { inspectWorkerTaskClaimD1Usage } = await import("./intelligence-github-native-tick.mjs");
+  const source = [
+    'if (path === "/agent/v1/tasks/next" && method === "GET") {',
+    '  let diagnosticStage = "validate_claim_mode";',
+    '  diagnosticStage = "recover_expired_max_attempts_select";',
+    '  const rows = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("SELECT id FROM intelligence_tasks WHERE status=\'in_progress\'").all());',
+    '  diagnosticStage = "recover_expired_max_attempts_update";',
+    '  await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("UPDATE intelligence_tasks SET status=\'blocked\' WHERE id=?").bind("id").run());',
+    "} catch (err) {",
+    '  console.error("INTELLIGENCE_TASK_NEXT_FAILURE", { message: String(err?.message || err).slice(0, 300) });',
+    '  diagnosticStage = "unknown";',
+    "}"
+  ].join("\n");
+  const result = inspectWorkerTaskClaimD1Usage(source, {
+    errorClassifierSource: 'if (code === "d1_internal_error") return "d1_internal_error";',
+    d1RetrySource: 'const DEFAULT_MAX_ATTEMPTS = 3; if (/daily row read limit/i.test(message)) return false; return code === "d1_internal_error"; const attempts = Math.min(4, maxAttempts); await sleep(100 * attempt);'
+  });
+  assert.equal(result.routePresent, true);
+  assert.equal(result.referencesD1, true);
+  assert.equal(result.routeOperation, "task_claim");
+  assert.equal(result.firstD1Line, 4);
+  assert.equal(result.guardedByLegacySchedulerFlag, false);
+  assert.deepEqual(result.d1CallSites, [
+    { stage: "recover_expired_max_attempts_select", operation: "select", table: "intelligence_tasks", line: 4 },
+    { stage: "recover_expired_max_attempts_update", operation: "update", table: "intelligence_tasks", line: 6 }
+  ]);
+  assert.equal(JSON.stringify(result).includes("SELECT id"), false);
+  assert.equal(JSON.stringify(result).includes("UPDATE intelligence_tasks"), false);
+  assert.equal(result.usesJson1, false);
+  assert.deepEqual(result.json1CallSites, []);
+  assert.deepEqual(result.errorClassification, {
+    d1InternalErrorMapped: true,
+    logsErrorMessage: true,
+    errorLogMessageCap: 300,
+    errorLogLine: 8
+  });
+  assert.deepEqual(result.retryPolicy, {
+    defaultMaxAttempts: 3,
+    maxAllowedAttempts: 4,
+    retriesD1InternalError: true,
+    dailyReadLimitNonRetryable: true,
+    baseDelayMs: 100
+  });
+});
+
+
+test("workflow routing distinguishes manual legacy D1 runner from manual D1-free GitHub-native path", async () => {
+  const { inspectAutonomyWorkflowRouting } = await import("./intelligence-github-native-tick.mjs");
+  const legacy = [
+    "name: Legacy runner",
+    "on:",
+    "  workflow_dispatch:",
+    "    inputs:",
+    "      run:",
+    "        required: true",
+    "permissions:",
+    "  contents: read",
+    "jobs:",
+    "  run:",
+    "    steps:",
+    "      - name: Claim",
+    "        if: github.event_name == 'schedule' || github.event_name == 'push'",
+    '        run: curl "$WORKER_URL/agent/v1/tasks/next?mode=deterministic"',
+    '      - run: curl "$WORKER_URL/agent/v1/tasks/next?mode=patch-proposals-only"',
+    '      - run: curl "$WORKER_URL/agent/v1/tasks/next?mode=deterministic-repair-proposals"',
+    '      - run: echo "d1_connectivity_probe"'
+  ].join("\n");
+  const native = [
+    "name: GitHub-native runner",
+    "# No Cloudflare D1 required for this path.",
+    "# Automatic schedule and push execution are paused until diagnosis and repair expansion is complete.",
+    "on:",
+    "  workflow_dispatch:",
+    "    inputs:",
+    "      confirm_autonomy_cycle:",
+    "        required: true",
+    "permissions:",
+    "  contents: write",
+    "jobs:",
+    "  run:",
+    "    steps:",
+    "      - name: Verify GitHub-native AI and D1 isolation"
+  ].join("\n");
+  const supervisorWorkflow = [
+    "name: Independent recovery supervisor",
+    "on:",
+    "  workflow_run:",
+    '    workflows: ["MEHRAN INTELLIGENCE private work-package runner"]',
+    "    types: [completed]",
+    "permissions:",
+    "  actions: write"
+  ].join("\n");
+  const supervisorScript = [
+    "const RUNNER_WORKFLOW_ID = 426834000;",
+    "if (attempt < 2) {",
+    '  await github.request("POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs", args);',
+    "}"
+  ].join("\n");
+  const result = inspectAutonomyWorkflowRouting(legacy, native, supervisorWorkflow, supervisorScript);
+  assert.equal(result.legacyRunner.manualOnly, true);
+  assert.equal(result.legacyRunner.usesD1TaskClaim, true);
+  assert.equal(result.legacyRunner.schedulePushStepConditionUnreachable, true);
+  assert.deepEqual(result.legacyRunner.taskClaimModes, [
+    "deterministic", "patch-proposals-only", "deterministic-repair-proposals"
+  ]);
+  assert.equal(result.legacyRunner.hasD1ConnectivityProbeOnFailure, true);
+  assert.equal(result.githubNative.manualOnly, true);
+  assert.equal(result.githubNative.d1FreeDeclared, true);
+  assert.equal(result.githubNative.confirmationRequired, true);
+  assert.equal(result.githubNative.automaticSchedulePushPaused, true);
+  assert.equal(result.automaticD1FreeRouteEnabled, false);
+  assert.equal(result.routingGap, true);
+  assert.equal(result.recoverySupervisor.workflowRunTriggered, true);
+  assert.equal(result.recoverySupervisor.targetsLegacyRunner, true);
+  assert.equal(result.recoverySupervisor.automaticallyRerunsFailedJobs, true);
+  assert.equal(result.recoverySupervisor.maxAutomaticRetries, 1);
+});
+
+
+test("task-claim inventory follows authorization helper D1 calls transitively", async () => {
+  const { inspectWorkerTaskClaimD1Usage } = await import("./intelligence-github-native-tick.mjs");
+  const source = [
+    "async function resolveIntelligenceAuthorizedTaskIds(env, taskRows) {",
+    "  const packageIds = taskRows.map(row => row.work_package_id);",
+    "  if (packageIds.length) {",
+    '    const packages = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("SELECT id,scope_json FROM intelligence_work_packages WHERE id IN (" + placeholders + ")").bind(...packageIds).all());',
+    "  }",
+    "}",
+    'if (path === "/agent/v1/tasks/next" && method === "GET") {',
+    "  const authorizedTaskIds = async taskRows => resolveIntelligenceAuthorizedTaskIds(env, taskRows);",
+    '  diagnosticStage = "recover_expired_max_attempts_authorize";',
+    "  await authorizedTaskIds(expiredMaxRows.results || []);",
+    '  diagnosticStage = "recover_expired_retryable_claims";',
+    "  await authorizedTaskIds(expiredRetryableRows.results || []);",
+    '  diagnosticStage = "repair_stale_approval_labels";',
+    "  await authorizedTaskIds(staleApprovalRows.results || []);",
+    '  diagnosticStage = "select_candidate";',
+    "  await authorizedTaskIds(candidateRows.results || []);",
+    "} catch (err) {",
+    "}"
+  ].join("\n");
+  const result = inspectWorkerTaskClaimD1Usage(source);
+  assert.equal(result.referencesD1, true);
+  assert.equal(result.d1CallSites.length, 0);
+  assert.equal(result.transitiveD1CallSites.length, 4);
+  assert.equal(result.potentialD1CallCount, 4);
+  assert.deepEqual(result.transitiveD1CallSites, [
+    { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "recover_expired_max_attempts_authorize",
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 10, conditional: true },
+    { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "recover_expired_retryable_claims",
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 12, conditional: true },
+    { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "repair_stale_approval_labels",
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 14, conditional: true },
+    { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "select_candidate",
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 16, conditional: true }
+  ]);
+  assert.equal(JSON.stringify(result).includes("SELECT id,scope_json"), false);
 });

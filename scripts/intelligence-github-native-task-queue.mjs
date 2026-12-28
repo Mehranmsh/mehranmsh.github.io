@@ -302,11 +302,11 @@ function validatePayload(actionType, payload) {
         !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "") ||
         (payload.diagnostic.sourceCandidatePaths !== undefined &&
           (!Array.isArray(payload.diagnostic.sourceCandidatePaths) ||
-            payload.diagnostic.sourceCandidatePaths.length < 1 || payload.diagnostic.sourceCandidatePaths.length > 8 ||
+            payload.diagnostic.sourceCandidatePaths.length < 1 || payload.diagnostic.sourceCandidatePaths.length > 40 ||
             new Set(payload.diagnostic.sourceCandidatePaths).size !== payload.diagnostic.sourceCandidatePaths.length ||
             !payload.diagnostic.sourceCandidatePaths.every(path => typeof path === "string" && PATH.test(path) &&
               !path.split("/").some(part => !part || part === "." || part === "..") &&
-              /\.(?:mjs|js|cjs|py)$/i.test(path) &&
+              /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(path) &&
               !/\.test\.(?:mjs|js|cjs)$/i.test(path) &&
               !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/i.test(path)))) ||
         (payload.diagnostic.sourceCandidatePathsTruncated !== undefined &&
@@ -454,7 +454,7 @@ function validatePayload(actionType, payload) {
         (!payload.diagnostic.failureCodes?.some(code =>
            isTestAuthoringFailureCode(code) || code === "isolated_repair_tests_failed" || code === "unclassified_test_failure") ||
          typeof payload.diagnostic.sourceTargetPath !== "string" ||
-         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs|py)|(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py)$/.test(payload.diagnostic.sourceTargetPath) ||
+         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs|jsx|ts|tsx|py)|(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py)$/.test(payload.diagnostic.sourceTargetPath) ||
          /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
          /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(payload.diagnostic.sourceTargetPath) ||
          payload.paths.length !== 1 ||
@@ -488,10 +488,10 @@ function validatePayload(actionType, payload) {
         !/^root-cause-[a-f0-9]{40}$/.test(payload.rootCauseId || "") ||
         typeof payload.candidatePath !== "string" || !PATH.test(payload.candidatePath) ||
         payload.candidatePath.split("/").some(part => !part || part === "." || part === "..") ||
-        !/\.(?:mjs|js|cjs|py)$/i.test(payload.candidatePath) ||
+        !/\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(payload.candidatePath) ||
         !/^[a-f0-9]{64}$/.test(payload.sourceSha256 || "") ||
         !Array.isArray(payload.evidenceLines) || payload.evidenceLines.length < 1 ||
-        payload.evidenceLines.length > 8 ||
+        payload.evidenceLines.length > 20 ||
         !payload.evidenceLines.every((line, index) => Number.isSafeInteger(line) && line > 0 &&
           (index === 0 || line > payload.evidenceLines[index - 1])) ||
         typeof payload.testTargetPath !== "string" ||

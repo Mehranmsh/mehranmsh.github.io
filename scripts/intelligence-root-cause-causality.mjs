@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { relative, resolve } from "node:path";
 
 const SHA256 = /^[a-f0-9]{64}$/;
-const STACK_FRAME_LINE = /^\s*(?:at .+\.(?:mjs|js|cjs|py):\d+:\d+|File ".*", line \d+)/i;
+const STACK_FRAME_LINE = /^\s*(?:at .+\.(?:mjs|js|cjs|jsx|ts|tsx|py):\d+:\d+|File ".*", line \d+)/i;
 const FAILURE_CLASS = /^[a-z][a-z0-9_]{0,63}$/;
-const SOURCE_EXTENSION = /\.(?:mjs|js|cjs|py)$/i;
-const RELEVANT_LINE = /(?:^\s*not ok \d+\b|AssertionError|ERR_ASSERTION|SyntaxError|ReferenceError|TypeError|ModuleNotFoundError|ImportError|Traceback|^\s*File ".*", line \d+|^\s*(?:E|F)\s|^FAILED \(|^ERROR:|^FAIL:|Expected:|Actual:|expected:|actual:|ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|fetch failed|network error|socket hang up|TLS handshake|HTTP\s?(?:429|502|503|504)|rate.?limit|too many requests|EACCES|EPERM|permission denied|operation not permitted|ENOMEM|out of memory|no space left on device|docker daemon|container runtime|^\s*at .+\.(?:mjs|js|cjs|py):\d+:\d+)/i;
+const SOURCE_EXTENSION = /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i;
+const RELEVANT_LINE = /(?:^\s*not ok \d+\b|AssertionError|ERR_ASSERTION|SyntaxError|ReferenceError|TypeError|ModuleNotFoundError|ImportError|Traceback|^\s*File ".*", line \d+|^\s*(?:E|F)\s|^FAILED \(|^ERROR:|^FAIL:|Expected:|Actual:|expected:|actual:|ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|fetch failed|network error|socket hang up|TLS handshake|CERT_HAS_EXPIRED|certificate verify failed|proxy connection|proxy authentication|HTTP\s?(?:4\d\d|5\d\d)|rate.?limit|quota exceeded|too many requests|internal server error|upstream error|service unavailable|resource temporarily unavailable|data integrity|checksum mismatch|schema validation|invalid payload|contract violation|validation failed|unexpected field|jest.*not found|vitest.*not found|pytest.*not found|test runner.*not installed|unknown option.*(?:jest|vitest|pytest)|EACCES|EPERM|permission denied|operation not permitted|ENOMEM|out of memory|no space left on device|docker daemon|container runtime|unauthorized|authentication failed|invalid credentials|token expired|d1_internal_error|d1_json1_unsupported|d1_schema_mismatch|d1_quota_exceeded|d1_binding_missing|d1_query_timeout|d1_transaction_conflict|recover_expired_max_attempts|task_claim|json_each|SQLITE_(?:BUSY|LOCKED|ERROR)|database is locked|connection pool exhausted|too many connections|deadlock detected|ENOSPC|disk quota exceeded|read-only file system|I\/O error|registry .* unavailable|package registry|integrity checksum failed|EINTEGRITY|migration failed|foreign key constraint failed|serialization failure|race condition|stale cache|worker runtime|segmentation fault|ENOENT|ENOTDIR|unsupported engine|node-gyp.*failed|compiler .* not found|linker command failed|invalid config|configuration error|missing required environment variable|no tests found|no tests to run|collected 0 items|clock skew|certificate is not yet valid|SIGSEGV|SIGABRT|process exited unexpectedly|fatal process error|not supported on this platform|platform-specific|operation not supported|unsupported operating system|architecture mismatch|cache inconsistency|cache coherence|concurrent modification|timing-dependent|flaky due to timing|worker threw exception|script startup exceeded|workerd.*(?:crash|error)|uncaught exception in worker|migration version conflict|schema migration|cannot migrate|duplicate key value violates unique constraint|corrupt(?:ed)? data|invalid serialized data|unexpected response shape|API contract|unsupported API version|^\s*at .+\.(?:mjs|js|cjs|jsx|ts|tsx|py):\d+)/i;
 
 function sha256(value) {
   return createHash("sha256").update(value, "utf8").digest("hex");
@@ -25,8 +25,8 @@ function safeRepoPath(value, root) {
 function extractFrames(output, root) {
   const found = new Map();
   const patterns = [
-    /(?:\(|\s)((?:file:\/\/)?(?:[A-Za-z]:[\\/]|\/)[^()\s]+?\.(?:mjs|js|cjs|py)):(\d+):(\d+)\)?/g,
-    /(?:\(|\s)((?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets|public|ai-singer|engine)\/[A-Za-z0-9_./-]+?\.(?:mjs|js|cjs|py)|(?:worker|instrument-sampler)\.js)):(\d+):(\d+)\)?/g
+    /(?:\(|\s)((?:file:\/\/)?(?:[A-Za-z]:[\\/]|\/)[^()\s]+?\.(?:mjs|js|cjs|jsx|ts|tsx|py)):(\d+):(\d+)\)?/g,
+    /(?:\(|\s)((?:(?:scripts|src|tests|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|assets|public|ai-singer|engine)\/[A-Za-z0-9_./-]+?\.(?:mjs|js|cjs|jsx|ts|tsx|py)|(?:worker|instrument-sampler)\.js)):(\d+):(\d+)\)?/g
   ];
   for (const pattern of patterns) {
     for (const match of output.matchAll(pattern)) {
@@ -46,7 +46,7 @@ function extractFrames(output, root) {
     found.set(path + ":" + line + ":0", { path, line, column: 0 });
   }
   const frames = [...found.values()];
-  return frames.length > 40 ? null : frames;
+  return frames.length > 80 ? null : frames;
 }
 
 
@@ -56,7 +56,7 @@ function extractFrames(output, root) {
  * as a complete root-cause analysis.
  */
 export function collectBoundedDependencyPaths({
-  seedPaths, resolveDependencies, maxPaths = 11, maxPending = 40
+  seedPaths, resolveDependencies, maxPaths = 40, maxPending = 160
 } = {}) {
   if (!Array.isArray(seedPaths) || seedPaths.length < 1 ||
       !seedPaths.every(path => typeof path === "string" && path.length > 0) ||
@@ -119,7 +119,7 @@ export function buildRootCauseFailureEvidence({
   if (typeof output !== "string" || output.length < 1 || output.length > 65536 ||
       typeof failureClass !== "string" || !FAILURE_CLASS.test(failureClass) ||
       !Array.isArray(normalizedFailureClasses) || normalizedFailureClasses.length < 1 ||
-      normalizedFailureClasses.length > 16 || normalizedFailureClasses[0] !== failureClass ||
+      normalizedFailureClasses.length > 32 || normalizedFailureClasses[0] !== failureClass ||
       new Set(normalizedFailureClasses).size !== normalizedFailureClasses.length ||
       !normalizedFailureClasses.every(item => typeof item === "string" && FAILURE_CLASS.test(item)) ||
       !Number.isSafeInteger(total) || total < 1 ||
@@ -133,7 +133,7 @@ export function buildRootCauseFailureEvidence({
     .map(line => line.trimEnd())
     .filter(line => RELEVANT_LINE.test(line))
     .map(line => line.slice(0, 500));
-  if (!normalized.length || normalized.length > 40) return null;
+  if (!normalized.length || normalized.length > 80) return null;
   const frames = extractFrames(output, root);
   if (!frames) return null;
   const signatureLines = normalized.filter(line => !STACK_FRAME_LINE.test(line));
@@ -160,13 +160,13 @@ export function validateRootCauseFailureEvidence(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value) &&
     (legacyShape || currentShape) &&
     typeof value.failureClass === "string" && FAILURE_CLASS.test(value.failureClass) &&
-    Array.isArray(failureClasses) && failureClasses.length >= 1 && failureClasses.length <= 16 &&
+    Array.isArray(failureClasses) && failureClasses.length >= 1 && failureClasses.length <= 32 &&
     failureClasses[0] === value.failureClass && new Set(failureClasses).size === failureClasses.length &&
     failureClasses.every(item => typeof item === "string" && FAILURE_CLASS.test(item)) &&
     Number.isSafeInteger(value.total) && value.total > 0 &&
     Number.isSafeInteger(value.failed) && value.failed > 0 && value.failed <= value.total &&
     SHA256.test(String(value.signatureSha256 || "")) &&
-    Array.isArray(value.frames) && value.frames.length <= 40 &&
+    Array.isArray(value.frames) && value.frames.length <= 80 &&
     value.frames.every(frame => frame && typeof frame === "object" && !Array.isArray(frame) &&
       Object.keys(frame).sort().join(",") === "column,line,path" &&
       typeof frame.path === "string" && SOURCE_EXTENSION.test(frame.path) &&
@@ -181,7 +181,7 @@ export function evaluateRootCauseCausality({
   if (!validateRootCauseFailureEvidence(baseline) ||
       !validateRootCauseFailureEvidence(replay) ||
       typeof candidatePath !== "string" || !SOURCE_EXTENSION.test(candidatePath) ||
-      !Array.isArray(evidenceLines) || evidenceLines.length < 1 || evidenceLines.length > 8 ||
+      !Array.isArray(evidenceLines) || evidenceLines.length < 1 || evidenceLines.length > 20 ||
       !evidenceLines.every(line => Number.isSafeInteger(line) && line > 0) ||
       !Number.isSafeInteger(lineTolerance) || lineTolerance < 0 || lineTolerance > 10) {
     return { status: "inconclusive", reason: "invalid_causal_evidence" };

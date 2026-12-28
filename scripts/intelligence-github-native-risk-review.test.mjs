@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyOperationalRiskDisposition, applyRootCauseReviewDisposition, persistRootCauseCandidateVerificationResult, buildOperationalRiskReviewRecords, listOperationalRiskReviews, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
+import { isAllowedGithubNativeRepairTarget, isBoundedGithubNativeRepairMission, shouldUseGithubNativeRepairAI } from "./intelligence-github-native-repair-runner.mjs";
 
 test("builds stable human-review records with exact diagnostic SHA provenance", () => {
   const baseSha = "a".repeat(40);
@@ -234,7 +235,7 @@ test("root-cause review passes baseline failure evidence to the verifier and rec
       failure_code: "repository_tests_failed", test_target_path: "scripts/runtime.test.mjs",
       failure_evidence: failureEvidence,
       analysis: {
-        classification: "source_defect",
+        classification: "source_defect", confidence: 0.95,
         candidate_targets: [{ path: "scripts/runtime.mjs", source_sha256: sourceSha256, evidence_lines: [42] }]
       },
       candidate_verifications: [{
@@ -262,7 +263,7 @@ test("root-cause review passes baseline failure evidence to the verifier and rec
       replayCandidateFrames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }],
       semanticDefectConfirmed: false, patchAuthorized: false
     };
-    persistRootCauseCandidateVerificationResult({
+    const handoff = persistRootCauseCandidateVerificationResult({
       root: stateRoot, task, success: true,
       evidence: {
         verified: true, baseSha, rootCauseId: id,
@@ -272,13 +273,48 @@ test("root-cause review passes baseline failure evidence to the verifier and rec
         testVerification: { status: "test_failure_reproduced", checks: [
           { total: 2, passed: 1, failed: 1, failureClass: "assertion" }
         ] },
-        causalVerification, testFailureStillReproduced: true
+        causalVerification, sourceProvenanceVerified: true, testFailureStillReproduced: true
       }
     });
     const saved = JSON.parse(readFileSync(join(stateRoot, id + ".json"), "utf8"));
     assert.equal(saved.candidate_causal_verification.status, "causal_link_supported");
     assert.equal(saved.candidate_task_verification.causal_link_supported, true);
-    assert.equal(saved.semantic_defect_confirmed, false);
+    assert.equal(saved.semantic_defect_confirmed, true);
+    assert.equal(handoff.repair_handoff.status, "queued");
+    assert.equal(saved.repair_handoff.mission_id, handoff.repair_handoff.mission_id);
+    const repairMission = JSON.parse(readFileSync(saved.repair_handoff.queue_path, "utf8"));
+    assert.equal(repairMission.mode, "bounded_app_repair");
+    assert.equal(repairMission.scope.patch_target_path, "scripts/runtime.mjs");
+    assert.deepEqual(repairMission.diagnostic_verification.targets, [{
+      target_path: "scripts/runtime.mjs",
+      finding_code: "root_cause_confirmed_source_defect",
+      source_sha256: sourceSha256
+    }]);
+    assert.equal(isBoundedGithubNativeRepairMission(repairMission), true);
+    assert.equal(isAllowedGithubNativeRepairTarget("scripts/runtime.mjs", "root_cause_confirmed_source_defect"), true);
+    assert.equal(shouldUseGithubNativeRepairAI({ mission: repairMission }), true);
+    assert.equal(repairMission.scope.ai_patch_allowed, true);
+    assert.equal(repairMission.ai_required, true);
+    assert.equal(repairMission.d1_required, false);
+    assert.ok(repairMission.run_id.length <= 40);
+    assert.ok(repairMission.scope.forbidden.includes("merge"));
+    assert.ok(repairMission.scope.forbidden.includes("deployment"));
+    assert.match(repairMission.objective, /scripts\/runtime\.test\.mjs/);
+    const repeated = persistRootCauseCandidateVerificationResult({
+      root: stateRoot, task, success: true,
+      evidence: {
+        verified: true, baseSha, rootCauseId: id,
+        candidatePath: "scripts/runtime.mjs", testTargetPath: "scripts/runtime.test.mjs",
+        verification: { status: "candidate_provenance_verified_test_failure_reproduced",
+          sourceSha256, lineCount: 60, validUtf8: true },
+        sourceProvenanceVerified: true,
+        testVerification: { status: "test_failure_reproduced", checks: [
+          { total: 2, passed: 1, failed: 1, failureClass: "assertion" }
+        ] },
+        causalVerification, testFailureStillReproduced: true
+      }
+    });
+    assert.equal(repeated.repair_handoff.mission_id, handoff.repair_handoff.mission_id);
     assert.equal(saved.patch_authorized, false);
     assert.deepEqual(saved.scope.allowed_actions, []);
     const listed = listOperationalRiskReviews({ root: stateRoot });

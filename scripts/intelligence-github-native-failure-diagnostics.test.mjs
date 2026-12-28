@@ -24,19 +24,20 @@ test("recent failed missions produce bounded allowlisted findings only", () => {
   assert.equal(JSON.stringify(result).includes("unknown-private-check"), false);
 });
 
-test("stale and future records are excluded while recent unrecognized checks are reported", () => {
+test("stale and future records are excluded while recent unknown failures enter safe triage", () => {
   const result = analyzeRecentGithubNativeFailures([
     { mission: { id: "old", created_at: "2026-12-07T00:00:00.000Z", outcome: { failed_checks: ["wrangler_parse"] } } },
     { mission: { id: "future", created_at: "2026-12-10T00:00:00.000Z", outcome: { failed_checks: ["wrangler_parse"] } } },
     { mission: { id: "unknown", created_at: "2026-12-09T03:00:00.000Z", outcome: { failed_checks: ["raw-provider-error"] } } }
   ], { nowMs: Date.parse("2026-12-09T04:00:00.000Z") });
-  assert.deepEqual(result.findings.map(finding => finding.code), ["failed_mission_outcome_unrecognized"]);
+  assert.deepEqual(result.findings.map(finding => finding.code), ["recent_github_native_mission_failure"]);
+  assert.equal(result.findings[0].failureCode, "unclassified_repair_failure");
   assert.equal(result.recordsInspected, 3);
   assert.equal(result.recordsOutsideWindow, 1);
   assert.equal(result.recordsFutureDated, 1);
   assert.equal(result.recordsInvalidTimestamp, 0);
-  assert.equal(result.recordsWithoutRecognizedFailure, 1);
-  assert.equal(result.recordsWithRecognizedFailure, 0);
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.equal(result.recordsWithRecognizedFailure, 1);
 });
 
 
@@ -123,13 +124,13 @@ test("bounded repair runner error codes create safe recent-failure findings", ()
       outcome: { success: false, error: "raw-token-or-private-provider-detail" }
     } }
   ], { nowMs: Date.parse("2026-12-09T23:14:57.000Z") });
-  assert.deepEqual(result.failures, [{
-    missionId: "repair12",
-    failedChecks: ["isolated_repair_tests_failed"]
-  }]);
+  assert.deepEqual(result.failures, [
+    { missionId: "repair12", failedChecks: ["isolated_repair_tests_failed"] },
+    { missionId: "unknown1", failedChecks: ["unclassified_repair_failure"] }
+  ]);
   assert.equal(result.findings.length, 2);
-  assert.deepEqual(result.findings.map(finding => finding.code).sort(), [
-    "failed_mission_outcome_unrecognized",
+  assert.deepEqual(result.findings.map(finding => finding.code), [
+    "recent_github_native_mission_failure",
     "recent_github_native_mission_failure"
   ]);
   assert.equal(result.findings.find(finding => finding.code === "recent_github_native_mission_failure").severity, "medium");
@@ -327,16 +328,17 @@ test("historical failed missions are classified separately without becoming acti
   ], { nowMs: Date.parse("2026-12-10T12:00:00.000Z") });
 
   assert.equal(result.recordsOutsideWindow, 2);
-  assert.equal(result.historicalRecordsWithRecognizedFailure, 1);
-  assert.equal(result.historicalRecordsWithoutRecognizedFailure, 1);
+  assert.equal(result.historicalRecordsWithRecognizedFailure, 2);
+  assert.equal(result.historicalRecordsWithoutRecognizedFailure, 0);
   assert.deepEqual(result.historicalFailureCountsByCode, {
     critical_path_missing: 1,
+    unclassified_repair_failure: 1,
     wrangler_config_parse_failed: 1
   });
-  assert.deepEqual(result.historicalFailures, [{
-    missionId: "historic",
-    failedChecks: ["critical_path_missing", "wrangler_config_parse_failed"]
-  }]);
+  assert.deepEqual(result.historicalFailures, [
+    { missionId: "historic", failedChecks: ["critical_path_missing", "wrangler_config_parse_failed"] },
+    { missionId: "historic", failedChecks: ["unclassified_repair_failure"] }
+  ]);
   assert.deepEqual(result.findings.map(finding => finding.code), [
     "recent_github_native_mission_failure"
   ]);
@@ -603,6 +605,26 @@ test("classifies ReferenceError from isolated generated-test evidence without ex
 });
 
 
+test("classification avoids duplicating overlapping HTTP, clock, filesystem, and database signals", async () => {
+  const { classifyIsolatedTestFailureClasses } = await import("./intelligence-test-failure-classifier.mjs");
+  const cases = [
+    ["HTTP 500 Internal Server Error", ["environment_service"]],
+    ["HTTP 503 Service Unavailable", ["environment_http_gateway"]],
+    ["certificate is not yet valid", ["environment_tls"]],
+    ["system clock skew detected", ["environment_clock"]],
+    ["EROFS: read-only file system", ["environment_storage"]],
+    ["deadlock detected", ["concurrency_conflict"]],
+    ["D1 migration failed", ["migration"]]
+  ];
+  for (const [stderrTail, expected] of cases) {
+    assert.deepEqual(classifyIsolatedTestFailureClasses({ stderrTail }, null), expected, stderrTail);
+  }
+  assert.deepEqual(classifyIsolatedTestFailureClasses({
+    stderrTail: "HTTP 503 Service Unavailable",
+    stdoutTail: "routine output ".repeat(1200)
+  }, null), ["environment_http_gateway"]);
+});
+
 test("classifies infrastructure failures from isolated test output without exposing raw details", () => {
   const cases = [
     ["Error: ECONNRESET private endpoint", "environment_network"],
@@ -659,6 +681,33 @@ test("preserves multiple independent failure causes without exposing raw output"
     "environment_network", "environment_http_gateway", "assertion", "test_failure_unclassified"
   ]);
   assert.equal(JSON.stringify(result).includes("private token"), false);
+});
+
+test("preserves validated stored multi-cause signatures when raw output is absent", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "stored-multicause",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "environment_network",
+          failureClasses: [
+            "environment_network", "environment_http_gateway", "assertion"
+          ],
+          summary: { total: 2, passed: 0, failed: 2 },
+          stderrTail: "",
+          stdoutTail: ""
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+
+  assert.equal(result.failures[0].failureClass, "environment_network");
+  assert.deepEqual(result.failures[0].isolatedTestFailure.failureClasses, [
+    "environment_network", "environment_http_gateway", "assertion"
+  ]);
 });
 
 test("does not silently discard recognized failures after the thirtieth failed check", () => {
@@ -803,7 +852,7 @@ test("preserves multiple allowlisted stack source candidates without falsely sel
           failureClass: "assertion",
           summary: { total: 2, passed: 1, failed: 1 },
           failureDetails: [{
-            diagnostic: "at fail (scripts/first-source.mjs:12:3)\\n at caller (scripts/second-source.mjs:44:9)"
+            diagnostic: "at fail (scripts/first-source.mjs:12:3)\\n at caller (scripts/second-source.mjs:44:9)\\n at policy (scripts/intelligence-patch-policy.mjs:80:2)"
           }]
         }
       }
@@ -811,15 +860,96 @@ test("preserves multiple allowlisted stack source candidates without falsely sel
   }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
   assert.equal(result.recordsWithoutRecognizedFailure, 0);
   assert.deepEqual(result.failures[0].sourceCandidatePaths, [
-    "scripts/first-source.mjs", "scripts/second-source.mjs"
+    "scripts/first-source.mjs", "scripts/intelligence-patch-policy.mjs", "scripts/second-source.mjs"
   ]);
   assert.equal(result.failures[0].repairTargetPath, undefined);
   assert.equal(result.findings[0].targetPath, undefined);
   assert.deepEqual(result.findings[0].sourceCandidatePaths, [
-    "scripts/first-source.mjs", "scripts/second-source.mjs"
+    "scripts/first-source.mjs", "scripts/intelligence-patch-policy.mjs", "scripts/second-source.mjs"
   ]);
 });
 
+
+test("retains 40 source candidates and explicitly marks overflow beyond that bound", () => {
+  const analyze = count => analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "multisource-bound-" + count,
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "assertion",
+          summary: { total: 2, passed: 1, failed: 1 },
+          failureDetails: [{
+            diagnostic: Array.from({ length: count }, (_, index) =>
+              "at fail" + index + " (scripts/diagnosis-source-" + index + ".mjs:" + (index + 1) + ":2)"
+            ).join("\n")
+          }]
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+  const complete = analyze(40).failures[0];
+  assert.equal(complete.sourceCandidatePaths.length, 40);
+  assert.equal(complete.sourceCandidatePathsTruncated, undefined);
+  const overflow = analyze(41).failures[0];
+  assert.equal(overflow.sourceCandidatePaths.length, 40);
+  assert.equal(overflow.sourceCandidatePathsTruncated, 1);
+});
+
+test("extracts TypeScript and non-default source-root paths from stack evidence", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "typescript-stack-source",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "assertion",
+          summary: { total: 1, passed: 0, failed: 1 },
+          failureDetails: [{
+            diagnostic: "at render (lib/adapter.tsx:19:7)"
+          }]
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+
+  assert.deepEqual(result.failures[0].sourceCandidatePaths, ["lib/adapter.tsx"]);
+  assert.equal(result.failures[0].repairTargetPath, "lib/adapter.tsx");
+  assert.equal(result.findings[0].targetPath, "lib/adapter.tsx");
+});
+
+test("protected source candidates remain visible to diagnosis but never become repair targets", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "protected-source-diagnosis",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "assertion",
+          summary: { total: 1, passed: 0, failed: 1 },
+          failureDetails: [{
+            diagnostic: "at policy (scripts/intelligence-patch-policy.mjs:80:2)"
+          }]
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+
+  assert.deepEqual(result.failures[0].sourceCandidatePaths, [
+    "scripts/intelligence-patch-policy.mjs"
+  ]);
+  assert.equal(result.failures[0].repairTargetPath, undefined);
+  assert.equal(result.findings[0].targetPath, undefined);
+  assert.deepEqual(result.findings[0].sourceCandidatePaths, [
+    "scripts/intelligence-patch-policy.mjs"
+  ]);
+});
 
 test("recognizes allowlisted root-level Worker sources in failure stacks", () => {
   const result = analyzeRecentGithubNativeFailures([{
@@ -979,7 +1109,7 @@ test("classifies main-commit recheck failures from the test-authoring lane", () 
 });
 
 
-test("unknown failed-mission error shapes enter generic diagnosis only with a validated source target", () => {
+test("unknown failed-mission error shapes enter non-actionable diagnosis without a source target", () => {
   const result = analyzeRecentGithubNativeFailures([
     { mission: {
       id: "unknownshape1",
@@ -1014,12 +1144,16 @@ test("unknown failed-mission error shapes enter generic diagnosis only with a va
   const genericFindings = result.findings.filter(item => item.code === "recent_github_native_mission_failure");
   assert.deepEqual(genericFindings.map(item => item.failureCode), [
     "unclassified_repair_failure",
+    "unclassified_repair_failure",
     "unclassified_repair_failure"
   ]);
   assert.deepEqual(genericFindings.map(item => item.targetPath), [
     "scripts/application.mjs",
-    "src/application.js"
+    "src/application.js",
+    undefined
   ]);
+  assert.equal(genericFindings[2].detail.includes("unscoped"), true);
+  assert.equal(genericFindings[2].targetPath, undefined);
   assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), true);
   assert.equal(JSON.stringify(result).includes("private provider payload"), false);
   assert.equal(JSON.stringify(result).includes("private raw runtime failure"), false);
@@ -1297,7 +1431,16 @@ test("classifies common repair failure families without exposing raw error messa
     [{ name: "Error", message: "invalid config: private setting" }, "configuration_invalid"],
     [{ name: "Error", message: "schema validation failed: private payload" }, "validation_failure"],
     [{ name: "Error", message: "concurrent update conflict" }, "concurrency_conflict"],
-    [{ name: "Error", message: "out of memory" }, "resource_exhausted"]
+    [{ name: "Error", message: "out of memory" }, "resource_exhausted"],
+    [{ name: "Error", code: "d1_internal_error", message: "stage=recover_expired_max_attempts operation=task_claim" }, "d1_internal_error"],
+    [{ name: "Error", message: "no such function: json_each" }, "d1_json1_unsupported"],
+    [{ name: "Error", message: "D1 daily read quota exceeded" }, "d1_quota_exceeded"],
+    [{ name: "Error", message: "D1 binding missing: env.DB" }, "d1_binding_missing"],
+    [{ name: "TimeoutError", message: "D1 query timed out" }, "d1_query_timeout"],
+    [{ name: "Error", message: "D1 schema mismatch: no such table" }, "d1_schema_mismatch"],
+    [{ name: "Error", message: "migration failed while applying version 12" }, "migration_failure"],
+    [{ name: "Error", message: "D1 database is locked during transaction" }, "d1_transaction_conflict"],
+    [{ name: "Error", code: "d1_internal_error", message: "stage=recover_expired_max_attempts " + "diagnostic filler ".repeat(900) + " operation=task_claim" }, "d1_internal_error"]
   ];
   const result = analyzeRecentGithubNativeFailures(cases.map(([error], index) => ({
     mission: {
@@ -1308,9 +1451,35 @@ test("classifies common repair failure families without exposing raw error messa
     }
   })), { nowMs: Date.parse("2026-12-26T11:00:00.000Z") });
   assert.deepEqual(result.failures.map(item => item.repairFailureClass), cases.map(([, expected]) => expected));
+  assert.deepEqual(result.failures[7].repairFailureContext, { stage: "recover_expired_max_attempts", operation: "task_claim" });
+  assert.ok(result.failures[7].repairFailureClasses.includes("d1_internal_error"));
+  assert.deepEqual(result.failures[15].repairFailureContext, { stage: "recover_expired_max_attempts", operation: "task_claim" });
   assert.equal(JSON.stringify(result).includes("private"), false);
 });
 
+
+test("repair failure diagnosis preserves every co-occurring cause instead of selecting only the first", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "multicause001",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { patch_target_path: "scripts/application.mjs" },
+      outcome: {
+        success: false,
+        error: {
+          name: "Error",
+          code: "ECONNRESET",
+          message: "HTTP 503 service unavailable; SQLITE_BUSY database is locked; ENOSPC no space left on device"
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+  assert.deepEqual(result.failures[0].repairFailureClasses, [
+    "network_failure", "service_failure", "storage_failure", "database_failure"
+  ]);
+  assert.equal(result.failures[0].repairFailureClass, "network_failure");
+  assert.equal(JSON.stringify(result).includes("database is locked"), false);
+});
 
 test("attaches the failure completion timestamp to exact repository-test findings", () => {
   const finishedAt = "2026-12-27T02:00:00.000Z";
@@ -1366,4 +1535,37 @@ test("routes unknown failed-check codes with exact test evidence into read-only 
   assert.equal(finding?.targetKind, "source");
   assert.equal(result.failures[0].failedChecks.includes("unclassified_test_failure"), true);
   assert.equal(JSON.stringify(result).includes("new_unmapped_test_runner_check"), false);
+});
+
+
+test("retains safe D1 failure class and recovery stage on read-only mission findings", () => {
+  const mission = {
+    id: "d1-recovery-stage",
+    status: "failed",
+    base_sha: "a".repeat(40),
+    created_at: "2026-12-27T10:00:00.000Z",
+    scope: { patch_target_path: "scripts/intelligence-github-native-task-queue.mjs" },
+    outcome: {
+      success: false,
+      error: {
+        code: "d1_internal_error",
+        message: "stage=recover_expired_max_attempts operation=task_claim private-detail"
+      }
+    }
+  };
+  const result = readRecentGithubNativeFailures("failed", {
+    nowMs: Date.parse("2026-12-27T11:00:00.000Z"),
+    currentBaseSha: "a".repeat(40),
+    pathExists: () => true,
+    readDirectory: () => ["d1-recovery-stage.json"],
+    readSource: () => JSON.stringify(mission)
+  });
+  const finding = result.findings.find(item => item.failureCode === "unclassified_repair_failure");
+  assert.equal(finding?.repairFailureClass, "d1_internal_error");
+  assert.deepEqual(finding?.repairFailureClasses, ["d1_internal_error"]);
+  assert.deepEqual(finding?.repairFailureContext, {
+    stage: "recover_expired_max_attempts", operation: "task_claim"
+  });
+  assert.equal(finding?.failureCode, "unclassified_repair_failure");
+  assert.equal(JSON.stringify(result).includes("private-detail"), false);
 });

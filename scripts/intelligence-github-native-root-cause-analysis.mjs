@@ -3,7 +3,7 @@ import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 const SHA40 = /^[a-f0-9]{40}$/;
 const SHA64 = /^[a-f0-9]{64}$/;
 const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py|ai-singer\/tests\/test_[A-Za-z0-9_]+\.py)$/;
-const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
+const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "d1_internal_error", "d1_json1_unsupported", "d1_schema_mismatch", "d1_quota_exceeded", "d1_binding_missing", "d1_query_timeout", "d1_transaction_conflict", "environment_network", "environment_dns", "environment_tls", "environment_proxy", "environment_rate_limit", "environment_quota", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "dependency_integrity", "configuration", "migration", "data_integrity", "serialization", "concurrency_conflict", "race_condition", "cache_consistency", "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "database", "process_crash", "validation_failure", "test_discovery", "test_framework", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
 
 async function sha256(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -25,9 +25,9 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
     classification: { type: "string", enum: ["source_defect", "test_defect", "environmental", "inconclusive"] },
     confidence: { type: "number", minimum: 0, maximum: 1 },
     summary: { type: "string", minLength: 12, maxLength: 600 },
-    causalChain: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 8, maxLength: 300 } },
+    causalChain: { type: "array", minItems: 1, maxItems: 16, items: { type: "string", minLength: 8, maxLength: 300 } },
     candidateTargets: {
-      type: "array", maxItems: 8,
+      type: "array", maxItems: 40,
       items: {
         type: "object", additionalProperties: false,
         required: ["path", "sourceSha256", "rationale", "evidenceLines"],
@@ -35,11 +35,11 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
           path: { type: "string", minLength: 1, maxLength: 240 },
           sourceSha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
           rationale: { type: "string", minLength: 8, maxLength: 300 },
-          evidenceLines: { type: "array", maxItems: 12, items: { type: "integer", minimum: 1 } }
+          evidenceLines: { type: "array", maxItems: 20, items: { type: "integer", minimum: 1 } }
         }
       }
     },
-    missingEvidence: { type: "array", maxItems: 10, items: { type: "string", minLength: 4, maxLength: 240 } },
+    missingEvidence: { type: "array", maxItems: 16, items: { type: "string", minLength: 4, maxLength: 240 } },
     repairDisposition: { type: "string", enum: ["separate_source_verification_required", "manual_review", "no_repair"] }
   }
 });
@@ -54,15 +54,15 @@ function validateBody(body) {
       (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || TEST_PATH.test(body.sourceTargetPath) || !isAllowedInspectionPath(body.sourceTargetPath))) ||
       !SHA64.test(String(body.testSourceSha256 || "")) ||
       !FAILURE_CLASSES.has(body.failureClass) ||
-      (body.failureClasses !== undefined && (!Array.isArray(body.failureClasses) || body.failureClasses.length < 1 || body.failureClasses.length > 16 || body.failureClasses[0] !== body.failureClass || new Set(body.failureClasses).size !== body.failureClasses.length || !body.failureClasses.every(item => FAILURE_CLASSES.has(item)))) ||
+      (body.failureClasses !== undefined && (!Array.isArray(body.failureClasses) || body.failureClasses.length < 1 || body.failureClasses.length > 32 || body.failureClasses[0] !== body.failureClass || new Set(body.failureClasses).size !== body.failureClasses.length || !body.failureClasses.every(item => FAILURE_CLASSES.has(item)))) ||
       !body.testSummary || typeof body.testSummary !== "object" || Array.isArray(body.testSummary) ||
       Object.keys(body.testSummary).sort().join(",") !== "failed,passed,total" ||
       !Number.isSafeInteger(body.testSummary.total) || body.testSummary.total < 1 ||
       !Number.isSafeInteger(body.testSummary.failed) || body.testSummary.failed < 1 ||
       !Number.isSafeInteger(body.testSummary.passed) || body.testSummary.passed < 0 ||
       body.testSummary.failed + body.testSummary.passed !== body.testSummary.total ||
-      typeof body.failureOutput !== "string" || body.failureOutput.length > 4000 ||
-      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 12) return false;
+      typeof body.failureOutput !== "string" || body.failureOutput.length > 6000 ||
+      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 81) return false;
   const paths = new Set();
   let totalContent = 0;
   let testFile = null;
@@ -76,7 +76,7 @@ function validateBody(body) {
         typeof file.truncated !== "boolean" || paths.has(file.path)) return false;
     paths.add(file.path);
     totalContent += file.content.length;
-    if (totalContent > 18000) return false;
+    if (totalContent > 200000) return false;
     if (file.path === body.testTargetPath) testFile = file;
   }
   const sourceFile = body.sourceTargetPath ? body.files.some(file => file?.path === body.sourceTargetPath) : true;
@@ -127,10 +127,10 @@ function validateAnalysis(value, body, fileMap) {
       !["source_defect", "test_defect", "environmental", "inconclusive"].includes(value.classification) ||
       typeof value.confidence !== "number" || value.confidence < 0 || value.confidence > 1 ||
       typeof value.summary !== "string" || value.summary.length < 12 || value.summary.length > 600 ||
-      !Array.isArray(value.causalChain) || value.causalChain.length < 1 || value.causalChain.length > 8 ||
+      !Array.isArray(value.causalChain) || value.causalChain.length < 1 || value.causalChain.length > 16 ||
       !value.causalChain.every(item => typeof item === "string" && item.length >= 8 && item.length <= 300) ||
-      !Array.isArray(value.candidateTargets) || value.candidateTargets.length > 8 ||
-      !Array.isArray(value.missingEvidence) || value.missingEvidence.length > 6 ||
+      !Array.isArray(value.candidateTargets) || value.candidateTargets.length > 40 ||
+      !Array.isArray(value.missingEvidence) || value.missingEvidence.length > 16 ||
       !value.missingEvidence.every(item => typeof item === "string" && item.length >= 4 && item.length <= 240) ||
       !["separate_source_verification_required", "manual_review", "no_repair"].includes(value.repairDisposition)) return false;
   const seen = new Set();
@@ -140,7 +140,7 @@ function validateAnalysis(value, body, fileMap) {
         typeof target.path !== "string" || target.path === body.testTargetPath ||
         TEST_PATH.test(target.path) || !isAllowedInspectionPath(target.path) ||
         typeof target.rationale !== "string" || target.rationale.length < 8 || target.rationale.length > 300 ||
-        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 12 ||
+        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 20 ||
         !target.evidenceLines.every(line => Number.isSafeInteger(line) && line >= 1) ||
         seen.has(target.path)) return false;
     const supplied = fileMap.get(target.path);
@@ -196,7 +196,7 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
   try { generated = await runAI({ messages: [
     { role: "system", content: "You are a repository reliability analyst. Be conservative and evidence-bound." },
     { role: "user", content: prompt }
-  ], responseSchema: GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA, maxTokens: 1800, temperature: 0 }); }
+  ], responseSchema: GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA, maxTokens: 4200, temperature: 0 }); }
   catch { return fail("root_cause_analysis_provider_failed"); }
   if (!generated || generated.ok !== true || typeof generated.text !== "string") {
     return fail(/^[a-z0-9_]{1,80}$/.test(String(generated?.code || "")) ? generated.code : "root_cause_analysis_provider_failed");

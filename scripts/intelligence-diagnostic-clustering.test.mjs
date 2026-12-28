@@ -195,3 +195,98 @@ test("preserves exact mission failure timestamps on grouped test targets", () =>
   }]);
   assert.equal(grouped[0].findingTargets[0].failureObservedAt, "2026-12-27T02:00:00.000Z");
 });
+
+
+test("D1 runtime evidence takes grouping priority over a generic repair-test failure code", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "isolated_repair_tests_failed",
+    repairFailureClass: "environment_network",
+    repairFailureClasses: ["environment_network", "d1_internal_error"],
+    severity: "medium"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].rootCauseKey, "d1_runtime");
+  assert.deepEqual(groups[0].repairFailureClasses, ["d1_internal_error", "environment_network"]);
+});
+
+test("groups generic migration failures separately from D1 schema failures", () => {
+  const groups = groupDiagnosticFindings([
+    {
+      code: "recent_github_native_mission_failure",
+      failureCode: "unclassified_repair_failure",
+      repairFailureClass: "migration_failure",
+      repairFailureClasses: ["migration_failure"],
+      severity: "medium"
+    },
+    {
+      code: "recent_github_native_mission_failure",
+      failureCode: "unclassified_repair_failure",
+      repairFailureClass: "d1_schema_mismatch",
+      repairFailureClasses: ["d1_schema_mismatch"],
+      severity: "medium"
+    }
+  ]);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.map(group => group.rootCauseKey).sort(), ["d1_runtime", "migration"]);
+});
+
+test("preserves evidence-only paths without promoting them to repair targets", () => {
+  const groups = groupDiagnosticFindings([
+    { code: "workflow_yaml_invalid", severity: "high", evidencePath: ".github/workflows/runner.yml" },
+    { code: "repository_scan_incomplete", severity: "high", evidencePaths: ["src/blocked.tsx", "scripts/unreadable.mjs", "../escape.mjs", "/absolute.mjs"] }
+  ]);
+  const workflow = groups.find(group => group.rootCauseKey === "workflow_configuration");
+  const coverage = groups.find(group => group.rootCauseKey === "repository_scan_coverage");
+  assert.deepEqual(workflow.evidencePaths, [".github/workflows/runner.yml"]);
+  assert.deepEqual(workflow.affectedTargets, []);
+  assert.equal(workflow.findingTargets, undefined);
+  assert.deepEqual(coverage.evidencePaths, ["scripts/unreadable.mjs", "src/blocked.tsx"]);
+  assert.deepEqual(coverage.affectedTargets, []);
+  assert.equal(coverage.findingTargets, undefined);
+});
+
+
+test("does not truncate validated evidence-only paths", () => {
+  const paths = Array.from({ length: 90 }, (_, index) => "src/evidence-" + index + ".tsx");
+  const groups = groupDiagnosticFindings([{ code: "unsupported_source_syntax_scan", severity: "high", evidencePaths: paths }]);
+  assert.equal(groups[0].evidencePaths.length, 90);
+  assert.deepEqual(groups[0].evidencePaths, [...paths].sort());
+});
+
+
+test("groups D1 runtime failures by safe class without changing the repair failure code", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "unclassified_repair_failure",
+    repairFailureClass: "d1_internal_error",
+    repairFailureClasses: ["d1_internal_error"],
+    repairFailureContext: { stage: "recover_expired_max_attempts", operation: "task_claim" },
+    severity: "medium",
+    targetPath: "scripts/intelligence-github-native-task-queue.mjs"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].rootCauseKey, "d1_runtime");
+  assert.deepEqual(groups[0].failureCodes, ["unclassified_repair_failure"]);
+  assert.deepEqual(groups[0].repairFailureClasses, ["d1_internal_error"]);
+  assert.deepEqual(groups[0].repairFailureContexts, [{ stage: "recover_expired_max_attempts", operation: "task_claim" }]);
+  assert.equal(groups[0].findingTargets[0].failureCode, "unclassified_repair_failure");
+  assert.equal(groups[0].findingTargets[0].repairFailureClass, undefined);
+});
+
+ 
+test("preserves all 40 bounded source candidates in grouped diagnostic evidence", () => {
+  const sourceCandidatePaths = Array.from({ length: 40 }, (_, index) =>
+    "scripts/candidate-" + index + ".mjs");
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "unclassified_test_failure",
+    testTargetPath: "scripts/runtime.test.mjs",
+    sourceCandidatePaths,
+    sourceCandidatePathsTruncated: 3,
+    severity: "high"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].findingTargets[0].sourceCandidatePaths, [...sourceCandidatePaths].sort());
+  assert.equal(groups[0].findingTargets[0].sourceCandidatePathsTruncated, 3);
+});

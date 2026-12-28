@@ -84,7 +84,10 @@ function noteScanReadError(onReadError, path, operation, error) {
 }
 
 function safeReadJson(path) {
-  try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
+  try {
+    const source = readFileSync(path, "utf8");
+    return /\.jsonc$/i.test(path) ? parseJsoncSource(source) : JSON.parse(source);
+  } catch { return null; }
 }
 function addFinding(findings, severity, code, detail, extra = {}) {
   findings.push({ severity, code, detail: String(detail || "").slice(0, 240), ...extra });
@@ -231,6 +234,11 @@ export function inspectWorkerD1Inventory(workerSource = "") {
     prepareCalls: count(/\b(?:env\.)?DB\.prepare\s*\(/g),
     batchCalls: count(/\b(?:env\.)?DB\.batch\s*\(/g),
     execCalls: count(/\b(?:env\.)?DB\.exec\s*\(/g),
+    json1Functions: {
+      jsonEach: count(/\bjson_each\s*\(/gi),
+      jsonExtract: count(/\bjson_extract\s*\(/gi),
+      jsonArrayLength: count(/\bjson_array_length\s*\(/gi)
+    },
     intelligenceTables,
     otherTables,
     note: "Static source references only; this is not a live query count or proof that every reference executes."
@@ -246,15 +254,197 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
   const match = /async scheduled\s*\(controller,\s*env,\s*ctx\)\s*\{([\s\S]*?)\n\s*\},\s*\n\s*async fetch\s*\(/.exec(source);
   const fallbackMatch = match || /async scheduled\s*\(controller,\s*env,\s*ctx\)\s*\{([^}]*)\}/.exec(source);
   const handlerSource = fallbackMatch?.[1] || "";
+  const handlerStart = fallbackMatch ? source.indexOf(handlerSource, fallbackMatch.index) : -1;
   const d1Index = handlerSource.search(/\benv\.DB\b|\bDB\.(?:prepare|batch|exec)\s*\(|runIntelligenceD1OperationWithRetry/);
   const guardIndex = handlerSource.indexOf('MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"');
   const schedulingDisabled = guardIndex >= 0 &&
     /return\s*;/.test(handlerSource.slice(guardIndex, d1Index >= 0 ? d1Index : undefined)) &&
     (d1Index < 0 || guardIndex < d1Index);
+  const d1CallSites = [...handlerSource.matchAll(/\b(?:env\.)?DB\.(prepare|batch|exec)\s*\(|\brunIntelligenceD1OperationWithRetry\s*\(/g)]
+    .map(match => ({
+      operation: match[1] ? match[1].toLowerCase() : "retry_wrapper",
+      line: source.slice(0, handlerStart + match.index).split("\n").length
+    }));
   return {
+    path: "worker.js",
     handlerPresent: !!fallbackMatch,
     referencesD1: !!fallbackMatch && d1Index >= 0,
-    schedulingDisabled
+    schedulingDisabled,
+    ...(guardIndex >= 0 && handlerStart >= 0 ? { guardLine: source.slice(0, handlerStart + guardIndex).split("\n").length } : {}),
+    ...(d1Index >= 0 && handlerStart >= 0 ? { firstD1Line: source.slice(0, handlerStart + d1Index).split("\n").length } : {}),
+    d1CallSites
+  };
+}
+
+/**
+ * Inventory the legacy /agent/v1/tasks/next D1 claim path with stage and
+ * SQL-operation metadata only. SQL text, bindings, and task data are omitted.
+ */
+export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifierSource = "", d1RetrySource = "" } = {}) {
+  const source = String(workerSource || "");
+  const routeMarker = 'if (path === "/agent/v1/tasks/next" && method === "GET") {';
+  const routeStart = source.indexOf(routeMarker);
+  if (routeStart < 0) {
+    return {
+      path: "worker.js",
+      routePath: "/agent/v1/tasks/next",
+      method: "GET",
+      routeOperation: "task_claim",
+      routePresent: false,
+      referencesD1: false,
+      guardedByLegacySchedulerFlag: false,
+      stageTransitions: [],
+      d1CallSites: []
+    };
+  }
+  const routeEndMarker = source.indexOf("const checkpointMatch = path.match", routeStart);
+  const routeEnd = routeEndMarker >= 0 ? routeEndMarker : source.length;
+  const catchStart = source.indexOf("} catch (err) {", routeStart);
+  const routeSource = source.slice(routeStart, catchStart >= 0 ? catchStart : routeEnd);
+  const routeCatchSource = catchStart >= 0 ? source.slice(catchStart, routeEnd) : "";
+  const stageTransitions = [...routeSource.matchAll(/diagnosticStage\s*=\s*"([a-z0-9_]+)"/g)]
+    .map(match => ({
+      stage: match[1],
+      line: source.slice(0, routeStart + match.index).split("\n").length
+    }));
+  const callPattern = /runIntelligenceD1OperationWithRetry\s*\(\s*\(\)\s*=>\s*env\.DB\.prepare\s*\(\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g;
+  const d1CallSites = [...routeSource.matchAll(callPattern)].map(match => {
+    const sqlLiteral = match[1];
+    const sql = sqlLiteral.slice(1, -1);
+    const sqlOperation = /^\s*(SELECT|UPDATE|INSERT|DELETE|REPLACE)\b/i.exec(sql)?.[1]?.toLowerCase() || "unknown";
+    const table = /(?:FROM|UPDATE|INTO|JOIN)\s+([a-z_][a-z0-9_]*)/i.exec(sql)?.[1]?.toLowerCase() || null;
+    const line = source.slice(0, routeStart + match.index).split("\n").length;
+    const stage = [...stageTransitions].reverse().find(item => item.line <= line)?.stage || "unknown";
+    return { stage, operation: sqlOperation, ...(table ? { table } : {}), line };
+  });
+  const helperStart = source.indexOf("async function resolveIntelligenceAuthorizedTaskIds(");
+  const helperEndMarker = helperStart >= 0 ? source.indexOf("\n}\n", helperStart) : -1;
+  const helperSource = helperStart >= 0
+    ? source.slice(helperStart, helperEndMarker >= 0 ? helperEndMarker + 3 : source.length) : "";
+  const helperQueryMatches = [...helperSource.matchAll(callPattern)];
+  const helperIsConditional = /if\s*\(packageIds\.length\)/.test(helperSource);
+  const helperAliasMatch = /const\s+([a-zA-Z0-9_]+)\s*=\s*async\s+[a-zA-Z0-9_]+\s*=>\s*resolveIntelligenceAuthorizedTaskIds\s*\(\s*env\s*,/.exec(routeSource);
+  const helperAlias = helperAliasMatch?.[1];
+  const aliasDefinitionEnd = helperAliasMatch
+    ? routeSource.indexOf(";", helperAliasMatch.index) + 1
+    : -1;
+  const directHelperInvocations = [...routeSource.matchAll(/resolveIntelligenceAuthorizedTaskIds\s*\(\s*env\s*,\s*([a-zA-Z0-9_]+)/g)]
+    .filter(match => !helperAliasMatch || match.index < helperAliasMatch.index || match.index >= aliasDefinitionEnd);
+  const aliasedHelperInvocations = helperAlias
+    ? [...routeSource.matchAll(new RegExp("\\b" + helperAlias + "\\s*\\(\\s*([a-zA-Z0-9_]+)(?:\\.results)?(?:\\s*\\|\\|\\s*\\[\\])?\\s*\\)", "g"))]
+    : [];
+  const helperInvocations = (helperAlias ? aliasedHelperInvocations : directHelperInvocations).sort((a, b) => a.index - b.index);
+  const transitiveD1CallSites = helperInvocations.flatMap(invocation => {
+    const invokedAtLine = source.slice(0, routeStart + invocation.index).split("\n").length;
+    const stage = [...stageTransitions].reverse().find(item => item.line <= invokedAtLine)?.stage || "unknown";
+    return helperQueryMatches.map(match => {
+      const sql = match[1].slice(1, -1);
+      const operation = /^\s*(SELECT|UPDATE|INSERT|DELETE|REPLACE)\b/i.exec(sql)?.[1]?.toLowerCase() || "unknown";
+      const table = /(?:FROM|UPDATE|INTO|JOIN)\s+([a-z_][a-z0-9_]*)/i.exec(sql)?.[1]?.toLowerCase() || null;
+      const definitionLine = source.slice(0, helperStart + match.index).split("\n").length;
+      return { helper: "resolveIntelligenceAuthorizedTaskIds", stage, operation, ...(table ? { table } : {}),
+        definitionLine, invokedAtLine, conditional: helperIsConditional };
+    });
+  });
+  const json1CallSites = [...routeSource.matchAll(/\b(json_each|json_extract|json_array_length)\s*\(/gi)]
+    .map(match => ({ function: match[1].toLowerCase(), line: source.slice(0, routeStart + match.index).split("\n").length }));
+  const firstD1Line = d1CallSites[0]?.line ?? transitiveD1CallSites[0]?.definitionLine ?? null;
+  const firstD1InvocationLine = d1CallSites[0]?.line ?? transitiveD1CallSites[0]?.invokedAtLine ?? null;
+  const guardIndex = routeSource.indexOf('MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"');
+  const classifierText = String(errorClassifierSource || "");
+  const retryText = String(d1RetrySource || "");
+  const errorClassification = {
+    d1InternalErrorMapped: /code\s*===\s*["']d1_internal_error["']/.test(classifierText),
+    logsErrorMessage: /message:\s*String\(err\?\.message\s*\|\|\s*err\)\.slice\(0,\s*300\)/.test(routeCatchSource),
+    errorLogMessageCap: Number(routeCatchSource.match(/message:\s*String\(err\?\.message\s*\|\|\s*err\)\.slice\(0,\s*(\d+)\)/)?.[1]) || null,
+    errorLogLine: routeCatchSource.includes("INTELLIGENCE_TASK_NEXT_FAILURE")
+      ? source.slice(0, source.indexOf("INTELLIGENCE_TASK_NEXT_FAILURE", catchStart)).split("\n").length : null
+  };
+  const retryPolicy = {
+    defaultMaxAttempts: Number(retryText.match(/const DEFAULT_MAX_ATTEMPTS\s*=\s*(\d+)/)?.[1]) || null,
+    maxAllowedAttempts: Number(retryText.match(/Math\.min\((\d+),\s*maxAttempts\)/)?.[1]) || null,
+    retriesD1InternalError: /code\s*===\s*["']d1_internal_error["']/.test(retryText),
+    dailyReadLimitNonRetryable: /daily row read limit/i.test(retryText) && /return false/.test(retryText),
+    baseDelayMs: Number(retryText.match(/sleep\((\d+)\s*\*\s*attempt\)/)?.[1]) || null
+  };
+  return {
+    path: "worker.js",
+    routePath: "/agent/v1/tasks/next",
+    method: "GET",
+    routeOperation: "task_claim",
+    routePresent: true,
+    referencesD1: d1CallSites.length > 0 || transitiveD1CallSites.length > 0,
+    guardedByLegacySchedulerFlag: guardIndex >= 0 && (firstD1InvocationLine === null ||
+      source.slice(0, routeStart + guardIndex).split("\n").length < firstD1InvocationLine),
+    stageTransitions,
+    ...(firstD1Line !== null ? { firstD1Line } : {}),
+    ...(firstD1InvocationLine !== null ? { firstD1InvocationLine } : {}),
+    d1CallSites,
+    transitiveD1CallSites,
+    json1CallSites,
+    usesJson1: json1CallSites.length > 0,
+    potentialD1CallCount: d1CallSites.length + transitiveD1CallSites.length,
+    errorClassification,
+    retryPolicy
+  };
+}
+
+/**
+ * Compare the legacy Worker-backed runner with the D1-free GitHub-native
+ * workflow using actual YAML triggers, not step-level event conditions.
+ */
+export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNativeWorkflowSource = "", recoverySupervisorWorkflowSource = "", recoverySupervisorScriptSource = "") {
+  const triggers = source => {
+    const text = String(source || "");
+    const onMatch = /(?:^|\n)on:\s*\n([\s\S]*?)(?=\n(?:permissions|concurrency|jobs):)/.exec(text);
+    const block = onMatch?.[1] || "";
+    return {
+      workflowDispatch: /^\s{2}workflow_dispatch\s*:/m.test(block),
+      schedule: /^\s{2}schedule\s*:/m.test(block),
+      push: /^\s{2}push\s*:/m.test(block)
+    };
+  };
+  const legacyText = String(legacyRunnerSource || "");
+  const nativeText = String(githubNativeWorkflowSource || "");
+  const supervisorWorkflowText = String(recoverySupervisorWorkflowSource || "");
+  const supervisorScriptText = String(recoverySupervisorScriptSource || "");
+  const legacyTriggers = triggers(legacyText);
+  const nativeTriggers = triggers(nativeText);
+  const taskClaimModes = [...legacyText.matchAll(/\/agent\/v1\/tasks\/next\?mode=([a-z0-9-]+)/g)]
+    .map(match => match[1]);
+  const legacyRunner = {
+    workflowPath: ".github/workflows/mehran-intelligence-runner.yml",
+    triggers: legacyTriggers,
+    manualOnly: legacyTriggers.workflowDispatch && !legacyTriggers.schedule && !legacyTriggers.push,
+    usesD1TaskClaim: /\/agent\/v1\/tasks\/next/.test(legacyText),
+    taskClaimModes,
+    hasD1ConnectivityProbeOnFailure: /d1_connectivity_probe/.test(legacyText),
+    schedulePushStepConditionUnreachable:
+      /github\.event_name\s*===?\s*['"]schedule['"]\s*\|\|\s*github\.event_name\s*===?\s*['"]push['"]/.test(legacyText) &&
+      !legacyTriggers.schedule && !legacyTriggers.push
+  };
+  const githubNative = {
+    workflowPath: ".github/workflows/intelligence-github-native.yml",
+    triggers: nativeTriggers,
+    manualOnly: nativeTriggers.workflowDispatch && !nativeTriggers.schedule && !nativeTriggers.push,
+    d1FreeDeclared: /No Cloudflare D1 required for this path/i.test(nativeText),
+    confirmationRequired: /confirm_autonomy_cycle[\s\S]{0,300}required:\s*true/i.test(nativeText),
+    automaticSchedulePushPaused: /Automatic schedule and push execution are paused/i.test(nativeText)
+  };
+  const recoverySupervisor = {
+    workflowPath: ".github/workflows/intelligence-recovery-supervisor.yml",
+    workflowRunTriggered: /workflow_run\s*:/.test(supervisorWorkflowText),
+    targetsLegacyRunner: /MEHRAN INTELLIGENCE private work-package runner/.test(supervisorWorkflowText) &&
+      /RUNNER_WORKFLOW_ID\s*=\s*426834000/.test(supervisorScriptText),
+    automaticallyRerunsFailedJobs: /rerun-failed-jobs/.test(supervisorScriptText),
+    maxAutomaticRetries: /if\s*\(attempt\s*<\s*2\)/.test(supervisorScriptText) ? 1 : 0
+  };
+  return {
+    legacyRunner,
+    githubNative,
+    recoverySupervisor,
+    automaticD1FreeRouteEnabled: githubNative.triggers.schedule || githubNative.triggers.push,
+    routingGap: legacyRunner.usesD1TaskClaim && githubNative.manualOnly && !githubNative.triggers.schedule && !githubNative.triggers.push
   };
 }
 
@@ -264,6 +454,8 @@ export function inspectLegacyIndependenceConfiguration(
 ) {
   const risks = [];
   const automaticAiEnabled = wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
+  const legacySchedulerConfiguredEnabled = wrangler?.vars?.MEHRAN_LEGACY_SCHEDULER_ENABLED === "true";
+  const legacySchedulerTriggerConfigured = Array.isArray(wrangler?.triggers?.crons) && wrangler.triggers.crons.length > 0;
   const routineAiBlocked = aiBudgetPolicy.routineInferenceBlocked === true;
   const complexAiAllowed = aiBudgetPolicy.complexInferenceAllowed === true;
   if (automaticAiEnabled && !(routineAiBlocked && complexAiAllowed)) {
@@ -278,13 +470,18 @@ export function inspectLegacyIndependenceConfiguration(
   // alone does not mean GitHub-native diagnosis or repair consumes D1 quota.
   // Keep the binding visible in the independence inventory, but do not make
   // it a blocking operational risk unless a live scheduled D1 path is found.
-  if (scheduledD1Usage.referencesD1 && scheduledD1Usage.schedulingDisabled !== true) {
+  if (scheduledD1Usage.referencesD1 && (scheduledD1Usage.schedulingDisabled !== true || legacySchedulerConfiguredEnabled)) {
     risks.push({
       code: "legacy_worker_scheduled_handler_d1_dependency",
       path: "worker.js",
       confirmedD1Use: false,
-      schedulingDisabled: false,
-      triggerActivationUnknown: true,
+      schedulingDisabled: scheduledD1Usage.schedulingDisabled === true,
+      configuredEnabled: legacySchedulerConfiguredEnabled,
+      triggerConfiguredInWrangler: legacySchedulerTriggerConfigured,
+      triggerActivationUnknown: !legacySchedulerTriggerConfigured,
+      d1CallSites: Array.isArray(scheduledD1Usage.d1CallSites) ? scheduledD1Usage.d1CallSites : [],
+      firstD1Line: Number.isSafeInteger(scheduledD1Usage.firstD1Line) ? scheduledD1Usage.firstD1Line : null,
+      guardLine: Number.isSafeInteger(scheduledD1Usage.guardLine) ? scheduledD1Usage.guardLine : null,
       detail: "The legacy scheduled Worker handler contains D1-backed operations without a verified in-code execution guard."
     });
   }
@@ -307,6 +504,28 @@ function collectRepositorySourceFiles(onReadError) {
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
       else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) found.push(child);
+    }
+  };
+  visit(".");
+  return [...new Set(found)].sort();
+}
+
+export function collectRepositoryDockerfiles(onReadError) {
+  const found = [];
+  const ignored = new Set([
+    ".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor",
+    ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel",
+    "build", "target", "out"
+  ]);
+  const visit = path => {
+    let entries = [];
+    try { entries = readdirSync(path, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, path, "readdir_dockerfile_directory", error); return; }
+    for (const entry of entries) {
+      if (entry.isDirectory() && ignored.has(entry.name)) continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile() && (entry.name === "Dockerfile" || /\.Dockerfile$/i.test(entry.name))) found.push(child);
     }
   };
   visit(".");
@@ -1016,6 +1235,36 @@ export function collectWorkflowFiles(
   return files;
 }
 
+/** Inventory every repository YAML configuration, not only Actions workflows. */
+export function collectRepositoryYamlFiles(
+  onReadError,
+  readSource = path => readFileSync(path, "utf8")
+) {
+  const found = [];
+  const ignored = new Set([
+    ".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor",
+    ".venv", "venv", "__pycache__", ".pytest_cache", ".turbo", ".vercel",
+    "build", "target", "out"
+  ]);
+  const visit = path => {
+    let entries = [];
+    try { entries = readdirSync(path, { withFileTypes: true }); }
+    catch (error) { noteScanReadError(onReadError, path, "readdir_yaml_directory", error); return; }
+    for (const entry of entries) {
+      if (entry.isDirectory() && ignored.has(entry.name)) continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile() && /\.ya?ml$/i.test(entry.name)) {
+        try { found.push({ path: child, source: readSource(child) }); }
+        catch (error) { noteScanReadError(onReadError, child, "read_yaml_source", error); }
+      }
+    }
+  };
+  visit(".");
+  return [...new Map(found.map(item => [item.path, item])).values()]
+    .sort((left, right) => left.path.localeCompare(right.path));
+}
+
 function collectRepositoryJsonFiles(onReadError) {
   const found = [];
   const ignored = new Set([".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor"]);
@@ -1066,7 +1315,7 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
     let names = [];
     try { names = readdirSync(dir).filter(name => name.endsWith(".json")).sort(); }
     catch (error) {
-      addFinding(findings, "high", "queue_directory_unreadable", status + ": " + error.message);
+      addFinding(findings, "high", "queue_directory_unreadable", status + ": " + error.message, { evidencePath: dir });
       continue;
     }
     result[status === "queue" ? "queued" : status] += names.length;
@@ -1074,7 +1323,7 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
       result.truncated.push({ status, discovered: names.length, checked: maxEntries });
       addFinding(findings, "high", "queue_scan_limit_exceeded",
         status + " contains " + names.length + " mission files; only " + maxEntries + " were checked.",
-        { targetPath: "scripts/intelligence-github-native-queue.mjs" });
+        { targetPath: "scripts/intelligence-github-native-queue.mjs", evidencePath: dir });
     }
     for (const name of names.slice(0, maxEntries)) {
       let source;
@@ -1083,7 +1332,7 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
         const item = { path: join(dir, name), operation: "read_queue_mission", error: String(error?.message || error) };
         result.unreadable.push(status + "/" + name);
         if (typeof onReadError === "function") onReadError(item);
-        addFinding(findings, "high", "queue_mission_unreadable", status + "/" + name);
+        addFinding(findings, "high", "queue_mission_unreadable", status + "/" + name, { evidencePath: join(dir, name) });
         continue;
       }
       let value;
@@ -1096,8 +1345,8 @@ export function inspectQueueIntegrity(findings = [], root = "intelligence/github
       if (value.status !== expected) result.statusMismatches.push(status + "/" + name);
     }
   }
-  if (result.malformed.length) addFinding(findings, "high", "queue_json_corrupt", result.malformed.slice(0, 5).join(","));
-  if (result.statusMismatches.length) addFinding(findings, "medium", "queue_status_mismatch", result.statusMismatches.slice(0, 5).join(","));
+  if (result.malformed.length) addFinding(findings, "high", "queue_json_corrupt", result.malformed.slice(0, 5).join(","), { evidencePaths: result.malformed.slice(0, 20).map(path => join(root, path)) });
+  if (result.statusMismatches.length) addFinding(findings, "medium", "queue_status_mismatch", result.statusMismatches.slice(0, 5).join(","), { evidencePaths: result.statusMismatches.slice(0, 20).map(path => join(root, path)) });
   return result;
 }
 
@@ -1677,7 +1926,7 @@ export function observeGithubNativeFindings(options = {}) {
   ];
   const inventory = criticalPaths.map(path => {
     if (!existsSync(path)) {
-      addFinding(findings, "high", "critical_path_missing", path);
+      addFinding(findings, "high", "critical_path_missing", path, { evidencePath: path });
       return { path, present: false };
     }
     const buf = readFileSync(path);
@@ -1691,12 +1940,14 @@ export function observeGithubNativeFindings(options = {}) {
   const readSourceCached = sourceReader.read;
   const sourceFiles = collectRepositorySourceFiles(onScanReadError);
   const unsupportedSourceFiles = collectRepositoryUnsupportedSourceFiles(onScanReadError);
+  const dockerfiles = collectRepositoryDockerfiles(onScanReadError);
   if (unsupportedSourceFiles.length) {
     addFinding(findings, "high", "unsupported_source_syntax_scan",
-      unsupportedSourceFiles.length + " TypeScript/JSX/component source file(s) are inventoried but not syntax-checked by the current scanner.",
-      { unsupportedSourceFiles: unsupportedSourceFiles.slice(0, 20),
+      unsupportedSourceFiles.length + " TypeScript, JSX, and component source file(s) are inventoried but not syntax-checked by the current scanner.",
+      { evidencePaths: unsupportedSourceFiles.slice(0, 20), unsupportedSourceFiles: unsupportedSourceFiles.slice(0, 20),
         unsupportedSourceFilesTruncated: Math.max(0, unsupportedSourceFiles.length - 20) });
   }
+  if (dockerfiles.length) addFinding(findings, "medium", "dockerfile_configuration_inventory", dockerfiles.length + " Dockerfile configuration file(s) inventoried; Dockerfile syntax validation is not yet implemented.", { evidencePaths: dockerfiles.slice(0, 20), dockerfilesTruncated: Math.max(0, dockerfiles.length - 20) });
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
   const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
   const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, readSourceCached, onScanReadError);
@@ -1723,7 +1974,7 @@ export function observeGithubNativeFindings(options = {}) {
       const queueEligibleTarget = /^(?:assets\/css|public\/css)\//i.test(check.path);
       addFinding(findings, "high", "css_structure_invalid",
         check.path + ": " + check.detail,
-        queueEligibleTarget ? { targetPath: check.path } : {});
+        { evidencePath: check.path, ...(queueEligibleTarget ? { targetPath: check.path } : {}) });
     }
   }
   const embeddedScripts = extractInlineHtmlScripts(htmlFiles, readSourceCached, onScanReadError);
@@ -1736,7 +1987,7 @@ export function observeGithubNativeFindings(options = {}) {
     // verifier can prove the exact malformed token; never authorize an AI patch here.
     addFinding(findings, "high", "html_structure_invalid",
       page.pagePath + ": " + page.count + " structural HTML error(s) require review",
-      { pagePath: page.pagePath, affectedCount: page.count,
+      { pagePath: page.pagePath, evidencePath: page.pagePath, affectedCount: page.count,
         structureErrors: Array.isArray(page.errors) ? page.errors.slice(0, 20) : [],
         manualReviewRequired: true });
   }
@@ -1819,8 +2070,8 @@ export function observeGithubNativeFindings(options = {}) {
           isAllowedDiagnosticSourcePath(sourcePath) ? "python_absolute_import_target_missing" : "protected_python_absolute_import_target_missing",
           sourcePath + " -> " + check.target,
           isAllowedDiagnosticSourcePath(sourcePath)
-            ? { targetPath: sourcePath, missingSpecifier: check.target }
-            : { missingSpecifier: check.target });
+            ? { targetPath: sourcePath, missingSpecifier: check.target, evidencePath: sourcePath }
+            : { missingSpecifier: check.target, evidencePath: sourcePath });
       }
       for (const check of inspectPythonRelativeImports(sourcePath, source)) {
         importChecks.push({ ...check, source: check.source || sourcePath });
@@ -1828,8 +2079,8 @@ export function observeGithubNativeFindings(options = {}) {
           isAllowedDiagnosticSourcePath(sourcePath) ? "python_relative_import_target_missing" : "protected_python_relative_import_target_missing",
           sourcePath + " -> " + check.target,
           isAllowedDiagnosticSourcePath(sourcePath)
-            ? { targetPath: sourcePath, missingSpecifier: check.target }
-            : { missingSpecifier: check.target });
+            ? { targetPath: sourcePath, missingSpecifier: check.target, evidencePath: sourcePath }
+            : { missingSpecifier: check.target, evidencePath: sourcePath });
       }
       continue;
     }
@@ -1848,6 +2099,14 @@ export function observeGithubNativeFindings(options = {}) {
   const workerSource = existsSync("worker.js") ? readFileSync("worker.js", "utf8") : "";
   const runnerWorkflowPath = ".github/workflows/mehran-intelligence-runner.yml";
   const runnerWorkflowSource = existsSync(runnerWorkflowPath) ? readFileSync(runnerWorkflowPath, "utf8") : "";
+  const githubNativeWorkflowSource = existsSync(".github/workflows/intelligence-github-native.yml")
+    ? readFileSync(".github/workflows/intelligence-github-native.yml", "utf8") : "";
+  const recoverySupervisorWorkflowSource = existsSync(".github/workflows/intelligence-recovery-supervisor.yml")
+    ? readFileSync(".github/workflows/intelligence-recovery-supervisor.yml", "utf8") : "";
+  const recoverySupervisorScriptSource = existsSync("scripts/intelligence-recovery-supervisor.cjs")
+    ? readFileSync("scripts/intelligence-recovery-supervisor.cjs", "utf8") : "";
+  const workflowRouting = inspectAutonomyWorkflowRouting(runnerWorkflowSource, githubNativeWorkflowSource,
+    recoverySupervisorWorkflowSource, recoverySupervisorScriptSource);
   const protocolPath = ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md";
   const protocolSource = existsSync(protocolPath) ? readFileSync(protocolPath, "utf8") : "";
   const securityAuditResult = buildIntelligenceStaticSecurityAudit({
@@ -1861,6 +2120,14 @@ export function observeGithubNativeFindings(options = {}) {
   };
   const workerD1Inventory = inspectWorkerD1Inventory(workerSource);
   const workerScheduledD1Usage = inspectWorkerScheduledD1Usage(workerSource);
+  const taskNextErrorClassifierSource = existsSync("scripts/intelligence-task-next-error-classifier.mjs")
+    ? readFileSync("scripts/intelligence-task-next-error-classifier.mjs", "utf8") : "";
+  const d1RetrySource = existsSync("scripts/intelligence-d1-retry.mjs")
+    ? readFileSync("scripts/intelligence-d1-retry.mjs", "utf8") : "";
+  const workerTaskClaimD1Usage = inspectWorkerTaskClaimD1Usage(workerSource, {
+    errorClassifierSource: taskNextErrorClassifierSource,
+    d1RetrySource
+  });
   const selfImprovementSource = existsSync("scripts/intelligence-self-improvement.mjs")
     ? readFileSync("scripts/intelligence-self-improvement.mjs", "utf8") : "";
   const d1BackedWorkerRoutes = [
@@ -1878,13 +2145,19 @@ export function observeGithubNativeFindings(options = {}) {
   for (const check of jsonChecks) {
     if (!check.passed && check.reason === "invalid_json") {
       addFinding(findings, "high", "repository_json_invalid", check.path + ": " + check.detail,
-        isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {});
+        { evidencePath: check.path, ...(isAllowedAIPatchTarget(check.path) ? { targetPath: check.path } : {}) });
     }
+  }
+  const repositoryYamlFiles = collectRepositoryYamlFiles(onScanReadError, readSourceCached);
+  const repositoryYamlChecks = inspectWorkflowYamlSyntax(repositoryYamlFiles);
+  for (const check of repositoryYamlChecks) {
+    if (!check.passed) addFinding(findings, "high", "repository_yaml_invalid",
+      check.path + ": " + check.detail, { evidencePath: check.path });
   }
   const workflowFiles = collectWorkflowFiles(onScanReadError, ".github/workflows", undefined, readSourceCached);
   const workflowYamlChecks = inspectWorkflowYamlSyntax(workflowFiles);
   for (const check of workflowYamlChecks) {
-    if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail);
+    if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail, { evidencePath: check.path });
   }
   const repairRunnerForWorkerGuard = existsSync("scripts/intelligence-github-native-repair-runner.mjs")
     ? readFileSync("scripts/intelligence-github-native-repair-runner.mjs", "utf8") : "";
@@ -1924,7 +2197,7 @@ export function observeGithubNativeFindings(options = {}) {
   });
 
   const wrangler = existsSync("wrangler.jsonc") ? safeReadJson("wrangler.jsonc") : null;
-  if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON");
+  if (!wrangler) addFinding(findings, "high", "wrangler_config_invalid", "wrangler.jsonc is missing or is not valid JSON/JSONC-compatible JSON", { evidencePath: "wrangler.jsonc" });
   const cron = Array.isArray(wrangler?.triggers?.crons) ? wrangler.triggers.crons : [];
 
   const aiFunctionIndex = workerSource.indexOf("async function runIntelligenceAI");
@@ -1990,7 +2263,7 @@ export function observeGithubNativeFindings(options = {}) {
     });
   }
   if (cron.some(value => value === "* * * * *")) {
-    addFinding(findings, "high", "high_frequency_worker_cron", "Minute-level Worker cron can cause unnecessary external service and quota use");
+    addFinding(findings, "high", "high_frequency_worker_cron", "Minute-level Worker cron can cause unnecessary external service and quota use", { evidencePath: "wrangler.jsonc" });
   }
 
   const workflowPath = ".github/workflows/intelligence-github-native.yml";
@@ -1998,7 +2271,7 @@ export function observeGithubNativeFindings(options = {}) {
   const workflowChecks = [];
   const workflowCheck = (name, passed, detail) => {
     workflowChecks.push({ name, passed, detail: passed ? "ok" : detail });
-    if (!passed) addFinding(findings, "high", "github_native_workflow_invalid", name + ": " + detail);
+    if (!passed) addFinding(findings, "high", "github_native_workflow_invalid", name + ": " + detail, { evidencePath: workflowPath });
   };
   const diagnosticsOnlyWorkflow =
     /GITHUB_NATIVE_DIAGNOSTICS_ONLY:\s*"true"/.test(workflow) &&
@@ -2049,7 +2322,7 @@ export function observeGithubNativeFindings(options = {}) {
     { name: "worker_ai_transport_is_quota_gated_and_d1_free", passed: /d1_required:\s*false/.test(runner) && ( /mission\.ai_required === true \|\| mission\.scope\?\.ai_patch_allowed === true/.test(runner) || (runner.includes("shouldUseGithubNativeRepairAI") && /const aiRequired = shouldUseGithubNativeRepairAI\(/.test(runner)) ) && runner.includes("generateGithubNativeAIProposal") && runner.includes("delete childEnv.MEHRAN_ORCHESTRATOR_TOKEN") && !/CLOUDFLARE_API_TOKEN|OPENAI_API_KEY/.test(runner) }
   ];
   for (const check of isolationChecks) {
-    if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name);
+    if (!check.passed) addFinding(findings, "high", "repair_isolation_contract_broken", check.name, { evidencePath: "scripts/intelligence-github-native-repair-runner.mjs" });
   }
 
 
@@ -2068,7 +2341,7 @@ export function observeGithubNativeFindings(options = {}) {
     { name: "critical_reserve_is_protected", passed: Number.isFinite(INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE) && INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE > 0 && INTELLIGENCE_AI_PROTECTED_CRITICAL_RESERVE < INTELLIGENCE_AI_DAILY_OWNER_CREDIT_CAP }
   ];
   for (const check of aiBudgetChecks) {
-    if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name);
+    if (!check.passed) addFinding(findings, "high", "ai_budget_policy_invalid", check.name, { evidencePath: "scripts/intelligence-ai-budget-policy.mjs" });
   }
   operationalRisks.push(...inspectLegacyIndependenceConfiguration(wrangler, workerScheduledD1Usage, {
     routineInferenceBlocked: routineBudget.inferenceAllowed === false,
@@ -2085,7 +2358,7 @@ export function observeGithubNativeFindings(options = {}) {
   }
   for (const issue of taskQueueIntegrity.integrity_errors || []) {
     addFinding(findings, "high", "github_native_task_queue_integrity_failure",
-      issue.status + "/" + issue.name + ": " + issue.reason);
+      issue.status + "/" + issue.name + ": " + issue.reason, { evidencePath: "intelligence/github-native/tasks" });
   }
   const recentMissionFailures = readRecentGithubNativeFailures("intelligence/github-native/failed", {
     currentBaseSha: options.baseSha,
@@ -2095,16 +2368,16 @@ export function observeGithubNativeFindings(options = {}) {
   if (recentMissionFailures.inventoryTruncated) {
     addFinding(findings, "high", "failed_mission_inventory_truncated",
       "Failed mission inventory contains " + recentMissionFailures.recordsDiscovered +
-      " records; only the newest " + recentMissionFailures.recordsInspected + " were inspected.");
+      " records; only the newest " + recentMissionFailures.recordsInspected + " were inspected.", { evidencePath: "intelligence/github-native/failed" });
   }
   if (recentMissionFailures.recordsDiscovered === null) {
     addFinding(findings, "high", "failed_mission_inventory_unreadable",
-      "Failed mission inventory could not be listed; historical failure diagnosis is incomplete.");
+      "Failed mission inventory could not be listed; historical failure diagnosis is incomplete.", { evidencePath: "intelligence/github-native/failed" });
   }
   if (scanReadErrors.length) {
     addFinding(findings, "high", "repository_scan_incomplete",
       scanReadErrors.length + " repository file/directory read operation(s) failed; affected checks are incomplete.",
-      { scanReadErrors: scanReadErrors.slice(0, 20), scanReadErrorsTruncated: Math.max(0, scanReadErrors.length - 20) });
+      { evidencePaths: scanReadErrors.slice(0, 20).map(item => item.path), scanReadErrors: scanReadErrors.slice(0, 20), scanReadErrorsTruncated: Math.max(0, scanReadErrors.length - 20) });
   }
   const independence = {
     d1RequiredForThisTick: false,
@@ -2118,6 +2391,15 @@ export function observeGithubNativeFindings(options = {}) {
     legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.code === "scheduled_cloudflare_worker_d1_usage_confirmed"),
     legacyWorkerScheduledD1DependencyPresent: workerScheduledD1Usage.referencesD1,
     legacyWorkerScheduledExecutionGuarded: workerScheduledD1Usage.schedulingDisabled,
+    legacyWorkerTaskClaimD1RoutePresent: workerTaskClaimD1Usage.referencesD1,
+    legacyWorkerTaskClaimD1Stages: workerTaskClaimD1Usage.stageTransitions.map(item => item.stage),
+    legacyRunnerManualOnly: workflowRouting.legacyRunner.manualOnly,
+    legacyRunnerUsesD1TaskClaim: workflowRouting.legacyRunner.usesD1TaskClaim,
+    githubNativeWorkflowManualOnly: workflowRouting.githubNative.manualOnly,
+    githubNativeWorkflowD1FreeDeclared: workflowRouting.githubNative.d1FreeDeclared,
+    automaticD1FreeRouteEnabled: workflowRouting.automaticD1FreeRouteEnabled,
+    legacyRunnerAutomaticFailureRetries: workflowRouting.recoverySupervisor.maxAutomaticRetries,
+    legacyWorkerSchedulerConfiguredEnabled: wrangler?.vars?.MEHRAN_LEGACY_SCHEDULER_ENABLED === "true",
     legacyWorkerScheduledTriggerConfiguredInWrangler: cron.length > 0,
     workerCronD1UseConfirmed,
     workerCronModes,
@@ -2125,9 +2407,9 @@ export function observeGithubNativeFindings(options = {}) {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, unsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: unsupportedSourceFiles.length, unsupportedSourceFileSamples: unsupportedSourceFiles.slice(0, 20), truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
+  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, unsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: unsupportedSourceFiles.length, unsupportedSourceFileSamples: unsupportedSourceFiles.slice(0, 20), truncated: sourceScanTruncated }, dockerfileInventory: { filesDiscovered: dockerfiles.length, paths: dockerfiles.slice(0, 20), truncated: Math.max(0, dockerfiles.length - 20) }, repositoryYamlScan: { filesDiscovered: repositoryYamlFiles.length, filesChecked: repositoryYamlChecks.length, invalidFiles: repositoryYamlChecks.filter(item => !item.passed).length }, repositoryYamlChecks, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, workerScheduledD1Usage, workerTaskClaimD1Usage, workflowRouting, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
 /**
@@ -3033,7 +3315,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     diagnostics: {
       scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, taskQueueIntegrity: observed.taskQueueIntegrity, recentMissionFailures: observed.recentMissionFailures,
-      workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit, sourceReadCache: observed.sourceReadCache,
+      workerD1Inventory: observed.workerD1Inventory, workerScheduledD1Usage: observed.workerScheduledD1Usage, workerTaskClaimD1Usage: observed.workerTaskClaimD1Usage, workflowRouting: observed.workflowRouting, securityAudit: observed.securityAudit, sourceReadCache: observed.sourceReadCache,
       findingGroups: findingGroups(),
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
         status: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").passed ? "passed" : "failed",

@@ -102,44 +102,59 @@ function safeFailedChecks(mission) {
   for (const attempt of attempts) {
     if (providerReasonCodes.has(attempt.reason)) mappedChecks.push(providerReasonCodes.get(attempt.reason));
   }
-  // Unknown failure codes must remain private, but a failed mission with a
-  // validated application-source target should still enter generic diagnosis.
-  // This is an intake signal only: it does not authorize a patch.
-  const repairTarget = [mission?.scope?.patch_target_path, mission?.scope?.source_target_path]
-    .find(path => typeof path === "string" && isAllowedInspectionPath(path) &&
-      isAllowedPatchPath(path) && isAllowedAIPatchTarget(path) && !isTestSourcePath(path));
+  // Preserve unknown failed-mission signals even when no source target is
+  // known yet. The code is explicitly non-actionable: it enables diagnosis
+  // and manual triage only, never patch authorization or queue dispatch.
   const hasUnclassifiedFailureSignal = values.some(value => typeof value === "string") ||
     (typeof repairError === "string" && repairError.trim().length > 0) ||
     (repairError && typeof repairError === "object");
-  if (mappedChecks.length === 0 && !testAuthoringMission && repairTarget && hasUnclassifiedFailureSignal) {
+  if (mappedChecks.length === 0 && !testAuthoringMission && hasUnclassifiedFailureSignal) {
     mappedChecks.push("unclassified_repair_failure");
   }
   return [...new Set(mappedChecks)].sort();
 }
 
 
-function classifyRepairFailure(error) {
+function classifyRepairFailureClasses(error) {
   const values = typeof error === "string"
     ? [error]
     : error && typeof error === "object"
       ? [error.name, error.code, error.message]
       : [];
-  const text = values.filter(value => typeof value === "string").join(" ").slice(0, 4000);
-  if (!text) return null;
+  const rawText = values.filter(value => typeof value === "string").join(" ");
+  const text = rawText.length <= 12000 ? rawText : rawText.slice(0, 6000) + " " + rawText.slice(-6000);
+  if (!text) return [];
   const rules = [
+    ["d1_internal_error", /d1_internal_error|D1 internal error|D1_ERROR/i],
+    ["d1_json1_unsupported", /d1_json1_unsupported|D1.*json_each|no such function:\s*json_each|JSON1.*(?:unsupported|not available)/i],
+    ["d1_schema_mismatch", /d1_schema_mismatch|D1.*(?:no such table|no such column|schema mismatch)/i],
+    ["migration_failure", /migration (?:failed|version conflict)|schema migration|cannot migrate|migration.*already applied/i],
+    ["d1_quota_exceeded", /d1_quota_exceeded|D1.*(?:quota|limit)|database (?:read|write) limit|exceeded.*D1/i],
+    ["d1_binding_missing", /d1_binding_missing|D1 binding.*(?:missing|not configured)|binding.*D1.*not found|env\.DB.*undefined/i],
+    ["d1_query_timeout", /d1_query_timeout|D1.*(?:timeout|timed out)|query execution timed out/i],
+    ["d1_transaction_conflict", /d1_transaction_conflict|D1.*(?:busy|locked|transaction conflict)/i],
     ["dependency_resolution", /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package|package .* not found/i],
     ["permission_denied", /EACCES|EPERM|permission denied|not authorized|forbidden/i],
     ["network_failure", /ECONNRESET|ECONNREFUSED|ENOTFOUND|fetch failed|network error|socket hang up/i],
+    ["authentication_failure", /HTTP\s?401|unauthorized|authentication failed|invalid credentials|token expired/i],
+    ["service_failure", /HTTP\s?(?:500|501|502|503|504|505|507)|internal server error|upstream error|service unavailable/i],
+    ["storage_failure", /ENOSPC|no space left on device|disk quota exceeded|read-only file system|I\/O error/i],
+    ["database_failure", /SQLITE_(?:BUSY|LOCKED|ERROR)|database is locked|no such table|too many connections|deadlock detected/i],
+    ["dependency_registry_failure", /registry .* unavailable|package registry|npm ERR!.*(?:EAI_AGAIN|ECONNRESET|ETIMEDOUT)|failed to fetch.*package/i],
+    ["build_toolchain_failure", /ERR_OSSL_EVP_UNSUPPORTED|unsupported engine|node-gyp.*failed|compiler .* not found|linker command failed/i],
     ["timeout", /ETIMEDOUT|TimeoutError|timed? out|deadline exceeded/i],
     ["resource_exhausted", /out of memory|ENOMEM|heap out of memory|quota exceeded|rate limit/i],
-    ["configuration_invalid", /invalid config|configuration error|config parse|malformed .*config/i],
-    ["concurrency_conflict", /lock conflict|already claimed|lease conflict|concurrent update|sha conflict/i],
-    ["validation_failure", /schema validation|invalid payload|contract violation|validation failed/i],
+    ["configuration_invalid", /invalid config|configuration error|config parse|malformed .*config|missing required environment variable/i],
+    ["concurrency_conflict", /lock conflict|already claimed|lease conflict|concurrent update|sha conflict|write conflict/i],
+    ["validation_failure", /schema validation|invalid payload|contract violation|validation failed|unexpected field/i],
     ["syntax", /SyntaxError|ERR_PARSE|unexpected token/i],
     ["type_error", /TypeError/i],
     ["reference_error", /ReferenceError/i]
   ];
-  return rules.find(([, pattern]) => pattern.test(text))?.[0] || null;
+  return rules.filter(([, pattern]) => pattern.test(text)).map(([code]) => code);
+}
+function classifyRepairFailure(error) {
+  return classifyRepairFailureClasses(error)[0] || null;
 }
 
 
@@ -150,8 +165,8 @@ function safeFailureEvidence(mission) {
     : null;
   // Failure class is untrusted mission data: expose only a known taxonomy value.
   const allowedFailureClasses = new Set([
-    "module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout",
-    "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container",
+    "module_resolution", "module_import", "module_export_mismatch", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout", "d1_internal_error", "d1_json1_unsupported", "d1_schema_mismatch", "d1_quota_exceeded", "d1_binding_missing", "d1_query_timeout", "d1_transaction_conflict",
+    "environment_network", "environment_dns", "environment_tls", "environment_proxy", "environment_rate_limit", "environment_quota", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "dependency_integrity", "configuration", "migration", "data_integrity", "serialization", "concurrency_conflict", "race_condition", "cache_consistency", "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "database", "process_crash", "validation_failure", "test_discovery", "test_framework",
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
@@ -172,9 +187,10 @@ function safeFailureEvidence(mission) {
           valid: parsed.valid === true,
           passed: parsed.passed === true,
           failureClass: typeof parsed.failureClass === "string" ? parsed.failureClass : null,
+          failureClasses: Array.isArray(parsed.failureClasses) ? parsed.failureClasses.slice(0, 32) : [],
           summary: parsed.summary && typeof parsed.summary === "object" ? parsed.summary : null,
-          failedTests: Array.isArray(parsed.failedTests) ? parsed.failedTests.slice(0, 8) : [],
-          failureDetails: Array.isArray(parsed.failureDetails) ? parsed.failureDetails.slice(0, 8) : [],
+          failedTests: Array.isArray(parsed.failedTests) ? parsed.failedTests.slice(0, 32) : [],
+          failureDetails: Array.isArray(parsed.failureDetails) ? parsed.failureDetails.slice(0, 32) : [],
           stderrTail: typeof parsed.stderrTail === "string" ? parsed.stderrTail : "",
           stdoutTail: typeof parsed.stdoutTail === "string" ? parsed.stdoutTail : ""
         };
@@ -185,8 +201,19 @@ function safeFailureEvidence(mission) {
     ? outcome.failure_evidence : embeddedFailure;
   const fallbackFailureClass = allowedFailureClasses.has(isolated?.failureClass)
     ? isolated.failureClass : null;
-  const isolatedFailureClasses = isolated
+  const observedFailureClasses = isolated
     ? classifyIsolatedTestFailureClasses(isolated, fallbackFailureClass) : [];
+  // Preserve a previously recorded multi-cause signature when it is internally
+  // consistent, then append any additional causes found in the bounded output.
+  const storedFailureClasses = Array.isArray(isolated?.failureClasses) &&
+    isolated.failureClasses.length > 0 && isolated.failureClasses.length <= 32 &&
+    isolated.failureClasses[0] === fallbackFailureClass &&
+    new Set(isolated.failureClasses).size === isolated.failureClasses.length &&
+    isolated.failureClasses.every(code => allowedFailureClasses.has(code))
+    ? isolated.failureClasses : [];
+  const isolatedFailureClasses = [...new Set([
+    ...storedFailureClasses, ...observedFailureClasses
+  ])].slice(0, 32);
   const isolatedFailureClass = isolatedFailureClasses[0] || null;
   const isolatedSummary = isolated?.summary && typeof isolated.summary === "object"
     ? {
@@ -234,14 +261,17 @@ function safeFailureEvidence(mission) {
   const allSourceCandidatePaths = [...new Set(failureDetails.flatMap(item => {
     const explicit = typeof item?.source_file === "string" ? [item.source_file] : [];
     const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
-    const stackPaths = [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:(?:ai-singer|engine|scripts|src)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)|(?:worker|instrument-sampler)\.js)):\d+:\d+/g)]
+    const stackPaths = [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:(?:ai-singer|engine|scripts|src|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|assets|public)\/[A-Za-z0-9_./-]+|(?:worker|instrument-sampler))\.(?:mjs|js|cjs|jsx|ts|tsx|py|html|css|jsonc?)):\d+:\d+/g)]
       .map(match => match[1]);
     return [...explicit, ...stackPaths];
   }).filter(path => typeof path === "string" && !isTestSourcePath(path) &&
-    isAllowedInspectionPath(path) && isAllowedPatchPath(path)))].sort();
-  const sourceCandidatePaths = allSourceCandidatePaths.slice(0, 8);
+    isAllowedInspectionPath(path)))].sort();
+  const sourceCandidatePaths = allSourceCandidatePaths.slice(0, 40);
   const sourceCandidatePathsTruncated = Math.max(0, allSourceCandidatePaths.length - sourceCandidatePaths.length);
-  const structuredSourceTargetPath = sourceCandidatePaths.length === 1 ? sourceCandidatePaths[0] : null;
+  // Diagnosis may inspect protected control-plane source, but only the separate
+  // patch policy may promote a candidate into a repair target.
+  const structuredSourceTargetPath = sourceCandidatePaths.length === 1 && isAllowedPatchPath(sourceCandidatePaths[0])
+    ? sourceCandidatePaths[0] : null;
   const rawErrorTestTargetPath = typeof outcome.error === "string"
     ? /location:\s*['"][^'"]*?((?:scripts|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:test\.(?:mjs|js|cjs)|py)):\d+:\d+/.exec(outcome.error)?.[1] || null
     : null;
@@ -274,7 +304,20 @@ function safeFailureEvidence(mission) {
     failedTestCount: Array.isArray(isolated.failedTests) ? Math.min(isolated.failedTests.length, 8) : 0,
     ...(validatedTestTargetPath ? { targetPath: validatedTestTargetPath } : {})
   } : null;
-  const repairFailureClass = classifyRepairFailure(outcome.error);
+  const repairFailureClasses = classifyRepairFailureClasses(outcome.error);
+  const repairFailureClass = repairFailureClasses[0] || null;
+  const repairFailureContext = (() => {
+    if (!repairFailureClasses.some(code => code.startsWith("d1_"))) return null;
+    const errorText = typeof outcome.error === "string"
+      ? outcome.error
+      : [outcome.error?.code, outcome.error?.message].filter(value => typeof value === "string").join(" ");
+    const stage = /\bstage\s*[:=]\s*([a-z][a-z0-9_]{0,79})\b/i.exec(errorText)?.[1]?.toLowerCase();
+    const operation = /\boperation\s*[:=]\s*([a-z][a-z0-9_]{0,79})\b/i.exec(errorText)?.[1]?.toLowerCase();
+    return stage || operation ? {
+      ...(stage ? { stage } : {}),
+      ...(operation ? { operation } : {})
+    } : null;
+  })();
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   // Any test-authoring failure is evidence about that lane, not proof that its source target is defective.
   const testAuthoringFailure = safeFailedChecks(mission).includes("isolated_test_authoring_failed");
@@ -285,7 +328,8 @@ function safeFailureEvidence(mission) {
   const resolvedRepairTargetClass = repairTargetPath ? "valid_non_test_source" : repairTargetClass;
   return {
     ...(failureClass ? { failureClass } : {}),
-    ...(repairFailureClass ? { repairFailureClass } : {}),
+    ...(repairFailureClass ? { repairFailureClass, repairFailureClasses } : {}),
+    ...(repairFailureContext ? { repairFailureContext } : {}),
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(resolvedRepairTargetClass ? { repairTargetClass: resolvedRepairTargetClass } : {}),
     ...(repairTargetPath ? { repairTargetPath } : {}),
@@ -475,6 +519,9 @@ export function analyzeRecentGithubNativeFailures(records, {
         severity: [ "critical_path_missing", "wrangler_config_parse_failed", "repair_branch_integrity_conflict" ].includes(failureCode) ? "high" : "medium",
         code: "recent_github_native_mission_failure",
         failureCode,
+        ...(typeof evidence.repairFailureClass === "string" && /^[a-z0-9_]{1,80}$/.test(evidence.repairFailureClass) ? { repairFailureClass: evidence.repairFailureClass } : {}),
+        ...(Array.isArray(evidence.repairFailureClasses) ? { repairFailureClasses: evidence.repairFailureClasses.filter(code => typeof code === "string" && /^[a-z0-9_]{1,80}$/.test(code)) } : {}),
+        ...(evidence.repairFailureContext && typeof evidence.repairFailureContext === "object" ? { repairFailureContext: evidence.repairFailureContext } : {}),
         failureObservedAt,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
         ...(evidence.sourceCandidatePaths?.length ? { sourceCandidatePaths: evidence.sourceCandidatePaths, ...(evidence.sourceCandidatePathsTruncated ? { sourceCandidatePathsTruncated: evidence.sourceCandidatePathsTruncated } : {}) } : {}),

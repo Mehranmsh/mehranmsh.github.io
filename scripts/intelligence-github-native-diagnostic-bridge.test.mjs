@@ -1315,3 +1315,86 @@ test("queues exact-SHA test reproduction with a paired source snapshot for uncla
     assert.equal(task.payload.diagnostic.sourceTargetPath, sourceTargetPath);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("diagnostic bridge preserves 40 TypeScript and JSX root-cause source candidates", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-40-source-candidates-"));
+  const testTargetPath = "scripts/runtime-failure.test.mjs";
+  const candidates = Array.from({ length: 40 }, (_, index) =>
+    "scripts/candidate-" + String(index).padStart(2, "0") + (index % 3 === 0 ? ".tsx" : index % 3 === 1 ? ".ts" : ".jsx"));
+  try {
+    process.chdir(root);
+    const result = buildDiagnosticInspectionTask({ runId: "97534", diagnostics: {
+      baseSha: "8".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "repair_test_verification",
+        maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["repository_tests_failed"],
+        affectedTargets: [testTargetPath],
+        findingTargets: [{
+          code: "recent_github_native_mission_failure",
+          failureCode: "repository_tests_failed",
+          targetPath: testTargetPath,
+          targetKind: "test",
+          sourceCandidatePaths: candidates,
+          severity: "medium"
+        }]
+      }]
+    }});
+    assert.equal(result.repair_failure_triage_queued, true);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued",
+      "repair-failure-repro-97534.json"), "utf8"));
+    assert.deepEqual(task.payload.diagnostic.sourceCandidatePaths, candidates);
+    assert.equal(task.payload.diagnostic.sourceCandidatePaths.length, 40);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("preserves up to 40 TypeScript and JSX source candidates and accepts a TypeScript source target", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-expanded-source-candidates-"));
+  try {
+    process.chdir(root);
+    const testTargetPath = "scripts/failure.test.mjs";
+    const sourceTargetPath = "scripts/runtime.tsx";
+    const sourceCandidatePaths = Array.from({ length: 40 }, (_, index) =>
+      "scripts/candidate-" + String(index).padStart(2, "0") + (index % 2 ? ".tsx" : ".ts"));
+    const result = buildDiagnosticInspectionTask({ runId: "86426", diagnostics: {
+      baseSha: "a".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "isolated_repair_tests_failed",
+        maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["isolated_repair_tests_failed"],
+        affectedTargets: [testTargetPath, sourceTargetPath],
+        findingTargets: [{
+          code: "recent_github_native_mission_failure",
+          failureCode: "isolated_repair_tests_failed",
+          targetPath: testTargetPath, targetKind: "test",
+          sourceCandidatePaths, severity: "medium"
+        }, {
+          code: "recent_github_native_mission_failure",
+          failureCode: "isolated_repair_tests_failed",
+          targetPath: sourceTargetPath, targetKind: "source", severity: "medium"
+        }]
+      }]
+    }});
+    assert.equal(result.repair_failure_triage_queued, true);
+    const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued",
+      "repair-failure-repro-86426.json"), "utf8"));
+    assert.equal(task.payload.diagnostic.sourceTargetPath, sourceTargetPath);
+    assert.deepEqual(task.payload.diagnostic.sourceCandidatePaths, sourceCandidatePaths);
+    assert.equal(task.payload.diagnostic.sourceCandidatePaths.length, 40);
+    assert.equal(task.base_sha, "a".repeat(40));
+    assert.equal(task.requires_ai, false);
+    assert.equal(task.requires_d1, false);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});

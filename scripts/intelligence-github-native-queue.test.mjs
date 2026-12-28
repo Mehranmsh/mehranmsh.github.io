@@ -1339,3 +1339,50 @@ test("root-cause review persists original failure signature and stack-frame evid
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("root-cause review persistence accepts the full expanded analysis schema", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-expanded-review-"));
+  const baseSha = "a".repeat(40);
+  const candidates = Array.from({ length: 40 }, (_, index) => ({
+    path: "scripts/candidate-" + String(index).padStart(2, "0") + (index % 2 ? ".tsx" : ".ts"),
+    sourceSha256: String(index.toString(16)).padStart(64, "0"),
+    rationale: "The candidate is linked to the reproduced failure at the recorded source lines.",
+    evidenceLines: Array.from({ length: 20 }, (_, line) => line + 1)
+  }));
+  const input = {
+    baseSha, requestId: "b".repeat(64), failureCode: "repository_tests_failed",
+    testTargetPath: "scripts/failure.test.mjs",
+    failureEvidence: { schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1, signatureSha256: "c".repeat(64), frames: [] },
+    analysis: {
+      classification: "source_defect", confidence: 0.95,
+      summary: "The expanded candidate set captures the complete source evidence.",
+      causalChain: Array.from({ length: 16 }, (_, index) => "Causal evidence stage " + index + " links the observed failure to source."),
+      candidateTargets: candidates,
+      missingEvidence: Array.from({ length: 16 }, (_, index) => "Additional evidence item " + index + " remains explicitly recorded."),
+      repairDisposition: "separate_source_verification_required"
+    }
+  };
+  try {
+    process.chdir(root);
+    const saved = persistGithubNativeRootCauseReview(input);
+    assert.equal(saved.created, true);
+    const record = JSON.parse(readFileSync(saved.path, "utf8"));
+    assert.equal(record.analysis.candidate_targets.length, 40);
+    assert.equal(record.analysis.causal_chain.length, 16);
+    assert.equal(record.analysis.missing_evidence.length, 16);
+    assert.equal(record.analysis.candidate_targets[0].evidence_lines.length, 20);
+    assert.equal(record.patch_authorized, false);
+    assert.deepEqual(record.scope.allowed_actions, []);
+    assert.throws(() => persistGithubNativeRootCauseReview({
+      ...input, requestId: "d".repeat(64),
+      analysis: { ...input.analysis, candidateTargets: [...candidates, {
+        ...candidates[0], path: "scripts/candidate-40.ts"
+      }] }
+    }), /invalid_root_cause_review_analysis/);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -44,7 +44,7 @@ function makeTask(overrides = {}) {
 
 test("failure classifier covers common HTTP, DNS, timeout, container, module, and framework failures", () => {
   const cases = [
-    ["HTTP 500 Internal Server Error", "environment_http_gateway"],
+    ["HTTP 500 Internal Server Error", "environment_service"],
     ["HTTP 403 Forbidden", "environment_permission"],
     ["statusCode=503", "environment_http_gateway"],
     ["ETIMEDOUT while fetching package", "environment_network"],

@@ -10,6 +10,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { realpathSync } from "node:fs";
 import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
+import { buildGithubNativeSelfRepairMission, enqueueGithubNativeMission, listGithubNativeMissions } from "./intelligence-github-native-queue.mjs";
 import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
@@ -306,12 +307,116 @@ export function persistRootCauseCandidateVerificationResult({
   const existingIndex = history.findIndex(item => item?.task_id === task.id);
   if (existingIndex >= 0) history[existingIndex] = verification;
   else history.push(verification);
+
+  // Only a human-confirmed, high-confidence source diagnosis that survives
+  // same-SHA provenance and exact failing-test replay may enter the repair
+  // planner. This creates a bounded proposal mission, never a direct patch.
+  const repairHandoffEligible = success === true &&
+    evidence.sourceProvenanceVerified === true &&
+    testStatus === "test_failure_reproduced" &&
+    evidence.testFailureStillReproduced === true &&
+    causalVerification.status === "causal_link_supported" &&
+    record.analysis?.classification === "source_defect" &&
+    Number(record.analysis?.confidence) >= 0.8 &&
+    record.reviewed_candidate_path === payload.candidatePath;
+  let repairHandoff = record.repair_handoff || null;
+  if (repairHandoffEligible && !repairHandoff?.mission_id) {
+    const findingCode = "root_cause_confirmed_source_defect";
+    const handoffDigest = createHash("sha256").update(JSON.stringify({
+      rootCauseId: payload.rootCauseId, baseSha: task.base_sha,
+      candidatePath: payload.candidatePath, sourceSha256: payload.sourceSha256,
+      evidenceLines: payload.evidenceLines, testTargetPath: payload.testTargetPath,
+      failureCode: payload.failureCode,
+      failureSignature: record.failure_evidence.signatureSha256
+    })).digest("hex");
+    const diagnosticVerification = {
+      status: "confirmed",
+      verification_method: "same_sha_source_identity",
+      base_sha: task.base_sha,
+      target_path: payload.candidatePath,
+      finding_code: findingCode,
+      digest: handoffDigest,
+      targets: [{
+        target_path: payload.candidatePath,
+        finding_code: findingCode,
+        source_sha256: payload.sourceSha256
+      }]
+    };
+    const detail = (
+      "Human-confirmed root cause " + payload.rootCauseId +
+      "; same-SHA source hash and evidence lines verified; causal replay matched the original failure signature; " +
+      "the exact failing test " + payload.testTargetPath + " still reproduces. " +
+      "Source SHA-256 " + payload.sourceSha256 +
+      "; evidence lines " + payload.evidenceLines.join(", ") +
+      "; failure signature " + record.failure_evidence.signatureSha256 + "."
+    ).slice(0, 700);
+    const built = buildGithubNativeSelfRepairMission({
+      baseSha: task.base_sha,
+      runId: task.id,
+      diagnosticVerification,
+      findings: [{
+        code: findingCode,
+        failureCode: findingCode,
+        targetPath: payload.candidatePath,
+        severity: "high",
+        detail
+      }]
+    });
+    const mission = built?.mission;
+    if (!built?.skipped && mission?.mode === "bounded_app_repair" &&
+        mission.scope?.patch_target_path === payload.candidatePath &&
+        mission.scope?.ai_patch_allowed === true) {
+      const missionId = "root-cause-repair-" + handoffDigest.slice(0, 32);
+      const existingMission = ["queued", "awaiting_merge", "completed", "failed", "review_required"]
+        .flatMap(status => listGithubNativeMissions(status))
+        .find(entry => entry.mission?.id === missionId);
+      if (existingMission) {
+        repairHandoff = {
+          status: existingMission.mission.status || "already_queued",
+          mission_id: missionId,
+          base_sha: task.base_sha,
+          target_path: payload.candidatePath,
+          queue_path: existingMission.path,
+          idempotent_reuse: true
+        };
+      } else {
+        mission.id = missionId;
+        mission.created_at = recordedAt;
+        mission.run_id = task.id.slice(0, 40);
+        const queued = enqueueGithubNativeMission(mission);
+        repairHandoff = {
+          status: "queued",
+          mission_id: missionId,
+          base_sha: task.base_sha,
+          target_path: payload.candidatePath,
+          queue_path: queued.path,
+          idempotent_reuse: false
+        };
+      }
+    } else {
+      repairHandoff = {
+        status: "manual_review",
+        reason: built?.reason || "candidate_not_eligible_for_bounded_patch_lane",
+        base_sha: task.base_sha,
+        target_path: payload.candidatePath
+      };
+    }
+  } else if (!repairHandoff) {
+    repairHandoff = {
+      status: "not_eligible",
+      reason: !repairHandoffEligible
+        ? "source_provenance_test_replay_and_causal_link_must_all_be_confirmed"
+        : "repair_handoff_already_recorded"
+    };
+  }
+  const semanticDefectConfirmed = repairHandoffEligible;
   const next = {
     ...record,
     candidate_task_verification: verification,
     candidate_causal_verification: causalVerification,
     candidate_task_verification_history: history.slice(-10),
-    semantic_defect_confirmed: false,
+    semantic_defect_confirmed: semanticDefectConfirmed,
+    repair_handoff: repairHandoff,
     patch_authorized: false,
     scope: { ...(record.scope && typeof record.scope === "object" ? record.scope : {}), allowed_actions: [] }
   };
@@ -321,7 +426,9 @@ export function persistRootCauseCandidateVerificationResult({
   return {
     success: true, id: payload.rootCauseId, task_id: task.id,
     outcome: verification.outcome, test_status: testStatus,
-    semantic_defect_confirmed: false, patch_authorized: false, allowed_actions: []
+    semantic_defect_confirmed: semanticDefectConfirmed,
+    repair_handoff: repairHandoff,
+    patch_authorized: false, allowed_actions: []
   };
 }
 
