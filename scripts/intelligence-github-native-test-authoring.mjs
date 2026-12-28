@@ -347,15 +347,15 @@ export function buildAssertionCorrectionObjective(objective, evidence = {}) {
   const source = safeFailureText(evidence.sourceContent || "").slice(0, 12000);
   const cliReportsExitStatus = /\bprocess\.exitCode\s*=|\bprocess\.stderr\.write\s*\(/.test(source);
   const instructions = [
-    "One bounded assertion-correction attempt only. Inspect the source and exact failures; edit only the new test file, never source.",
-    "Derive expected behavior from the supplied source; do not assume unrelated helpers, fixtures, or APIs.",
+    "One bounded assertion correction only. Inspect source and failures; edit only the new test file.",
+    "Derive expectations from source; do not invent helpers, fixtures, or APIs.",
     cliReportsExitStatus
-      ? "This source reports CLI failures through stderr and process.exitCode. Test it as a child process and assert its exit status and stderr; do not expect importing or calling it to throw."
-      : "Choose the test invocation from the source contract; do not assume a function throws when the source reports errors another way.",
-    "For asynchronous behavior use await and assert.rejects; use assert.throws only for synchronous throws.",
-    "Use only Node's built-in node:assert/strict API. Never use Chai, Jest, Mocha, expect, or assert.notOk; assert.notOk does not exist in node:assert/strict.",
-    "For negative assertions use assert.ok(!condition) or assert.equal(condition, false); use only supported Node assert methods such as ok, equal, strictEqual, deepEqual, deepStrictEqual, throws, rejects, match, and doesNotMatch.",
-    "Keep meaningful assertions; never weaken, delete, skip, or replace them with smoke tests. If source is defective, retain a failing assertion. Return a complete Node.js test file."
+      ? "This CLI reports errors via stderr/process.exitCode; test it as a child process and assert exit status and stderr, not a thrown import."
+      : "Choose invocation from source; do not assume a function throws when errors are reported another way.",
+    "Use await and assert.rejects for async behavior; use assert.throws only for synchronous throws.",
+    "Use only Node's node:assert/strict API; never use Chai, Jest, Mocha, expect, or assert.notOk.",
+    "For negative checks use assert.ok(!condition) or assert.equal(condition, false).",
+    "Keep meaningful assertions; never weaken, delete, skip, or replace them with smoke tests. If source is defective, keep the failing assertion; return a complete Node test file."
   ].join(" ");
   const prefix = [safeObjective ? "Objective: " + safeObjective : "",
     failureDetails ? "Observed failures: " + failureDetails : ""].filter(Boolean).join(" ");
