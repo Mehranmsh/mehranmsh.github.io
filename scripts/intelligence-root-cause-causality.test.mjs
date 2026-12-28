@@ -108,6 +108,24 @@ test("root-cause evidence retains expanded platform, crash, concurrency, cache, 
   assert.equal(result.signatureSha256.length, 64);
 });
 
+test("root-cause evidence retains expanded HTTP service and resource failure lines", () => {
+  const signals = [
+    "HTTP 500 internal server error",
+    "HTTP 501 service unavailable",
+    "HTTP 505 upstream error",
+    "HTTP 507 resource temporarily unavailable",
+    "pypi package registry timeout"
+  ];
+  const result = buildRootCauseFailureEvidence({
+    output: signals.join("\\n"),
+    failureClass: "environment_service",
+    failureClasses: ["environment_service", "environment_http_gateway", "environment_resource", "environment_dependency_registry"],
+    total: 1, failed: 1, root
+  });
+  assert.equal(validateRootCauseFailureEvidence(result), true);
+  assert.match(result.signatureSha256, /^[a-f0-9]{64}$/);
+});
+
 test("failure evidence stores a stable signature and normalized repository stack frames", () => {
   const result = evidence();
   assert.equal(validateRootCauseFailureEvidence(result), true);
