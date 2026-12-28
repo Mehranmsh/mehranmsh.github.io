@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
+
+test("grouping preserves bounded source candidate paths on exact test targets", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "isolated_repair_tests_failed",
+    severity: "medium",
+    testTargetPath: "scripts/example.test.mjs",
+    sourceCandidatePaths: ["scripts/first.mjs", "scripts/second.mjs"],
+    sourceCandidatePathsTruncated: 2
+  }]);
+  assert.deepEqual(groups[0].findingTargets[0].sourceCandidatePaths, [
+    "scripts/first.mjs", "scripts/second.mjs"
+  ]);
+  assert.equal(groups[0].findingTargets[0].sourceCandidatePathsTruncated, 2);
+});
+
 test("groups repeated syntax findings as one likely shared root cause", () => {
   const groups = groupDiagnosticFindings([
     { code: "critical_source_syntax_invalid", severity: "high", targetPath: "scripts/a.mjs" },

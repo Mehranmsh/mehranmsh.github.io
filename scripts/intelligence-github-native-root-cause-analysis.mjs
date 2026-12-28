@@ -174,7 +174,7 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
     "Perform a cross-file root-cause analysis of a test failure reproduced on one immutable repository SHA.",
     "Classify the cause as source_defect, test_defect, environmental, or inconclusive.",
     "Use only the supplied files and failure output. Do not invent paths, hashes, stack frames, or evidence.",
-    "If sourceTargetPath is supplied, inspect that exact same-SHA source file as a primary candidate and cite only its supplied lines when it supports the cause.",
+    "If sourceTargetPath is supplied, inspect that exact same-SHA source file as a primary candidate. If multiple non-test source files are supplied from stack evidence, compare them without privileging their order; cite only supplied lines and hashes.",
     "Do not generate code, diffs, patches, or commit instructions. This analysis never authorizes repair.",
     "A source candidate must be a supplied non-test file and cite line numbers from its supplied excerpt.",
     "If the evidence does not establish a source defect, choose manual_review or no_repair.",

@@ -290,7 +290,7 @@ function validatePayload(actionType, payload) {
         new Set(payload.paths).size !== payload.paths.length ||
         !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
-        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "missingSpecifier", "testTargetPath", "sourceTargetPath", "referencedTargetPath", "referenceSource", "referenceKind", "referenceTag", "referenceAttribute", "referenceIndex", "inlineStyleIndex", "inlineScriptIndex", "inlineScriptSha256", "scriptModule", "controlIndex", "controlTag", "controlId", "controlSourceSha256"].includes(key)) ||
+        Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "missingSpecifier", "testTargetPath", "sourceTargetPath", "referencedTargetPath", "referenceSource", "referenceKind", "referenceTag", "referenceAttribute", "referenceIndex", "inlineStyleIndex", "inlineScriptIndex", "inlineScriptSha256", "scriptModule", "controlIndex", "controlTag", "controlId", "controlSourceSha256", "sourceCandidatePaths", "sourceCandidatePathsTruncated"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
         !Array.isArray(payload.diagnostic.findingCodes) || payload.diagnostic.findingCodes.length < 1 || payload.diagnostic.findingCodes.length > 5 ||
         !payload.diagnostic.findingCodes.every(code => /^[a-z0-9_:-]{1,100}$/.test(code)) ||
@@ -299,7 +299,20 @@ function validatePayload(actionType, payload) {
           !payload.diagnostic.failureCodes.every(code =>
             isTestTargetFailureCode(code)))) ||
         !["critical", "high", "medium", "low", "info"].includes(payload.diagnostic.severity) ||
-        !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "")) return "invalid_diagnostic_finding_payload";
+        !/^[a-f0-9]{64}$/.test(payload.diagnostic.digest || "") ||
+        (payload.diagnostic.sourceCandidatePaths !== undefined &&
+          (!Array.isArray(payload.diagnostic.sourceCandidatePaths) ||
+            payload.diagnostic.sourceCandidatePaths.length < 1 || payload.diagnostic.sourceCandidatePaths.length > 8 ||
+            new Set(payload.diagnostic.sourceCandidatePaths).size !== payload.diagnostic.sourceCandidatePaths.length ||
+            !payload.diagnostic.sourceCandidatePaths.every(path => typeof path === "string" && PATH.test(path) &&
+              !path.split("/").some(part => !part || part === "." || part === "..") &&
+              /\.(?:mjs|js|cjs|py)$/i.test(path) &&
+              !/\.test\.(?:mjs|js|cjs)$/i.test(path) &&
+              !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/i.test(path)))) ||
+        (payload.diagnostic.sourceCandidatePathsTruncated !== undefined &&
+          (!Number.isSafeInteger(payload.diagnostic.sourceCandidatePathsTruncated) ||
+            payload.diagnostic.sourceCandidatePathsTruncated < 1 ||
+            payload.diagnostic.sourceCandidatePathsTruncated > 1000))) return "invalid_diagnostic_finding_payload";
     const htmlCssFindingCodes = new Set(["css_asset_target_missing", "html_media_target_missing", "html_script_target_missing", "embedded_html_script_syntax_invalid"]);
     const htmlControlFinding = payload.diagnostic.findingCodes.length === 1 && payload.diagnostic.findingCodes[0] === "html_control_accessible_name_missing";
     const htmlCssFinding = payload.diagnostic.findingCodes.length === 1 && htmlCssFindingCodes.has(payload.diagnostic.findingCodes[0]);

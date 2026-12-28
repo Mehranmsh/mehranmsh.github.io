@@ -231,14 +231,17 @@ function safeFailureEvidence(mission) {
   // A full repository test failure can identify the application module in its
   // TAP stack. Accept only one repository-relative, allowlisted non-test source
   // path; the test location itself never becomes a patch target.
-  const structuredSourceTargetPath = failureDetails.flatMap(item => {
+  const allSourceCandidatePaths = [...new Set(failureDetails.flatMap(item => {
     const explicit = typeof item?.source_file === "string" ? [item.source_file] : [];
     const diagnostic = typeof item?.diagnostic === "string" ? item.diagnostic : "";
     const stackPaths = [...diagnostic.matchAll(/(?:file:\/\/\/[^\s'")]*?\/)?((?:ai-singer|engine|scripts|src)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)):\d+:\d+/g)]
       .map(match => match[1]);
     return [...explicit, ...stackPaths];
-  }).find(path => typeof path === "string" && !isTestSourcePath(path) &&
-    isAllowedInspectionPath(path) && isAllowedPatchPath(path) && isAllowedAIPatchTarget(path));
+  }).filter(path => typeof path === "string" && !isTestSourcePath(path) &&
+    isAllowedInspectionPath(path) && isAllowedPatchPath(path) && isAllowedAIPatchTarget(path)))].sort();
+  const sourceCandidatePaths = allSourceCandidatePaths.slice(0, 8);
+  const sourceCandidatePathsTruncated = Math.max(0, allSourceCandidatePaths.length - sourceCandidatePaths.length);
+  const structuredSourceTargetPath = sourceCandidatePaths.length === 1 ? sourceCandidatePaths[0] : null;
   const rawErrorTestTargetPath = typeof outcome.error === "string"
     ? /location:\s*['"][^'"]*?((?:scripts|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:test\.(?:mjs|js|cjs)|py)):\d+:\d+/.exec(outcome.error)?.[1] || null
     : null;
@@ -252,7 +255,7 @@ function safeFailureEvidence(mission) {
   // production stack frame. Infer only a same-directory sibling module when its
   // canonical test filename maps unambiguously to an existing allowlisted source.
   const inferredTestSourceTargetPath = (() => {
-    if (!validatedTestTargetPath || !isAllowedTestAuthoringTarget(validatedTestTargetPath)) return null;
+    if (sourceCandidatePaths.length > 0 || !validatedTestTargetPath || !isAllowedTestAuthoringTarget(validatedTestTargetPath)) return null;
     const candidates = [];
     const javascriptTest = /^(.*)\.test\.(mjs|js|cjs)$/i.exec(validatedTestTargetPath);
     if (javascriptTest) candidates.push(javascriptTest[1] + "." + javascriptTest[2]);
@@ -286,6 +289,7 @@ function safeFailureEvidence(mission) {
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(resolvedRepairTargetClass ? { repairTargetClass: resolvedRepairTargetClass } : {}),
     ...(repairTargetPath ? { repairTargetPath } : {}),
+    ...(sourceCandidatePaths.length ? { sourceCandidatePaths, ...(sourceCandidatePathsTruncated ? { sourceCandidatePathsTruncated } : {}) } : {}),
     ...(validatedTestTargetPath ? { testTargetPath: validatedTestTargetPath } : {}),
     ...(providerAttempts.length ? { providerAttempts } : {})
   };
@@ -473,6 +477,7 @@ export function analyzeRecentGithubNativeFailures(records, {
         failureCode,
         failureObservedAt,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
+        ...(evidence.sourceCandidatePaths?.length ? { sourceCandidatePaths: evidence.sourceCandidatePaths, ...(evidence.sourceCandidatePathsTruncated ? { sourceCandidatePathsTruncated: evidence.sourceCandidatePathsTruncated } : {}) } : {}),
         ...(isTestTargetFailureCode(failureCode)
           ? (evidence.testTargetPath
             ? { testTargetPath: evidence.testTargetPath, testTargetKind: "test" } : {})

@@ -791,6 +791,35 @@ test("extracts bounded failure classification from embedded isolated repair-test
 });
 
 
+test("preserves multiple allowlisted stack source candidates without falsely selecting the first", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "multisource01",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "assertion",
+          summary: { total: 2, passed: 1, failed: 1 },
+          failureDetails: [{
+            diagnostic: "at fail (scripts/first-source.mjs:12:3)\\n at caller (scripts/second-source.mjs:44:9)"
+          }]
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.deepEqual(result.failures[0].sourceCandidatePaths, [
+    "scripts/first-source.mjs", "scripts/second-source.mjs"
+  ]);
+  assert.equal(result.failures[0].repairTargetPath, undefined);
+  assert.equal(result.findings[0].targetPath, undefined);
+  assert.deepEqual(result.findings[0].sourceCandidatePaths, [
+    "scripts/first-source.mjs", "scripts/second-source.mjs"
+  ]);
+});
+
 test("extracts only an allowlisted exact test path from repair failure diagnostics", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {

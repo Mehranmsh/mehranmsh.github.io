@@ -774,6 +774,37 @@ test("repository test failures use exact-test reproduction without source author
 }));
 
 
+test("reproduces isolated repair test failures when stack source candidates are ambiguous", () => isolated(() => {
+  const testTargetPath = "scripts/ambiguous-source.test.mjs";
+  writeFileSync(testTargetPath, [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'test("fails", () => assert.equal(1, 2));'
+  ].join("\n"));
+  writeFileSync("scripts/first.mjs", "export const first = true;\n");
+  writeFileSync("scripts/second.mjs", "export const second = true;\n");
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["isolated_repair_tests_failed"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [testTargetPath], diagnostic: {
+      rootCauseKey, findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes, severity: "medium", digest, testTargetPath,
+      sourceCandidatePaths: ["scripts/first.mjs", "scripts/second.mjs"]
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "test_failure_reproduced");
+  assert.equal(result.evidence.verification.checks.length, 3);
+  assert.deepEqual(result.evidence.verification.checks.slice(1).map(check => check.path), [
+    "scripts/first.mjs", "scripts/second.mjs"
+  ]);
+}));
+
 test("live exact-test reproduction preserves simultaneous infrastructure and source failure classes", () => isolated(() => {
   const testTargetPath = "scripts/mixed-cause-failure.test.mjs";
   writeFileSync(testTargetPath, [

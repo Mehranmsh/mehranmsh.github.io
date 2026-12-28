@@ -72,17 +72,40 @@ async function main() {
   if (!testFile || !isSupportedGithubNativeRootCauseTestPath(testTargetPath)) return skip("exact_test_source_unavailable");
   const files = [testFile];
   const sourceTargetPath = diagnostic?.sourceTargetPath;
+  const sourceCandidatePaths = Array.isArray(diagnostic?.sourceCandidatePaths) ? diagnostic.sourceCandidatePaths : [];
+  if (Number.isSafeInteger(diagnostic?.sourceCandidatePathsTruncated) && diagnostic.sourceCandidatePathsTruncated > 0) {
+    return skip("source_candidate_paths_truncated");
+  }
+  if (sourceCandidatePaths.length > 8 || new Set(sourceCandidatePaths).size !== sourceCandidatePaths.length ||
+      sourceCandidatePaths.some(path => typeof path !== "string" || path === testTargetPath || isTestPath(path) || !safeAbsolutePath(root, path))) {
+    return skip("source_candidate_paths_invalid");
+  }
   if (sourceTargetPath !== undefined) {
     const sourceFile = typeof sourceTargetPath === "string" && sourceTargetPath !== testTargetPath &&
       !isTestPath(sourceTargetPath) ? makeEvidenceFile(root, sourceTargetPath, 1200) : null;
     if (!sourceFile) return skip("exact_source_target_identity_unavailable");
     files.push(sourceFile);
   }
-  const testSource = readFileSync(safeAbsolutePath(root, testTargetPath), "utf8");
-  const pending = testTargetPath.endsWith(".py")
-    ? importedLocalPythonPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)))
-    : importedLocalJavaScriptPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)));
-  const seen = new Set([testTargetPath, ...(sourceTargetPath ? [sourceTargetPath] : [])]);
+  for (const candidatePath of sourceCandidatePaths) {
+    if (files.some(file => file.path === candidatePath)) continue;
+    const candidateFile = makeEvidenceFile(root, candidatePath, 1200);
+    if (!candidateFile) return skip("source_candidate_identity_unavailable");
+    files.push(candidateFile);
+  }
+  if (files.length > 12) return skip("source_candidate_evidence_limit_exceeded");
+  const pending = [];
+  for (const evidenceFile of files) {
+    const absolute = safeAbsolutePath(root, evidenceFile.path);
+    if (!absolute) return skip("source_candidate_identity_unavailable");
+    const source = readFileSync(absolute, "utf8");
+    const children = evidenceFile.path.endsWith(".py")
+      ? importedLocalPythonPaths(root, evidenceFile.path, source, path => Boolean(safeAbsolutePath(root, path)))
+      : importedLocalJavaScriptPaths(root, evidenceFile.path, source, path => Boolean(safeAbsolutePath(root, path)));
+    for (const child of children) {
+      if (!pending.includes(child) && pending.length < 40) pending.push(child);
+    }
+  }
+  const seen = new Set(files.map(file => file.path));
   while (pending.length && files.length < 12) {
     const next = pending.shift();
     if (seen.has(next) || isTestPath(next)) continue;

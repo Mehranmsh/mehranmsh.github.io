@@ -91,7 +91,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       isQueueInspectionPath(item.targetPath) &&
       (/^scripts\/.+\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) ||
         /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))) &&
-    (group.failureCodes.some(code => code === "repository_tests_failed" || code === "unclassified_test_failure") ||
+    (group.failureCodes.some(code => code === "repository_tests_failed" || code === "unclassified_test_failure" || code === "isolated_repair_tests_failed") ||
       group.findingTargets.some(item =>
         item?.targetKind === "source" &&
         typeof item.targetPath === "string" &&
@@ -133,6 +133,10 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const testTargetPath = selectedTestFailure.targetPath;
     const failureCode = selectedTestFailure.failureCode ||
       (repairFailureCandidate.failureCodes.length === 1 ? repairFailureCandidate.failureCodes[0] : "");
+    const sourceCandidatePaths = [...new Set((Array.isArray(selectedTestFailure.sourceCandidatePaths) ? selectedTestFailure.sourceCandidatePaths : [])
+      .filter(path => typeof path === "string" && isQueueInspectionPath(path) &&
+        /\.(?:mjs|js|cjs|py)$/.test(path) && !/\.test\.(?:mjs|js|cjs)$/.test(path) &&
+        !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path)))].sort().slice(0, 8);
     const sourceTargetPath = ["isolated_repair_tests_failed", "unclassified_test_failure"].includes(failureCode)
       ? repairFailureCandidate.findingTargets.find(item =>
           item?.targetKind === "source" &&
@@ -147,7 +151,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const task = createGithubNativeTask({
       id: "repair-failure-repro-" + runId,
       idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
-        createHash("sha256").update(rootCauseKey + ":" + failureCode + ":" + testTargetPath).digest("hex").slice(0, 20),
+        createHash("sha256").update(JSON.stringify({ rootCauseKey, failureCode, testTargetPath, sourceTargetPath: sourceTargetPath || null, sourceCandidatePaths, sourceCandidatePathsTruncated: selectedTestFailure.sourceCandidatePathsTruncated || 0 })).digest("hex").slice(0, 20),
       title: "Reproduce exact-SHA historical test failure",
       objective: "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
       action_type: "diagnostic_finding_inspection",
@@ -159,10 +163,16 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         digest: createHash("sha256").update(JSON.stringify({
           baseSha, rootCauseKey, testTargetPath,
           ...(sourceTargetPath ? { sourceTargetPath } : {}),
+          ...(sourceCandidatePaths.length ? { sourceCandidatePaths } : {}),
+          ...(Number.isSafeInteger(selectedTestFailure.sourceCandidatePathsTruncated) && selectedTestFailure.sourceCandidatePathsTruncated > 0
+            ? { sourceCandidatePathsTruncated: selectedTestFailure.sourceCandidatePathsTruncated } : {}),
           failureCodes: [failureCode]
         })).digest("hex"),
         testTargetPath,
-        ...(sourceTargetPath ? { sourceTargetPath } : {})
+        ...(sourceTargetPath ? { sourceTargetPath } : {}),
+        ...(sourceCandidatePaths.length ? { sourceCandidatePaths } : {}),
+        ...(Number.isSafeInteger(selectedTestFailure.sourceCandidatePathsTruncated) && selectedTestFailure.sourceCandidatePathsTruncated > 0
+          ? { sourceCandidatePathsTruncated: selectedTestFailure.sourceCandidatePathsTruncated } : {})
       } },
       base_sha: baseSha,
       max_attempts: 1
