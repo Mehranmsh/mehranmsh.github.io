@@ -127,7 +127,8 @@ function classifyRepairFailureClasses(error) {
   const rules = [
     ["d1_internal_error", /d1_internal_error|D1 internal error|D1_ERROR/i],
     ["d1_json1_unsupported", /d1_json1_unsupported|D1.*json_each|no such function:\s*json_each|JSON1.*(?:unsupported|not available)/i],
-    ["d1_schema_mismatch", /d1_schema_mismatch|D1.*(?:no such table|no such column|schema mismatch)|migration.*(?:failed|conflict)/i],
+    ["d1_schema_mismatch", /d1_schema_mismatch|D1.*(?:no such table|no such column|schema mismatch)/i],
+    ["migration_failure", /migration (?:failed|version conflict)|schema migration|cannot migrate|migration.*already applied/i],
     ["d1_quota_exceeded", /d1_quota_exceeded|D1.*(?:quota|limit)|database (?:read|write) limit|exceeded.*D1/i],
     ["d1_binding_missing", /d1_binding_missing|D1 binding.*(?:missing|not configured)|binding.*D1.*not found|env\.DB.*undefined/i],
     ["d1_query_timeout", /d1_query_timeout|D1.*(?:timeout|timed out)|query execution timed out/i],
