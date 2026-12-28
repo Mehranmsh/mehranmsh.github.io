@@ -408,13 +408,13 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
 test("adds a strict Node assert API contract to AI-authored JavaScript test requests", async () => {
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
-  const sourceContent = "export function example(value) { return Boolean(value); }\\n";
+  const sourceContent = "export function example(value) { return Boolean(value); }\n";
   const diff = [
     "--- a/" + targetPath, "+++ b/" + targetPath, "@@ -0,0 +1,3 @@",
     '+import test from "node:test";',
     '+import assert from "node:assert/strict";',
     '+test("example contract", () => assert.ok(true));', ""
-  ].join("\\n");
+  ].join("\n");
   let request;
   const outcome = await generateTestAuthoringArtifact({
     baseSha: sha, objective: "Add focused tests for the example module.",
@@ -426,9 +426,9 @@ test("adds a strict Node assert API contract to AI-authored JavaScript test requ
   });
   assert.equal(outcome.ok, true);
   assert.equal(outcome.aiRequired, true);
-  assert.match(request.objective, /built-in node:test and node:assert\\/strict APIs/);
-  assert.match(request.objective, /Do not use Chai, Jest, Mocha, expect, or assert\\.notOk/);
-  assert.match(request.objective, /assert\\.ok\\(!condition\\)/);
+  assert.match(request.objective, /built-in node:test and node:assert\/strict APIs/);
+  assert.match(request.objective, /Do not use Chai, Jest, Mocha, expect, or assert\.notOk/);
+  assert.match(request.objective, /assert\.ok\(!condition\)/);
 });
 
 
@@ -443,11 +443,11 @@ test("allows one bounded correction for the exact unsupported Node assert.notOk 
     stdoutTail: "TypeError: unrelated runtime failure"
   }), false);
   const objective = buildAssertionCorrectionObjective("Add focused Node.js tests", {
-    stdoutTail: "not ok 1 - negative contract\\n  error: 'assert.notOk is not a function'",
+    stdoutTail: "not ok 1 - negative contract\n  error: 'assert.notOk is not a function'",
     sourceContent: "export function isEnabled(value) { return Boolean(value); }"
   });
-  assert.match(objective, /node:assert\\/strict/);
-  assert.match(objective, /assert\\.notOk/);
+  assert.match(objective, /node:assert\/strict/);
+  assert.match(objective, /assert\.notOk/);
   assert.match(objective, /assert\\.ok\\(!condition\\)/);
 });
 
