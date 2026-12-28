@@ -2429,9 +2429,9 @@ test("task-claim inventory follows authorization helper D1 calls transitively", 
     'if (path === "/agent/v1/tasks/next" && method === "GET") {',
     "  const authorizedTaskIds = async taskRows => resolveIntelligenceAuthorizedTaskIds(env, taskRows);",
     '  diagnosticStage = "recover_expired_max_attempts_authorize";',
-    "  await authorizedTaskIds(expiredMaxRows);",
+    "  await authorizedTaskIds(expiredMaxRows.results || []);",
     '  diagnosticStage = "recover_expired_retryable_claims";',
-    "  await authorizedTaskIds(expiredRetryableRows);",
+    "  await authorizedTaskIds(expiredRetryableRows.results || []);",
     "} catch (err) {",
     "}"
   ].join("\n");
