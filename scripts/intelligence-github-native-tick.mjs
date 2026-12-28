@@ -277,6 +277,8 @@ export function inspectLegacyIndependenceConfiguration(
 ) {
   const risks = [];
   const automaticAiEnabled = wrangler?.vars?.MEHRAN_INTELLIGENCE_AI_AUTOMATIC_ENABLED === "true";
+  const legacySchedulerConfiguredEnabled = wrangler?.vars?.MEHRAN_LEGACY_SCHEDULER_ENABLED === "true";
+  const legacySchedulerTriggerConfigured = Array.isArray(wrangler?.triggers?.crons) && wrangler.triggers.crons.length > 0;
   const routineAiBlocked = aiBudgetPolicy.routineInferenceBlocked === true;
   const complexAiAllowed = aiBudgetPolicy.complexInferenceAllowed === true;
   if (automaticAiEnabled && !(routineAiBlocked && complexAiAllowed)) {
@@ -291,13 +293,15 @@ export function inspectLegacyIndependenceConfiguration(
   // alone does not mean GitHub-native diagnosis or repair consumes D1 quota.
   // Keep the binding visible in the independence inventory, but do not make
   // it a blocking operational risk unless a live scheduled D1 path is found.
-  if (scheduledD1Usage.referencesD1 && scheduledD1Usage.schedulingDisabled !== true) {
+  if (scheduledD1Usage.referencesD1 && (scheduledD1Usage.schedulingDisabled !== true || legacySchedulerConfiguredEnabled)) {
     risks.push({
       code: "legacy_worker_scheduled_handler_d1_dependency",
       path: "worker.js",
       confirmedD1Use: false,
-      schedulingDisabled: false,
-      triggerActivationUnknown: true,
+      schedulingDisabled: scheduledD1Usage.schedulingDisabled === true,
+      configuredEnabled: legacySchedulerConfiguredEnabled,
+      triggerConfiguredInWrangler: legacySchedulerTriggerConfigured,
+      triggerActivationUnknown: !legacySchedulerTriggerConfigured,
       d1CallSites: Array.isArray(scheduledD1Usage.d1CallSites) ? scheduledD1Usage.d1CallSites : [],
       firstD1Line: Number.isSafeInteger(scheduledD1Usage.firstD1Line) ? scheduledD1Usage.firstD1Line : null,
       guardLine: Number.isSafeInteger(scheduledD1Usage.guardLine) ? scheduledD1Usage.guardLine : null,
@@ -2134,6 +2138,7 @@ export function observeGithubNativeFindings(options = {}) {
     legacyWorkerD1UseConfirmed: operationalRisks.some(item => item.code === "scheduled_cloudflare_worker_d1_usage_confirmed"),
     legacyWorkerScheduledD1DependencyPresent: workerScheduledD1Usage.referencesD1,
     legacyWorkerScheduledExecutionGuarded: workerScheduledD1Usage.schedulingDisabled,
+    legacyWorkerSchedulerConfiguredEnabled: wrangler?.vars?.MEHRAN_LEGACY_SCHEDULER_ENABLED === "true",
     legacyWorkerScheduledTriggerConfiguredInWrangler: cron.length > 0,
     workerCronD1UseConfirmed,
     workerCronModes,
