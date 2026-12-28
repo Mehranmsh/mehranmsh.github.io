@@ -2326,6 +2326,8 @@ test("task-claim D1 inventory preserves stage, SQL operation, table, and line wi
   ]);
   assert.equal(JSON.stringify(result).includes("SELECT id"), false);
   assert.equal(JSON.stringify(result).includes("UPDATE intelligence_tasks"), false);
+  assert.equal(result.usesJson1, false);
+  assert.deepEqual(result.json1CallSites, []);
   assert.deepEqual(result.errorClassification, {
     d1InternalErrorMapped: true,
     logsErrorMessage: true,
