@@ -75,7 +75,7 @@ async function main() {
   const verification = evidence?.verification;
   const failureCodes = diagnostic?.failureCodes;
   const failureCode = Array.isArray(failureCodes)
-    ? failureCodes.find(code => ["repository_tests_failed", "isolated_repair_tests_failed"].includes(code))
+    ? failureCodes.find(code => ["repository_tests_failed", "isolated_repair_tests_failed", "unclassified_test_failure"].includes(code))
     : null;
   const testCheck = verification?.checks?.[0];
   if (taskResult?.executed !== true || taskResult?.status !== "completed" ||

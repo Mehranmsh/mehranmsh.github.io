@@ -1699,6 +1699,33 @@ test("root-cause analysis accepts only SHA-bound supplied files and never author
   assert.equal(result.analysis.candidateTargets[0].path, sourcePath);
 });
 
+test("root-cause analysis accepts an exactly reproduced unclassified test failure for diagnosis only", async () => {
+  const { createHash } = await import("node:crypto");
+  const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const content = 'test("fails", () => { throw new Error("unclassified"); });';
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const body = {
+    baseSha: "f".repeat(40), requestId: "e".repeat(64),
+    failureCode: "unclassified_test_failure", testTargetPath: "scripts/unclassified.test.mjs",
+    testSourceSha256: digest(content), failureClass: "test_failure_unclassified",
+    testSummary: { total: 1, passed: 0, failed: 1 }, failureOutput: "unclassified failure",
+    files: [{ path: "scripts/unclassified.test.mjs", sourceSha256: digest(content),
+      content, contentSha256: digest(content), truncated: false }]
+  };
+  const result = await analyzeGithubNativeRootCause({ body, runAI: async () => ({
+    ok: true, text: JSON.stringify({
+      schemaVersion: 1, classification: "inconclusive", confidence: 0.4,
+      summary: "The reproduced failure does not yet establish a source defect.",
+      causalChain: ["The exact test fails, but supplied evidence does not isolate a cause."],
+      candidateTargets: [], missingEvidence: ["A verified source dependency is not yet available."],
+      repairDisposition: "manual_review"
+    })
+  }) });
+  assert.equal(result.ok, true);
+  assert.equal(result.failureCode, "unclassified_test_failure");
+  assert.equal(result.patchAuthorized, false);
+});
+
 test("root-cause analysis rejects hallucinated paths and mismatched evidence hashes", async () => {
   const { createHash } = await import("node:crypto");
   const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");

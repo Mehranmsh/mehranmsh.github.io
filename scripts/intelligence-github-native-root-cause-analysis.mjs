@@ -44,7 +44,7 @@ function validateBody(body) {
       !["baseSha,failureClass,failureCode,failureOutput,files,requestId,testSourceSha256,testSummary,testTargetPath", "baseSha,failureClass,failureCode,failureOutput,files,requestId,sourceTargetPath,testSourceSha256,testSummary,testTargetPath"].includes(Object.keys(body).sort().join(",")) ||
       !SHA40.test(String(body.baseSha || "")) ||
       !SHA64.test(String(body.requestId || "")) ||
-      !["repository_tests_failed", "isolated_repair_tests_failed"].includes(body.failureCode) ||
+      !["repository_tests_failed", "isolated_repair_tests_failed", "unclassified_test_failure"].includes(body.failureCode) ||
       !TEST_PATH.test(String(body.testTargetPath || "")) ||
       (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || !isAllowedInspectionPath(body.sourceTargetPath))) ||
       !SHA64.test(String(body.testSourceSha256 || "")) ||
