@@ -426,7 +426,9 @@ export function persistRootCauseCandidateVerificationResult({
   return {
     success: true, id: payload.rootCauseId, task_id: task.id,
     outcome: verification.outcome, test_status: testStatus,
-    semantic_defect_confirmed: false, patch_authorized: false, allowed_actions: []
+    semantic_defect_confirmed: semanticDefectConfirmed,
+    repair_handoff: repairHandoff,
+    patch_authorized: false, allowed_actions: []
   };
 }
 
