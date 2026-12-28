@@ -1935,7 +1935,8 @@ test("root-cause runner requires and includes an explicitly paired same-SHA sour
   assert.match(runner, /maxPending: 120/);
   assert.match(runner, /if \(files\.length > 41\)/);
   assert.match(runner, /if \(!dependencyGraph\.complete\)/);
-  assert.ok(runner.includes("(?:worker|instrument-sampler)\\.js"));
+  assert.ok(runner.includes("isAllowedInspectionPath(path)"));
+  assert.ok(runner.includes("SOURCE_EXTENSION.test(path)"));
 });
 
 test("root-cause evidence excerpts preserve original source line numbers", () => {
