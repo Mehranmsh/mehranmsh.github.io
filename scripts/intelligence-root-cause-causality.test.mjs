@@ -1,6 +1,7 @@
 import test from "node:test";
 import { isSupportedGithubNativeRootCauseTestPath, createGithubNativeRootCauseCacheKey, analyzeGithubNativeRootCause } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { createHash } from "node:crypto";
+import { classifyIsolatedTestFailureClasses } from "./intelligence-test-failure-classifier.mjs";
 import assert from "node:assert/strict";
 import { buildRootCauseFailureEvidence, collectBoundedDependencyPaths, evaluateRootCauseCausality, validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
@@ -315,6 +316,28 @@ test("high-confidence source_defect requires cited same-SHA source evidence and 
   assert.equal(result.ok, true);
   assert.equal(result.patchAuthorized, false);
   assert.equal(result.sourceVerificationRequired, true);
+});
+
+test("failure classifier covers expanded infrastructure, toolchain, configuration, data, and test-discovery causes", () => {
+  const cases = [
+    ["HTTP 401 unauthorized: credentials rejected", "environment_authentication"],
+    ["HTTP 500 internal server error", "environment_service"],
+    ["ENOSPC: no space left on device", "environment_storage"],
+    ["SQLITE_BUSY: database is locked", "environment_database"],
+    ["npm ERR! ECONNRESET while fetching package", "environment_dependency_registry"],
+    ["clock skew: certificate is not yet valid", "environment_clock"],
+    ["node-gyp failed: compiler not found", "build_toolchain"],
+    ["invalid config: missing required environment variable", "configuration"],
+    ["SQLITE_ERROR: no such table", "database"],
+    ["deadlock detected during write", "concurrency_conflict"],
+    ["schema validation failed: unexpected field", "validation_failure"],
+    ["pytest: collected 0 items", "test_discovery"],
+    ["vitest not found in workspace", "test_framework"]
+  ];
+  for (const [signal, expected] of cases) {
+    const classes = classifyIsolatedTestFailureClasses({ stderrTail: signal });
+    assert.ok(classes.includes(expected), signal + " should classify as " + expected);
+  }
 });
 
 test("root-cause intake accepts supported Python test layouts including ai-singer/tests", () => {
