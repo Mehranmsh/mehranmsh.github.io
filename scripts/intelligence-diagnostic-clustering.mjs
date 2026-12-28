@@ -116,7 +116,7 @@ export function groupDiagnosticFindings(findings = []) {
         ...(typeof finding.failureObservedAt === "string" && Number.isFinite(Date.parse(finding.failureObservedAt))
           ? { failureObservedAt: finding.failureObservedAt } : {}),
         targetKind: "test", severity,
-        ...(Array.isArray(finding.sourceCandidatePaths) && finding.sourceCandidatePaths.length <= 8 && finding.sourceCandidatePaths.every(path => typeof path === "string" && path.length <= 240)
+        ...(Array.isArray(finding.sourceCandidatePaths) && finding.sourceCandidatePaths.length <= 40 && finding.sourceCandidatePaths.every(path => typeof path === "string" && path.length <= 240)
           ? { sourceCandidatePaths: [...new Set(finding.sourceCandidatePaths)].sort() } : {}),
         ...(Number.isSafeInteger(finding.sourceCandidatePathsTruncated) && finding.sourceCandidatePathsTruncated > 0
           ? { sourceCandidatePathsTruncated: Math.min(finding.sourceCandidatePathsTruncated, 1000) } : {}) });
