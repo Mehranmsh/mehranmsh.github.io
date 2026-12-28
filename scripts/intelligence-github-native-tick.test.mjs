@@ -2219,3 +2219,12 @@ test("Wrangler diagnostics use the JSONC parser for wrangler.jsonc", () => {
   const tick = readFileSync("scripts/intelligence-github-native-tick.mjs", "utf8");
   assert.ok(tick.includes('return /\\.jsonc$/i.test(path) ? parseJsoncSource(source) : JSON.parse(source);'));
 });
+
+
+test("control-plane and repository coverage findings retain evidence-only paths", () => {
+  const tick = readFileSync("scripts/intelligence-github-native-tick.mjs", "utf8");
+  assert.match(tick, /workflow_yaml_invalid[^\n]*evidencePath: check\.path/);
+  assert.match(tick, /wrangler_config_invalid[^\n]*evidencePath: "wrangler\.jsonc"/);
+  assert.match(tick, /github_native_workflow_invalid[^\n]*evidencePath: workflowPath/);
+  assert.match(tick, /unsupported_source_syntax_scan[\s\S]{0,300}evidencePaths: unsupportedSourceFiles\.slice\(0, 20\)/);
+});
