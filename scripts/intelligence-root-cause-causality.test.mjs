@@ -370,7 +370,7 @@ test("root-cause analysis accepts 40 same-SHA source candidate targets", async (
   const digest = value => createHash("sha256").update(value, "utf8").digest("hex");
   for (let index = 0; index < 39; index += 1) {
     const path = "scripts/diagnosis-candidate-" + index + ".mjs";
-    const content = "export const candidate" + index + " = " + index + ";\n";
+    const content = "export const candidate" + index + " = " + index + ";\\n" + "x".repeat(2700);
     body.files.push({
       path, sourceSha256: digest(content), content,
       contentSha256: digest(content), truncated: false
