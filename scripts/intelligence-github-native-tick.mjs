@@ -249,15 +249,25 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
   const match = /async scheduled\s*\(controller,\s*env,\s*ctx\)\s*\{([\s\S]*?)\n\s*\},\s*\n\s*async fetch\s*\(/.exec(source);
   const fallbackMatch = match || /async scheduled\s*\(controller,\s*env,\s*ctx\)\s*\{([^}]*)\}/.exec(source);
   const handlerSource = fallbackMatch?.[1] || "";
+  const handlerStart = fallbackMatch ? source.indexOf(handlerSource, fallbackMatch.index) : -1;
   const d1Index = handlerSource.search(/\benv\.DB\b|\bDB\.(?:prepare|batch|exec)\s*\(|runIntelligenceD1OperationWithRetry/);
   const guardIndex = handlerSource.indexOf('MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"');
   const schedulingDisabled = guardIndex >= 0 &&
     /return\s*;/.test(handlerSource.slice(guardIndex, d1Index >= 0 ? d1Index : undefined)) &&
     (d1Index < 0 || guardIndex < d1Index);
+  const d1CallSites = [...handlerSource.matchAll(/\b(?:env\.)?DB\.(prepare|batch|exec)\s*\(|\brunIntelligenceD1OperationWithRetry\s*\(/g)]
+    .map(match => ({
+      operation: match[1] ? match[1].toLowerCase() : "retry_wrapper",
+      line: source.slice(0, handlerStart + match.index).split("\n").length
+    }));
   return {
+    path: "worker.js",
     handlerPresent: !!fallbackMatch,
     referencesD1: !!fallbackMatch && d1Index >= 0,
-    schedulingDisabled
+    schedulingDisabled,
+    ...(guardIndex >= 0 && handlerStart >= 0 ? { guardLine: source.slice(0, handlerStart + guardIndex).split("\n").length } : {}),
+    ...(d1Index >= 0 && handlerStart >= 0 ? { firstD1Line: source.slice(0, handlerStart + d1Index).split("\n").length } : {}),
+    d1CallSites
   };
 }
 
@@ -288,6 +298,9 @@ export function inspectLegacyIndependenceConfiguration(
       confirmedD1Use: false,
       schedulingDisabled: false,
       triggerActivationUnknown: true,
+      d1CallSites: Array.isArray(scheduledD1Usage.d1CallSites) ? scheduledD1Usage.d1CallSites : [],
+      firstD1Line: Number.isSafeInteger(scheduledD1Usage.firstD1Line) ? scheduledD1Usage.firstD1Line : null,
+      guardLine: Number.isSafeInteger(scheduledD1Usage.guardLine) ? scheduledD1Usage.guardLine : null,
       detail: "The legacy scheduled Worker handler contains D1-backed operations without a verified in-code execution guard."
     });
   }
@@ -2130,7 +2143,7 @@ export function observeGithubNativeFindings(options = {}) {
   };
   return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, unsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: unsupportedSourceFiles.length, unsupportedSourceFileSamples: unsupportedSourceFiles.slice(0, 20), truncated: sourceScanTruncated }, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, workerScheduledD1Usage, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
 /**
@@ -3036,7 +3049,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     diagnostics: {
       scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, taskQueueIntegrity: observed.taskQueueIntegrity, recentMissionFailures: observed.recentMissionFailures,
-      workerD1Inventory: observed.workerD1Inventory, securityAudit: observed.securityAudit, sourceReadCache: observed.sourceReadCache,
+      workerD1Inventory: observed.workerD1Inventory, workerScheduledD1Usage: observed.workerScheduledD1Usage, securityAudit: observed.securityAudit, sourceReadCache: observed.sourceReadCache,
       findingGroups: findingGroups(),
       repositoryTests: execution?.checks?.find(item => item.name === "action_dispatch:run_repository_tests") ? {
         status: execution.checks.find(item => item.name === "action_dispatch:run_repository_tests").passed ? "passed" : "failed",
