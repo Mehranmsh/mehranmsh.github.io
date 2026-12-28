@@ -136,7 +136,7 @@ test("failure evidence extracts TypeScript and expanded-root stack frames", () =
       "  error: AssertionError: failed",
       "      at render (/workspace/repo/lib/view.tsx:19:7)",
       "      at load (/workspace/repo/api/adapter.ts:31:4)"
-    ].join("\\n"),
+    ].join("\n"),
     failureClass: "assertion", total: 1, failed: 1, root
   });
   assert.equal(validateRootCauseFailureEvidence(result), true);
