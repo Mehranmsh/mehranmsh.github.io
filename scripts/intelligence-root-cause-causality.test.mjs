@@ -131,6 +131,25 @@ test("failure evidence recognizes allowlisted root-level Worker stack frames", (
   assert.ok(result.frames.some(frame => frame.path === "instrument-sampler.js" && frame.line === 33));
 });
 
+
+test("causal signatures preserve all co-occurring failure classes across replay", () => {
+  const baseline = evidence({ failureClasses: ["assertion", "environment_network", "environment_http_gateway"] });
+  const replay = evidence({ failureClasses: ["assertion", "environment_network"] });
+  assert.equal(validateRootCauseFailureEvidence(baseline), true);
+  assert.deepEqual(baseline.failureClasses, ["assertion", "environment_network", "environment_http_gateway"]);
+  assert.notEqual(baseline.signatureSha256, replay.signatureSha256);
+  assert.equal(evaluateRootCauseCausality({
+    baseline, replay, candidatePath, evidenceLines: [42]
+  }).reason, "failure_signature_changed");
+});
+
+test("failure evidence rejects malformed or reordered co-occurring failure classes", () => {
+  assert.equal(evidence({ failureClasses: ["environment_network", "assertion"] }), null);
+  assert.equal(evidence({ failureClasses: ["assertion", "assertion"] }), null);
+  assert.equal(evidence({ failureClasses: [] }), null);
+  assert.equal(evidence({ failureClasses: Array.from({ length: 17 }, () => "assertion") }), null);
+});
+
 test("causal verification requires the same reproduced failure signature and candidate frame", () => {
   const baseline = evidence();
   const replay = evidence();

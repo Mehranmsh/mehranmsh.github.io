@@ -130,6 +130,7 @@ async function main() {
     .slice(-3500);
   const failureEvidence = buildRootCauseFailureEvidence({
     output: failureOutput, failureClass: String(testCheck.failureClass || "test_failure_unclassified"),
+    failureClasses: Array.isArray(testCheck.failureClasses) ? testCheck.failureClasses : [String(testCheck.failureClass || "test_failure_unclassified")],
     total: testCheck.total, failed: testCheck.failed, root
   });
   if (!failureEvidence) return skip("failure_evidence_unavailable");
