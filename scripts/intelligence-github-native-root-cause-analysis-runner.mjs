@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry, isSupportedGithubNativeRootCauseTestPath } from "./intelligence-github-native-root-cause-analysis.mjs";
-import { buildRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { buildRootCauseFailureEvidence, collectBoundedDependencyPaths } from "./intelligence-root-cause-causality.mjs";
 import { importedLocalPythonPaths } from "./intelligence-python-import-resolution.mjs";
 import { importedLocalJavaScriptPaths } from "./intelligence-javascript-import-resolution.mjs";
 import { relative, resolve } from "node:path";
@@ -93,36 +93,27 @@ async function main() {
     files.push(candidateFile);
   }
   if (files.length > 12) return skip("source_candidate_evidence_limit_exceeded");
-  const pending = [];
-  for (const evidenceFile of files) {
-    const absolute = safeAbsolutePath(root, evidenceFile.path);
-    if (!absolute) return skip("source_candidate_identity_unavailable");
-    const source = readFileSync(absolute, "utf8");
-    const children = evidenceFile.path.endsWith(".py")
-      ? importedLocalPythonPaths(root, evidenceFile.path, source, path => Boolean(safeAbsolutePath(root, path)))
-      : importedLocalJavaScriptPaths(root, evidenceFile.path, source, path => Boolean(safeAbsolutePath(root, path)));
-    for (const child of children) {
-      if (!pending.includes(child) && pending.length < 40) pending.push(child);
+  const dependencyGraph = collectBoundedDependencyPaths({
+    seedPaths: files.map(file => file.path),
+    maxPaths: Math.max(0, 12 - files.length),
+    maxPending: 40,
+    resolveDependencies: path => {
+      const absolute = safeAbsolutePath(root, path);
+      if (!absolute) throw new Error("dependency_source_unavailable");
+      const source = readFileSync(absolute, "utf8");
+      return path.endsWith(".py")
+        ? importedLocalPythonPaths(root, path, source, child => Boolean(safeAbsolutePath(root, child)))
+        : importedLocalJavaScriptPaths(root, path, source, child => Boolean(safeAbsolutePath(root, child)));
     }
+  });
+  if (!dependencyGraph.complete) {
+    return skip(dependencyGraph.reason || (dependencyGraph.resolverFailed
+      ? "dependency_graph_resolution_failed" : "dependency_graph_incomplete"));
   }
-  const seen = new Set(files.map(file => file.path));
-  while (pending.length && files.length < 12) {
-    const next = pending.shift();
-    if (seen.has(next) || isTestPath(next)) continue;
-    seen.add(next);
-    const file = makeEvidenceFile(root, next, 900);
-    if (!file) continue;
-    files.push(file);
-    const absolute = safeAbsolutePath(root, next);
-    if (absolute) {
-      const childSource = readFileSync(absolute, "utf8");
-      const children = next.endsWith(".py")
-        ? importedLocalPythonPaths(root, next, childSource, path => Boolean(safeAbsolutePath(root, path)))
-        : importedLocalJavaScriptPaths(root, next, childSource, path => Boolean(safeAbsolutePath(root, path)));
-      for (const child of children) {
-        if (!seen.has(child) && pending.length < 40) pending.push(child);
-      }
-    }
+  for (const dependencyPath of dependencyGraph.paths) {
+    const dependencyFile = makeEvidenceFile(root, dependencyPath, 900);
+    if (!dependencyFile) return skip("dependency_source_identity_unavailable");
+    files.push(dependencyFile);
   }
   const baseSha = String(evidence.baseSha).toLowerCase();
   const workerBase = String(process.env.MEHRAN_WORKER_BASE_URL || "").replace(/\/+$/, "");

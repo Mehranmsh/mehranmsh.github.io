@@ -2,7 +2,7 @@ import test from "node:test";
 import { isSupportedGithubNativeRootCauseTestPath, createGithubNativeRootCauseCacheKey } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { buildRootCauseFailureEvidence, evaluateRootCauseCausality, validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { buildRootCauseFailureEvidence, collectBoundedDependencyPaths, evaluateRootCauseCausality, validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
 const root = "/workspace/repo";
 const candidatePath = "scripts/runtime.mjs";
@@ -18,6 +18,58 @@ function evidence(overrides = {}) {
     output, failureClass: "assertion", total: 1, failed: 1, root, ...overrides
   });
 }
+
+
+test("dependency graph traversal is cycle-safe and visits each node once", () => {
+  const graph = {
+    "scripts/a.mjs": ["scripts/b.mjs", "scripts/c.mjs"],
+    "scripts/b.mjs": ["scripts/a.mjs", "scripts/d.mjs"],
+    "scripts/c.mjs": ["scripts/d.mjs"],
+    "scripts/d.mjs": ["scripts/a.mjs"]
+  };
+  const result = collectBoundedDependencyPaths({
+    seedPaths: ["scripts/a.mjs"],
+    resolveDependencies: path => graph[path] || []
+  });
+  assert.equal(result.complete, true);
+  assert.deepEqual(result.paths, ["scripts/b.mjs", "scripts/c.mjs", "scripts/d.mjs"]);
+});
+
+test("dependency graph traversal reports incomplete when pending-node bound is exceeded", () => {
+  const children = Array.from({ length: 41 }, (_, index) => "scripts/module-" + index + ".mjs");
+  const result = collectBoundedDependencyPaths({
+    seedPaths: ["scripts/root.mjs"],
+    resolveDependencies: path => path === "scripts/root.mjs" ? children : [],
+    maxPending: 40
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "dependency_graph_limit_reached");
+  assert.equal(result.paths.length, 40);
+});
+
+test("dependency graph traversal reports incomplete when node bound leaves queued dependencies", () => {
+  const graph = {
+    "scripts/root.mjs": ["scripts/a.mjs", "scripts/b.mjs"],
+    "scripts/a.mjs": ["scripts/c.mjs"]
+  };
+  const result = collectBoundedDependencyPaths({
+    seedPaths: ["scripts/root.mjs"],
+    resolveDependencies: path => graph[path] || [],
+    maxPaths: 1
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "dependency_graph_limit_reached");
+  assert.deepEqual(result.paths, ["scripts/a.mjs"]);
+});
+
+test("dependency graph traversal reports resolver failures instead of claiming completeness", () => {
+  const result = collectBoundedDependencyPaths({
+    seedPaths: ["scripts/root.mjs"],
+    resolveDependencies: () => { throw new Error("resolver failed"); }
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.resolverFailed, true);
+});
 
 test("failure evidence stores a stable signature and normalized repository stack frames", () => {
   const result = evidence();
