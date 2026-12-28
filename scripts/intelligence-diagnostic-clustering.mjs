@@ -51,8 +51,9 @@ export function groupDiagnosticFindings(findings = []) {
           ...(typeof finding.repairFailureContext.operation === "string" && /^[a-z][a-z0-9_]{0,79}$/.test(finding.repairFailureContext.operation)
             ? { operation: finding.repairFailureContext.operation } : {})
         } : null;
-    const classificationCode = failureCode === "unclassified_repair_failure" && primaryRepairFailureClass
-      ? primaryRepairFailureClass : failureCode || code;
+    const classificationCode = primaryRepairFailureClass.startsWith("d1_")
+      ? primaryRepairFailureClass
+      : failureCode || code;
     const rule = RULES.find(item => item.match(classificationCode));
     const key = rule?.key || "finding:" + classificationCode;
     const label = rule?.label || "Unclassified diagnostic: " + classificationCode;
