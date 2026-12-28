@@ -1,3 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { groupDiagnosticFindings } from "./intelligence-diagnostic-clustering.mjs";
+
 test("grouping preserves bounded source candidate paths on exact test targets", () => {
   const groups = groupDiagnosticFindings([{
     code: "recent_github_native_mission_failure",

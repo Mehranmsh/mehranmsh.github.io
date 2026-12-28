@@ -93,11 +93,19 @@ async function main() {
     files.push(candidateFile);
   }
   if (files.length > 12) return skip("source_candidate_evidence_limit_exceeded");
-  const testSource = readFileSync(safeAbsolutePath(root, testTargetPath), "utf8");
-  const pending = testTargetPath.endsWith(".py")
-    ? importedLocalPythonPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)))
-    : importedLocalJavaScriptPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)));
-  const seen = new Set([testTargetPath, ...(sourceTargetPath ? [sourceTargetPath] : []), ...sourceCandidatePaths]);
+  const pending = [];
+  for (const evidenceFile of files) {
+    const absolute = safeAbsolutePath(root, evidenceFile.path);
+    if (!absolute) return skip("source_candidate_identity_unavailable");
+    const source = readFileSync(absolute, "utf8");
+    const children = evidenceFile.path.endsWith(".py")
+      ? importedLocalPythonPaths(root, evidenceFile.path, source, path => Boolean(safeAbsolutePath(root, path)))
+      : importedLocalJavaScriptPaths(root, evidenceFile.path, source, path => Boolean(safeAbsolutePath(root, path)));
+    for (const child of children) {
+      if (!pending.includes(child) && pending.length < 40) pending.push(child);
+    }
+  }
+  const seen = new Set(files.map(file => file.path));
   while (pending.length && files.length < 12) {
     const next = pending.shift();
     if (seen.has(next) || isTestPath(next)) continue;
