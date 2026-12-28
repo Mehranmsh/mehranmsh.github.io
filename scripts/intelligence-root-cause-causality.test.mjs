@@ -115,6 +115,22 @@ test("retains infrastructure failure signatures even when no source stack frame 
   assert.match(result.signatureSha256, /^[a-f0-9]{64}$/);
 });
 
+
+test("failure evidence recognizes allowlisted root-level Worker stack frames", () => {
+  const result = buildRootCauseFailureEvidence({
+    output: [
+      "not ok 1 - root Worker failure",
+      "  error: AssertionError: failed",
+      "      at run (worker.js:120:8)",
+      "      at sample (instrument-sampler.js:33:4)"
+    ].join("\\n"),
+    failureClass: "assertion", total: 1, failed: 1, root
+  });
+  assert.equal(validateRootCauseFailureEvidence(result), true);
+  assert.ok(result.frames.some(frame => frame.path === "worker.js" && frame.line === 120));
+  assert.ok(result.frames.some(frame => frame.path === "instrument-sampler.js" && frame.line === 33));
+});
+
 test("causal verification requires the same reproduced failure signature and candidate frame", () => {
   const baseline = evidence();
   const replay = evidence();
