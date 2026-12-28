@@ -180,7 +180,7 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
       : /TypeError/i.test(output) ? "type_error"
       : /ReferenceError/i.test(output) ? "reference_error"
       : timedOut ? "timeout" : failed > 0 ? "test_failure_unclassified" : "none";
-  const failureClasses = status === "not_reproduced"
+  const failureClasses = result.status === 0 && !result.error && total > 0
     ? ["none"]
     : classifyIsolatedTestFailureClasses({ stderrTail: output }, fallbackFailureClass);
   const failureClass = failureClasses[0] || fallbackFailureClass;
