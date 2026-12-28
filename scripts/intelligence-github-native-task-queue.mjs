@@ -488,7 +488,7 @@ function validatePayload(actionType, payload) {
         !/^root-cause-[a-f0-9]{40}$/.test(payload.rootCauseId || "") ||
         typeof payload.candidatePath !== "string" || !PATH.test(payload.candidatePath) ||
         payload.candidatePath.split("/").some(part => !part || part === "." || part === "..") ||
-        !/\.(?:mjs|js|cjs|py)$/i.test(payload.candidatePath) ||
+        !/\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(payload.candidatePath) ||
         !/^[a-f0-9]{64}$/.test(payload.sourceSha256 || "") ||
         !Array.isArray(payload.evidenceLines) || payload.evidenceLines.length < 1 ||
         payload.evidenceLines.length > 8 ||
