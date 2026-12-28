@@ -6,7 +6,7 @@ import { importedLocalPythonPaths, hasUnresolvedDynamicPythonImports } from "./i
 import { importedLocalJavaScriptPaths, hasUnresolvedDynamicJavaScriptImports } from "./intelligence-javascript-import-resolution.mjs";
 import { relative, resolve } from "node:path";
 
-const SOURCE_PATH = /^(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css)|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py)$/;
+const SOURCE_PATH = /^(?:(?:worker|instrument-sampler)\.js|(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css)|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|py))$/;
 
 function sha256(value) { return createHash("sha256").update(value, "utf8").digest("hex"); }
 function isTestPath(path) { return isSupportedGithubNativeRootCauseTestPath(path) || /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/i.test(path); }

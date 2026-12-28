@@ -820,6 +820,31 @@ test("preserves multiple allowlisted stack source candidates without falsely sel
   ]);
 });
 
+
+test("recognizes allowlisted root-level Worker sources in failure stacks", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "rootlevel01",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "assertion",
+          summary: { total: 1, passed: 0, failed: 1 },
+          failureDetails: [{
+            diagnostic: "at worker (worker.js:120:8)\\n at sampler (instrument-sampler.js:33:4)"
+          }]
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+  assert.equal(result.recordsWithoutRecognizedFailure, 0);
+  assert.deepEqual(result.failures[0].sourceCandidatePaths, [
+    "instrument-sampler.js", "worker.js"
+  ]);
+  assert.equal(result.findings[0].targetPath, undefined);
+});
 test("extracts only an allowlisted exact test path from repair failure diagnostics", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {
