@@ -62,5 +62,7 @@ test("rejects traversal and non-relative package specifiers", () => {
 test("root-cause runner uses the safe JavaScript resolver for every graph depth", () => {
   const runner = readFileSync(new URL("./intelligence-github-native-root-cause-analysis-runner.mjs", import.meta.url), "utf8");
   assert.equal(runner.includes("importedLocalPaths"), false);
-  assert.ok((runner.match(/importedLocalJavaScriptPaths/g) || []).length >= 3);
+  assert.ok((runner.match(/importedLocalJavaScriptPaths/g) || []).length >= 2);
+  assert.match(runner, /collectBoundedDependencyPaths/);
+  assert.match(runner, /resolveDependencies: path =>/);
 });
