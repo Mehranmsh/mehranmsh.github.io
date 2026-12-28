@@ -1677,8 +1677,8 @@ test("repository YAML inventory includes issue templates as well as workflow fil
     mkdirSync(".github/ISSUE_TEMPLATE", { recursive: true });
     mkdirSync(".github/workflows", { recursive: true });
     mkdirSync("dist", { recursive: true });
-    writeFileSync(".github/ISSUE_TEMPLATE/health.yml", "name: Health\\nbody: []\\n");
-    writeFileSync(".github/workflows/check.yml", "name: Check\\non: workflow_dispatch\\n");
+    writeFileSync(".github/ISSUE_TEMPLATE/health.yml", "name: Health\nbody: []\n");
+    writeFileSync(".github/workflows/check.yml", "name: Check\non: workflow_dispatch\n");
     writeFileSync("dist/generated.yml", "invalid: [");
     const files = collectRepositoryYamlFiles();
     assert.deepEqual(files.map(item => item.path), [
