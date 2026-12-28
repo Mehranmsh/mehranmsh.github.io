@@ -360,6 +360,7 @@ export function executeGithubNativeTask(task) {
         const replayEvidence = buildRootCauseFailureEvidence({
           output: String(replayCheck?.outputExcerpt || (replayCheck?.failureDetails || []).join("\\n")),
           failureClass: String(replayCheck?.failureClass || "test_failure_unclassified"),
+          failureClasses: Array.isArray(replayCheck?.failureClasses) ? replayCheck.failureClasses : [String(replayCheck?.failureClass || "test_failure_unclassified")],
           total: replayCheck?.total, failed: replayCheck?.failed
         });
         causalVerification = payload.baselineFailureEvidence && replayEvidence

@@ -113,10 +113,15 @@ export function collectBoundedDependencyPaths({
 }
 
 export function buildRootCauseFailureEvidence({
-  output, failureClass, total, failed, root = process.cwd()
+  output, failureClass, failureClasses, total, failed, root = process.cwd()
 } = {}) {
+  const normalizedFailureClasses = failureClasses === undefined ? [failureClass] : failureClasses;
   if (typeof output !== "string" || output.length < 1 || output.length > 65536 ||
       typeof failureClass !== "string" || !FAILURE_CLASS.test(failureClass) ||
+      !Array.isArray(normalizedFailureClasses) || normalizedFailureClasses.length < 1 ||
+      normalizedFailureClasses.length > 16 || normalizedFailureClasses[0] !== failureClass ||
+      new Set(normalizedFailureClasses).size !== normalizedFailureClasses.length ||
+      !normalizedFailureClasses.every(item => typeof item === "string" && FAILURE_CLASS.test(item)) ||
       !Number.isSafeInteger(total) || total < 1 ||
       !Number.isSafeInteger(failed) || failed < 1 || failed > total) return null;
   const absoluteRoot = resolve(root).replaceAll("\\", "/");
@@ -133,10 +138,11 @@ export function buildRootCauseFailureEvidence({
   if (!frames) return null;
   const signatureLines = normalized.filter(line => !STACK_FRAME_LINE.test(line));
   if (!signatureLines.length) return null;
-  const signature = JSON.stringify({ failureClass, total, failed, lines: signatureLines });
+  const signature = JSON.stringify({ failureClass, failureClasses: normalizedFailureClasses, total, failed, lines: signatureLines });
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     failureClass,
+    failureClasses: normalizedFailureClasses,
     total,
     failed,
     signatureSha256: sha256(signature),
@@ -145,10 +151,18 @@ export function buildRootCauseFailureEvidence({
 }
 
 export function validateRootCauseFailureEvidence(value) {
+  const keys = Object.keys(value || {}).sort().join(",");
+  const legacyShape = value?.schemaVersion === 1 &&
+    keys === "failed,failureClass,frames,schemaVersion,signatureSha256,total";
+  const currentShape = value?.schemaVersion === 2 &&
+    keys === "failed,failureClass,failureClasses,frames,schemaVersion,signatureSha256,total";
+  const failureClasses = value?.failureClasses || [value?.failureClass];
   return Boolean(value && typeof value === "object" && !Array.isArray(value) &&
-    Object.keys(value).sort().join(",") === "failed,failureClass,frames,schemaVersion,signatureSha256,total" &&
-    value.schemaVersion === 1 &&
+    (legacyShape || currentShape) &&
     typeof value.failureClass === "string" && FAILURE_CLASS.test(value.failureClass) &&
+    Array.isArray(failureClasses) && failureClasses.length >= 1 && failureClasses.length <= 16 &&
+    failureClasses[0] === value.failureClass && new Set(failureClasses).size === failureClasses.length &&
+    failureClasses.every(item => typeof item === "string" && FAILURE_CLASS.test(item)) &&
     Number.isSafeInteger(value.total) && value.total > 0 &&
     Number.isSafeInteger(value.failed) && value.failed > 0 && value.failed <= value.total &&
     SHA256.test(String(value.signatureSha256 || "")) &&
@@ -173,6 +187,7 @@ export function evaluateRootCauseCausality({
     return { status: "inconclusive", reason: "invalid_causal_evidence" };
   }
   if (baseline.failureClass !== replay.failureClass ||
+      JSON.stringify(baseline.failureClasses || [baseline.failureClass]) !== JSON.stringify(replay.failureClasses || [replay.failureClass]) ||
       baseline.total !== replay.total || baseline.failed !== replay.failed ||
       baseline.signatureSha256 !== replay.signatureSha256) {
     return { status: "inconclusive", reason: "failure_signature_changed" };
