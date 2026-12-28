@@ -8,6 +8,7 @@ const RULES = [
   { key: "module_resolution", label: "Module or import resolution", match: code => /(?:import|module_resolution)/i.test(code) },
   { key: "workflow_configuration", label: "GitHub Actions and runtime configuration", match: code => /(?:workflow_yaml|github_native_workflow_invalid|wrangler_config|high_frequency_worker_cron)/i.test(code) },
   { key: "d1_runtime", label: "Cloudflare D1 runtime, quota, and schema failures", match: code => /^d1_(?:internal_error|json1_unsupported|schema_mismatch|quota_exceeded|binding_missing|query_timeout|transaction_conflict)$/i.test(code) },
+  { key: "migration", label: "Database migration failures", match: code => /^(?:migration|migration_failure)$/i.test(code) },
   { key: "repository_scan_coverage", label: "Repository scan coverage and unreadable source evidence", match: code => /^(?:repository_scan_incomplete|unsupported_source_syntax_scan|source_scan_limit_exceeded|critical_path_missing)$/i.test(code) },
   { key: "asset_references", label: "Missing local assets or references", match: code => /(?:html_media|css_asset|external_html_script|missing_asset)/i.test(code) },
   { key: "ai_transport", label: "AI provider transport, quota, or response failures", match: code => /^(?:ai_model_|ai_provider_|ai_patch_|ai_budget_)/i.test(code) },
