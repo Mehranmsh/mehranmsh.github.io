@@ -835,7 +835,7 @@ test("retains 40 source candidates and explicitly marks overflow beyond that bou
           failureClass: "assertion",
           summary: { total: 2, passed: 1, failed: 1 },
           failureDetails: [{
-            diagnostic: Array.from({ length: count }, (_, index =>
+            diagnostic: Array.from({ length: count }, (_, index) =>
               "at fail" + index + " (scripts/diagnosis-source-" + index + ".mjs:" + (index + 1) + ":2)"
             ).join("\n")
           }]
