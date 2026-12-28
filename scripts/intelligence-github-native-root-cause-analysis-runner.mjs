@@ -119,6 +119,7 @@ async function main() {
     ...(sourceTargetPath ? { sourceTargetPath } : {}),
     testSourceSha256: testFile.sourceSha256,
     failureClass: String(testCheck.failureClass || "test_failure_unclassified"),
+    failureClasses: Array.isArray(testCheck.failureClasses) ? testCheck.failureClasses : [String(testCheck.failureClass || "test_failure_unclassified")],
     testSummary: { total: testCheck.total,
       passed: Number.isSafeInteger(testCheck.passed) ? testCheck.passed : Math.max(0, testCheck.total - testCheck.failed),
       failed: testCheck.failed },
@@ -177,7 +178,7 @@ async function main() {
       try {
         writeFileSync(cachePath, JSON.stringify({
           schemaVersion: 1, cacheKey, baseSha, failureCode,
-          failureClass: body.failureClass, testTargetPath, sourceTargetPath: body.sourceTargetPath || null,
+          failureClass: body.failureClass, failureClasses: body.failureClasses, testTargetPath, sourceTargetPath: body.sourceTargetPath || null,
           testSourceSha256: body.testSourceSha256,
           failureOutputSha256: sha256(body.failureOutput),
           result: payload

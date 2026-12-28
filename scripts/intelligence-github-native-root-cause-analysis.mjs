@@ -3,6 +3,7 @@ import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 const SHA40 = /^[a-f0-9]{40}$/;
 const SHA64 = /^[a-f0-9]{64}$/;
 const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py|ai-singer\/tests\/test_[A-Za-z0-9_]+\.py)$/;
+const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
 
 async function sha256(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -45,14 +46,15 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
 
 function validateBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
-      !["baseSha,failureClass,failureCode,failureOutput,files,requestId,testSourceSha256,testSummary,testTargetPath", "baseSha,failureClass,failureCode,failureOutput,files,requestId,sourceTargetPath,testSourceSha256,testSummary,testTargetPath"].includes(Object.keys(body).sort().join(",")) ||
+      !["baseSha,failureClass,failureCode,failureOutput,files,requestId,testSourceSha256,testSummary,testTargetPath", "baseSha,failureClass,failureCode,failureOutput,files,requestId,sourceTargetPath,testSourceSha256,testSummary,testTargetPath", "baseSha,failureClass,failureClasses,failureCode,failureOutput,files,requestId,testSourceSha256,testSummary,testTargetPath", "baseSha,failureClass,failureClasses,failureCode,failureOutput,files,requestId,sourceTargetPath,testSourceSha256,testSummary,testTargetPath"].includes(Object.keys(body).sort().join(",")) ||
       !SHA40.test(String(body.baseSha || "")) ||
       !SHA64.test(String(body.requestId || "")) ||
       !["repository_tests_failed", "isolated_repair_tests_failed", "unclassified_test_failure"].includes(body.failureCode) ||
       !TEST_PATH.test(String(body.testTargetPath || "")) ||
       (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || TEST_PATH.test(body.sourceTargetPath) || !isAllowedInspectionPath(body.sourceTargetPath))) ||
       !SHA64.test(String(body.testSourceSha256 || "")) ||
-      !["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"].includes(body.failureClass) ||
+      !FAILURE_CLASSES.has(body.failureClass) ||
+      (body.failureClasses !== undefined && (!Array.isArray(body.failureClasses) || body.failureClasses.length < 1 || body.failureClasses.length > 16 || body.failureClasses[0] !== body.failureClass || new Set(body.failureClasses).size !== body.failureClasses.length || !body.failureClasses.every(item => FAILURE_CLASSES.has(item)))) ||
       !body.testSummary || typeof body.testSummary !== "object" || Array.isArray(body.testSummary) ||
       Object.keys(body.testSummary).sort().join(",") !== "failed,passed,total" ||
       !Number.isSafeInteger(body.testSummary.total) || body.testSummary.total < 1 ||
@@ -89,6 +91,7 @@ export async function createGithubNativeRootCauseCacheKey(body) {
     baseSha: body.baseSha,
     failureCode: body.failureCode,
     failureClass: body.failureClass,
+    failureClasses: body.failureClasses || [body.failureClass],
     testTargetPath: body.testTargetPath,
     testSourceSha256: body.testSourceSha256,
     testSummary: body.testSummary,
@@ -106,7 +109,7 @@ export function isValidGithubNativeRootCauseCacheEntry(entry, body, cacheKey) {
   return Boolean(entry && typeof entry === "object" && !Array.isArray(entry) &&
     entry.schemaVersion === 1 && SHA64.test(String(entry.cacheKey || "")) && entry.cacheKey === cacheKey &&
     entry.baseSha === body.baseSha && entry.failureCode === body.failureCode &&
-    entry.failureClass === body.failureClass && entry.testTargetPath === body.testTargetPath &&
+    entry.failureClass === body.failureClass && JSON.stringify(entry.failureClasses || [entry.failureClass]) === JSON.stringify(body.failureClasses || [body.failureClass]) && entry.testTargetPath === body.testTargetPath &&
     (entry.sourceTargetPath ?? null) === (body.sourceTargetPath ?? null) &&
     entry.testSourceSha256 === body.testSourceSha256 &&
     SHA64.test(String(entry.failureOutputSha256 || "")) && entry.result?.ok === true &&
@@ -177,7 +180,7 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
     "If the evidence does not establish a source defect, choose manual_review or no_repair.",
     "Return only the requested JSON schema.",
     JSON.stringify({
-      baseSha: body.baseSha, failureCode: body.failureCode, failureClass: body.failureClass,
+      baseSha: body.baseSha, failureCode: body.failureCode, failureClass: body.failureClass, failureClasses: body.failureClasses || [body.failureClass],
       sourceTargetPath: body.sourceTargetPath || null,
       testTargetPath: body.testTargetPath, testSummary: body.testSummary,
       failureOutput: body.failureOutput, files: body.files.map(file => ({
@@ -201,7 +204,7 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
   if (!validateAnalysis(analysis, body, fileMap)) return fail("root_cause_analysis_evidence_validation_failed");
   return {
     ok: true, baseSha: body.baseSha, requestId: body.requestId,
-    failureCode: body.failureCode, testTargetPath: body.testTargetPath,
+    failureCode: body.failureCode, failureClasses: body.failureClasses || [body.failureClass], testTargetPath: body.testTargetPath,
     ...(body.sourceTargetPath ? { sourceTargetPath: body.sourceTargetPath } : {}),
     testSourceSha256: body.testSourceSha256,
     analysis, sourceVerificationRequired: true, patchAuthorized: false

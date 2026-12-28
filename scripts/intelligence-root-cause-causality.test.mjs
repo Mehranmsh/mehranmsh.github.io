@@ -1,5 +1,6 @@
 import test from "node:test";
-import { isSupportedGithubNativeRootCauseTestPath } from "./intelligence-github-native-root-cause-analysis.mjs";
+import { isSupportedGithubNativeRootCauseTestPath, createGithubNativeRootCauseCacheKey } from "./intelligence-github-native-root-cause-analysis.mjs";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { buildRootCauseFailureEvidence, evaluateRootCauseCausality, validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 
@@ -95,6 +96,39 @@ test("causal verification rejects stale evidence line ranges and malformed basel
   assert.equal(evidence({ output: "no failure markers", failureClass: "assertion" }), null);
 });
 
+
+test("root-cause intake validates and fingerprints all co-occurring failure classes", async () => {
+  const content = [
+    'import test from "node:test";',
+    'test("gateway failure", () => {});'
+  ].join("\n");
+  const contentSha256 = createHash("sha256").update(content, "utf8").digest("hex");
+  const body = {
+    baseSha: "a".repeat(40),
+    requestId: "b".repeat(64),
+    failureCode: "repository_tests_failed",
+    testTargetPath: "scripts/example.test.mjs",
+    testSourceSha256: "c".repeat(64),
+    failureClass: "environment_network",
+    failureClasses: ["environment_network", "environment_http_gateway", "assertion"],
+    testSummary: { total: 1, passed: 0, failed: 1 },
+    failureOutput: "ECONNRESET; HTTP 503; AssertionError",
+    files: [{
+      path: "scripts/example.test.mjs",
+      sourceSha256: "c".repeat(64),
+      content,
+      contentSha256,
+      truncated: false
+    }]
+  };
+  const key = await createGithubNativeRootCauseCacheKey(body);
+  assert.match(key, /^[a-f0-9]{64}$/);
+  const changed = await createGithubNativeRootCauseCacheKey({
+    ...body, failureClasses: ["environment_network", "assertion"]
+  });
+  assert.match(changed, /^[a-f0-9]{64}$/);
+  assert.notEqual(changed, key);
+});
 
 test("root-cause intake accepts supported Python test layouts including ai-singer/tests", () => {
   for (const path of [
