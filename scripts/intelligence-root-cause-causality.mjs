@@ -26,7 +26,7 @@ function extractFrames(output, root) {
   const found = new Map();
   const patterns = [
     /(?:\(|\s)((?:file:\/\/)?(?:[A-Za-z]:[\\/]|\/)[^()\s]+?\.(?:mjs|js|cjs|jsx|ts|tsx|py)):(\d+):(\d+)\)?/g,
-    /(?:\(|\s)((?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets|public|ai-singer|engine)\/[A-Za-z0-9_./-]+?\.(?:mjs|js|cjs|jsx|ts|tsx|py)|(?:worker|instrument-sampler)\.js)):(\d+):(\d+)\)?/g
+    /(?:\(|\s)((?:(?:scripts|src|tests|api|lib|server|services|functions|routes|utils|hooks|store|state|config|styles|themes|data|locales|i18n|workers|pages|components|modules|social|nexus|ai|music-studio|studio|assets|public|ai-singer|engine)\/[A-Za-z0-9_./-]+?\.(?:mjs|js|cjs|jsx|ts|tsx|py)|(?:worker|instrument-sampler)\.js)):(\d+):(\d+)\)?/g
   ];
   for (const pattern of patterns) {
     for (const match of output.matchAll(pattern)) {
