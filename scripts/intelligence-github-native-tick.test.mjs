@@ -1668,6 +1668,30 @@ test("unsupported source inventory discovers TypeScript and JSX while excluding 
 });
 
 
+test("repository YAML inventory includes issue templates as well as workflow files", async () => {
+  const { collectRepositoryYamlFiles } = await import("./intelligence-github-native-tick.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-repository-yaml-"));
+  try {
+    process.chdir(root);
+    mkdirSync(".github/ISSUE_TEMPLATE", { recursive: true });
+    mkdirSync(".github/workflows", { recursive: true });
+    mkdirSync("dist", { recursive: true });
+    writeFileSync(".github/ISSUE_TEMPLATE/health.yml", "name: Health\\nbody: []\\n");
+    writeFileSync(".github/workflows/check.yml", "name: Check\\non: workflow_dispatch\\n");
+    writeFileSync("dist/generated.yml", "invalid: [");
+    const files = collectRepositoryYamlFiles();
+    assert.deepEqual(files.map(item => item.path), [
+      ".github/ISSUE_TEMPLATE/health.yml",
+      ".github/workflows/check.yml"
+    ]);
+    assert.match(files[0].source, /name: Health/);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("root-cause analysis accepts only SHA-bound supplied files and never authorizes a patch", async () => {
   const { createHash } = await import("node:crypto");
   const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");
