@@ -365,6 +365,44 @@ test("high-confidence source_defect requires cited same-SHA source evidence and 
   assert.equal(result.sourceVerificationRequired, true);
 });
 
+test("root-cause analysis accepts 40 same-SHA source candidate targets", async () => {
+  const body = rootCauseAnalysisBody();
+  const digest = value => createHash("sha256").update(value, "utf8").digest("hex");
+  for (let index = 0; index < 39; index += 1) {
+    const path = "scripts/diagnosis-candidate-" + index + ".mjs";
+    const content = "export const candidate" + index + " = " + index + ";\\n";
+    body.files.push({
+      path, sourceSha256: digest(content), content,
+      contentSha256: digest(content), truncated: false
+    });
+  }
+  const candidateTargets = body.files
+    .filter(file => file.path !== body.testTargetPath)
+    .map(file => ({
+      path: file.path, sourceSha256: file.sourceSha256,
+      rationale: "The supplied source is in the reproduced dependency graph.",
+      evidenceLines: [1]
+    }));
+  assert.equal(candidateTargets.length, 40);
+  assert.equal(body.files.length, 41);
+  const result = await analyzeGithubNativeRootCause({
+    body,
+    runAI: async () => ({ ok: true, text: JSON.stringify({
+      schemaVersion: 1,
+      classification: "source_defect",
+      confidence: 0.91,
+      summary: "The supplied same-SHA candidates contain the reproduced source defect.",
+      causalChain: ["The reproduced test reaches the supplied source dependency graph."],
+      candidateTargets,
+      missingEvidence: [],
+      repairDisposition: "separate_source_verification_required"
+    }) })
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.analysis.candidateTargets.length, 40);
+  assert.equal(result.patchAuthorized, false);
+});
+
 test("failure classifier covers expanded infrastructure, toolchain, configuration, data, and test-discovery causes", () => {
   const cases = [
     ["HTTP 401 unauthorized: credentials rejected", "environment_authentication"],
