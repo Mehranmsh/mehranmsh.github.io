@@ -491,7 +491,7 @@ function validatePayload(actionType, payload) {
         !/\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(payload.candidatePath) ||
         !/^[a-f0-9]{64}$/.test(payload.sourceSha256 || "") ||
         !Array.isArray(payload.evidenceLines) || payload.evidenceLines.length < 1 ||
-        payload.evidenceLines.length > 8 ||
+        payload.evidenceLines.length > 20 ||
         !payload.evidenceLines.every((line, index) => Number.isSafeInteger(line) && line > 0 &&
           (index === 0 || line > payload.evidenceLines[index - 1])) ||
         typeof payload.testTargetPath !== "string" ||
