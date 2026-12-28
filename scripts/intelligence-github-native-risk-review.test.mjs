@@ -288,7 +288,6 @@ test("root-cause review passes baseline failure evidence to the verifier and rec
     assert.deepEqual(repairMission.diagnostic_verification.targets, [{
       target_path: "scripts/runtime.mjs",
       finding_code: "root_cause_confirmed_source_defect",
-      rule_id: undefined,
       source_sha256: sourceSha256
     }]);
     assert.equal(isBoundedGithubNativeRepairMission(repairMission), true);
