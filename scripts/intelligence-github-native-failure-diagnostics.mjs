@@ -186,6 +186,7 @@ function safeFailureEvidence(mission) {
           valid: parsed.valid === true,
           passed: parsed.passed === true,
           failureClass: typeof parsed.failureClass === "string" ? parsed.failureClass : null,
+          failureClasses: Array.isArray(parsed.failureClasses) ? parsed.failureClasses.slice(0, 32) : [],
           summary: parsed.summary && typeof parsed.summary === "object" ? parsed.summary : null,
           failedTests: Array.isArray(parsed.failedTests) ? parsed.failedTests.slice(0, 32) : [],
           failureDetails: Array.isArray(parsed.failureDetails) ? parsed.failureDetails.slice(0, 32) : [],
@@ -199,8 +200,19 @@ function safeFailureEvidence(mission) {
     ? outcome.failure_evidence : embeddedFailure;
   const fallbackFailureClass = allowedFailureClasses.has(isolated?.failureClass)
     ? isolated.failureClass : null;
-  const isolatedFailureClasses = isolated
+  const observedFailureClasses = isolated
     ? classifyIsolatedTestFailureClasses(isolated, fallbackFailureClass) : [];
+  // Preserve a previously recorded multi-cause signature when it is internally
+  // consistent, then append any additional causes found in the bounded output.
+  const storedFailureClasses = Array.isArray(isolated?.failureClasses) &&
+    isolated.failureClasses.length > 0 && isolated.failureClasses.length <= 32 &&
+    isolated.failureClasses[0] === fallbackFailureClass &&
+    new Set(isolated.failureClasses).size === isolated.failureClasses.length &&
+    isolated.failureClasses.every(code => allowedFailureClasses.has(code))
+    ? isolated.failureClasses : [];
+  const isolatedFailureClasses = [...new Set([
+    ...storedFailureClasses, ...observedFailureClasses
+  ])].slice(0, 32);
   const isolatedFailureClass = isolatedFailureClasses[0] || null;
   const isolatedSummary = isolated?.summary && typeof isolated.summary === "object"
     ? {
