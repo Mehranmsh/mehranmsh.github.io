@@ -313,6 +313,7 @@ function safeFailureEvidence(mission) {
   return {
     ...(failureClass ? { failureClass } : {}),
     ...(repairFailureClass ? { repairFailureClass, repairFailureClasses } : {}),
+    ...(repairFailureContext ? { repairFailureContext } : {}),
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(resolvedRepairTargetClass ? { repairTargetClass: resolvedRepairTargetClass } : {}),
     ...(repairTargetPath ? { repairTargetPath } : {}),
