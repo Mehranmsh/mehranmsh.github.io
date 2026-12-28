@@ -1670,7 +1670,7 @@ test("root-cause analysis accepts only SHA-bound supplied files and never author
   const body = {
     baseSha: "a".repeat(40), requestId: "b".repeat(64),
     failureCode: "repository_tests_failed", testTargetPath: testPath,
-    testSourceSha256: digest(testContent), failureClass: "assertion",
+    testSourceSha256: digest(testContent), sourceTargetPath: sourcePath, failureClass: "assertion",
     testSummary: { total: 1, passed: 0, failed: 1 },
     failureOutput: "not ok 1 - works\\nAssertionError: expected true",
     files
@@ -1695,7 +1695,53 @@ test("root-cause analysis accepts only SHA-bound supplied files and never author
   assert.equal(result.ok, true);
   assert.equal(result.patchAuthorized, false);
   assert.equal(result.sourceVerificationRequired, true);
+  assert.equal(result.sourceTargetPath, sourcePath);
   assert.equal(result.analysis.candidateTargets[0].path, sourcePath);
+});
+
+test("root-cause analysis rejects a paired source path that is absent from same-SHA evidence", async () => {
+  const { createHash } = await import("node:crypto");
+  const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const content = 'test("fails", () => { throw new Error("failure"); });';
+  const digest = createHash("sha256").update(content).digest("hex");
+  const result = await analyzeGithubNativeRootCause({ body: {
+    baseSha: "1".repeat(40), requestId: "2".repeat(64),
+    failureCode: "unclassified_test_failure", testTargetPath: "scripts/failure.test.mjs",
+    sourceTargetPath: "scripts/missing-source.mjs",
+    testSourceSha256: digest, failureClass: "test_failure_unclassified",
+    testSummary: { total: 1, passed: 0, failed: 1 }, failureOutput: "failure",
+    files: [{ path: "scripts/failure.test.mjs", sourceSha256: digest,
+      content, contentSha256: digest, truncated: false }]
+  }, runAI: async () => { throw new Error("must not call model without paired source evidence"); } });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "invalid_root_cause_analysis_request");
+});
+
+test("root-cause analysis accepts an exactly reproduced unclassified test failure for diagnosis only", async () => {
+  const { createHash } = await import("node:crypto");
+  const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const content = 'test("fails", () => { throw new Error("unclassified"); });';
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const body = {
+    baseSha: "f".repeat(40), requestId: "e".repeat(64),
+    failureCode: "unclassified_test_failure", testTargetPath: "scripts/unclassified.test.mjs",
+    testSourceSha256: digest(content), failureClass: "test_failure_unclassified",
+    testSummary: { total: 1, passed: 0, failed: 1 }, failureOutput: "unclassified failure",
+    files: [{ path: "scripts/unclassified.test.mjs", sourceSha256: digest(content),
+      content, contentSha256: digest(content), truncated: false }]
+  };
+  const result = await analyzeGithubNativeRootCause({ body, runAI: async () => ({
+    ok: true, text: JSON.stringify({
+      schemaVersion: 1, classification: "inconclusive", confidence: 0.4,
+      summary: "The reproduced failure does not yet establish a source defect.",
+      causalChain: ["The exact test fails, but supplied evidence does not isolate a cause."],
+      candidateTargets: [], missingEvidence: ["A verified source dependency is not yet available."],
+      repairDisposition: "manual_review"
+    })
+  }) });
+  assert.equal(result.ok, true);
+  assert.equal(result.failureCode, "unclassified_test_failure");
+  assert.equal(result.patchAuthorized, false);
 });
 
 test("root-cause analysis rejects hallucinated paths and mismatched evidence hashes", async () => {
@@ -1826,6 +1872,14 @@ test("root-cause cache key is stable for the same immutable test evidence and ch
   }, body, first), false);
 });
 
+
+test("root-cause runner requires and includes an explicitly paired same-SHA source target", () => {
+  const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
+  assert.match(runner, /const sourceTargetPath = diagnostic\?\.sourceTargetPath/);
+  assert.match(runner, /exact_source_target_identity_unavailable/);
+  assert.match(runner, /files\.push\(sourceFile\)/);
+  assert.match(runner, /files\.length < 12/);
+});
 
 test("root-cause evidence excerpts preserve original source line numbers", () => {
   const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");

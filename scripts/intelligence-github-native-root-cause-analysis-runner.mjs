@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createGithubNativeRootCauseCacheKey, isValidGithubNativeRootCauseCacheEntry } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { buildRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { importedLocalPythonPaths } from "./intelligence-python-import-resolution.mjs";
 import { dirname, relative, resolve } from "node:path";
 
 const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/;
@@ -74,7 +75,7 @@ async function main() {
   const verification = evidence?.verification;
   const failureCodes = diagnostic?.failureCodes;
   const failureCode = Array.isArray(failureCodes)
-    ? failureCodes.find(code => ["repository_tests_failed", "isolated_repair_tests_failed"].includes(code))
+    ? failureCodes.find(code => ["repository_tests_failed", "isolated_repair_tests_failed", "unclassified_test_failure"].includes(code))
     : null;
   const testCheck = verification?.checks?.[0];
   if (taskResult?.executed !== true || taskResult?.status !== "completed" ||
@@ -90,9 +91,19 @@ async function main() {
   const testFile = makeEvidenceFile(root, testTargetPath, 4500);
   if (!testFile || !TEST_PATH.test(testTargetPath)) return skip("exact_test_source_unavailable");
   const files = [testFile];
-  const pending = importedLocalPaths(root, testTargetPath, readFileSync(safeAbsolutePath(root, testTargetPath), "utf8"));
-  const seen = new Set([testTargetPath]);
-  while (pending.length && files.length < 6) {
+  const sourceTargetPath = diagnostic?.sourceTargetPath;
+  if (sourceTargetPath !== undefined) {
+    const sourceFile = typeof sourceTargetPath === "string" && sourceTargetPath !== testTargetPath &&
+      !isTestPath(sourceTargetPath) ? makeEvidenceFile(root, sourceTargetPath, 1200) : null;
+    if (!sourceFile) return skip("exact_source_target_identity_unavailable");
+    files.push(sourceFile);
+  }
+  const testSource = readFileSync(safeAbsolutePath(root, testTargetPath), "utf8");
+  const pending = testTargetPath.endsWith(".py")
+    ? importedLocalPythonPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)))
+    : importedLocalPaths(root, testTargetPath, testSource);
+  const seen = new Set([testTargetPath, ...(sourceTargetPath ? [sourceTargetPath] : [])]);
+  while (pending.length && files.length < 12) {
     const next = pending.shift();
     if (seen.has(next) || isTestPath(next)) continue;
     seen.add(next);
@@ -101,8 +112,12 @@ async function main() {
     files.push(file);
     const absolute = safeAbsolutePath(root, next);
     if (absolute) {
-      for (const child of importedLocalPaths(root, next, readFileSync(absolute, "utf8"))) {
-        if (!seen.has(child) && pending.length < 20) pending.push(child);
+      const childSource = readFileSync(absolute, "utf8");
+      const children = next.endsWith(".py")
+        ? importedLocalPythonPaths(root, next, childSource, path => Boolean(safeAbsolutePath(root, path)))
+        : importedLocalPaths(root, next, childSource);
+      for (const child of children) {
+        if (!seen.has(child) && pending.length < 40) pending.push(child);
       }
     }
   }
@@ -121,6 +136,7 @@ async function main() {
   if (!failureEvidence) return skip("failure_evidence_unavailable");
   const body = {
     baseSha, requestId: sha256(baseSha + ":" + testTargetPath + ":" + testFile.sourceSha256), failureCode, testTargetPath,
+    ...(sourceTargetPath ? { sourceTargetPath } : {}),
     testSourceSha256: testFile.sourceSha256,
     failureClass: String(testCheck.failureClass || "test_failure_unclassified"),
     testSummary: { total: testCheck.total,
@@ -177,11 +193,11 @@ async function main() {
     }
     if (cachePath && cacheKey && payload?.ok === true &&
         payload?.baseSha === baseSha && payload?.testTargetPath === testTargetPath &&
-        payload?.patchAuthorized === false) {
+        (payload?.sourceTargetPath ?? null) === (sourceTargetPath ?? null) && payload?.patchAuthorized === false) {
       try {
         writeFileSync(cachePath, JSON.stringify({
           schemaVersion: 1, cacheKey, baseSha, failureCode,
-          failureClass: body.failureClass, testTargetPath,
+          failureClass: body.failureClass, testTargetPath, sourceTargetPath: body.sourceTargetPath || null,
           testSourceSha256: body.testSourceSha256,
           failureOutputSha256: sha256(body.failureOutput),
           result: payload
