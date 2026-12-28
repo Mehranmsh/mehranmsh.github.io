@@ -619,6 +619,10 @@ test("classification avoids duplicating overlapping HTTP, clock, filesystem, and
   for (const [stderrTail, expected] of cases) {
     assert.deepEqual(classifyIsolatedTestFailureClasses({ stderrTail }, null), expected, stderrTail);
   }
+  assert.deepEqual(classifyIsolatedTestFailureClasses({
+    stderrTail: "HTTP 503 Service Unavailable",
+    stdoutTail: "routine output ".repeat(1200)
+  }, null), ["environment_http_gateway"]);
 });
 
 test("classifies infrastructure failures from isolated test output without exposing raw details", () => {
