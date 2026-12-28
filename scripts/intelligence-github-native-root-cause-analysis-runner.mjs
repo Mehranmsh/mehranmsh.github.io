@@ -96,7 +96,7 @@ async function main() {
       const childSource = readFileSync(absolute, "utf8");
       const children = next.endsWith(".py")
         ? importedLocalPythonPaths(root, next, childSource, path => Boolean(safeAbsolutePath(root, path)))
-        : importedLocalPaths(root, next, childSource);
+        : importedLocalJavaScriptPaths(root, next, childSource, path => Boolean(safeAbsolutePath(root, path)));
       for (const child of children) {
         if (!seen.has(child) && pending.length < 40) pending.push(child);
       }

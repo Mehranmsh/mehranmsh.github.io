@@ -93,3 +93,11 @@ test("causal verification rejects stale evidence line ranges and malformed basel
   assert.equal(validateRootCauseFailureEvidence({ ...baseline, signatureSha256: "bad" }), false);
   assert.equal(evidence({ output: "no failure markers", failureClass: "assertion" }), null);
 });
+
+
+test("root-cause runner resolves transitive JavaScript imports with the safe JavaScript resolver", async () => {
+  const { readFileSync } = await import("node:fs");
+  const runner = readFileSync(new URL("./intelligence-github-native-root-cause-analysis-runner.mjs", import.meta.url), "utf8");
+  assert.match(runner, /importedLocalJavaScriptPaths\(root, next, childSource, path => Boolean\(safeAbsolutePath\(root, path\)\)\)/);
+  assert.doesNotMatch(runner, /importedLocalPaths\(root, next, childSource\)/);
+});
