@@ -160,7 +160,7 @@ function safeFailureEvidence(mission) {
   // Failure class is untrusted mission data: expose only a known taxonomy value.
   const allowedFailureClasses = new Set([
     "module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout",
-    "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "configuration", "database", "concurrency_conflict", "validation_failure", "test_discovery", "test_framework",
+    "environment_network", "environment_dns", "environment_tls", "environment_proxy", "environment_rate_limit", "environment_quota", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "dependency_integrity", "configuration", "migration", "data_integrity", "serialization", "concurrency_conflict", "race_condition", "cache_consistency", "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "database", "process_crash", "validation_failure", "test_discovery", "test_framework",
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
