@@ -2432,19 +2432,27 @@ test("task-claim inventory follows authorization helper D1 calls transitively", 
     "  await authorizedTaskIds(expiredMaxRows.results || []);",
     '  diagnosticStage = "recover_expired_retryable_claims";',
     "  await authorizedTaskIds(expiredRetryableRows.results || []);",
+    '  diagnosticStage = "repair_stale_approval_labels";',
+    "  await authorizedTaskIds(staleApprovalRows.results || []);",
+    '  diagnosticStage = "select_candidate";',
+    "  await authorizedTaskIds(candidateRows.results || []);",
     "} catch (err) {",
     "}"
   ].join("\n");
   const result = inspectWorkerTaskClaimD1Usage(source);
   assert.equal(result.referencesD1, true);
   assert.equal(result.d1CallSites.length, 0);
-  assert.equal(result.transitiveD1CallSites.length, 2);
-  assert.equal(result.potentialD1CallCount, 2);
+  assert.equal(result.transitiveD1CallSites.length, 4);
+  assert.equal(result.potentialD1CallCount, 4);
   assert.deepEqual(result.transitiveD1CallSites, [
     { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "recover_expired_max_attempts_authorize",
       operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 10, conditional: true },
     { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "recover_expired_retryable_claims",
-      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 12, conditional: true }
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 12, conditional: true },
+    { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "repair_stale_approval_labels",
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 14, conditional: true },
+    { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "select_candidate",
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 16, conditional: true }
   ]);
   assert.equal(JSON.stringify(result).includes("SELECT id,scope_json"), false);
 });
