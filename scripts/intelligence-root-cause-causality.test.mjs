@@ -422,6 +422,17 @@ test("root-cause analysis accepts 40 same-SHA source candidate targets", async (
     }));
   assert.equal(candidateTargets.length, 40);
   assert.equal(body.files.length, 41);
+  // Keep room for a full bounded dependency closure in addition to the test
+  // source and all 40 candidate files.
+  for (let index = 0; index < 40; index += 1) {
+    const path = "scripts/dependency-" + index + ".mjs";
+    const content = "export const dependency" + index + " = " + JSON.stringify("d".repeat(1500)) + ";\\n";
+    body.files.push({
+      path, sourceSha256: digest(content), content,
+      contentSha256: digest(content), truncated: false
+    });
+  }
+  assert.equal(body.files.length, 81);
   const result = await analyzeGithubNativeRootCause({
     body,
     runAI: async () => ({ ok: true, text: JSON.stringify({
