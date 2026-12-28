@@ -1699,6 +1699,24 @@ test("root-cause analysis accepts only SHA-bound supplied files and never author
   assert.equal(result.analysis.candidateTargets[0].path, sourcePath);
 });
 
+test("root-cause analysis rejects a paired source path that is absent from same-SHA evidence", async () => {
+  const { createHash } = await import("node:crypto");
+  const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");
+  const content = 'test("fails", () => { throw new Error("failure"); });';
+  const digest = createHash("sha256").update(content).digest("hex");
+  const result = await analyzeGithubNativeRootCause({ body: {
+    baseSha: "1".repeat(40), requestId: "2".repeat(64),
+    failureCode: "unclassified_test_failure", testTargetPath: "scripts/failure.test.mjs",
+    sourceTargetPath: "scripts/missing-source.mjs",
+    testSourceSha256: digest, failureClass: "test_failure_unclassified",
+    testSummary: { total: 1, passed: 0, failed: 1 }, failureOutput: "failure",
+    files: [{ path: "scripts/failure.test.mjs", sourceSha256: digest,
+      content, contentSha256: digest, truncated: false }]
+  }, runAI: async () => { throw new Error("must not call model without paired source evidence"); } });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "invalid_root_cause_analysis_request");
+});
+
 test("root-cause analysis accepts an exactly reproduced unclassified test failure for diagnosis only", async () => {
   const { createHash } = await import("node:crypto");
   const { analyzeGithubNativeRootCause } = await import("./intelligence-github-native-root-cause-analysis.mjs");

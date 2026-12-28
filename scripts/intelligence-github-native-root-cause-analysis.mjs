@@ -46,7 +46,7 @@ function validateBody(body) {
       !SHA64.test(String(body.requestId || "")) ||
       !["repository_tests_failed", "isolated_repair_tests_failed", "unclassified_test_failure"].includes(body.failureCode) ||
       !TEST_PATH.test(String(body.testTargetPath || "")) ||
-      (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || !isAllowedInspectionPath(body.sourceTargetPath))) ||
+      (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || TEST_PATH.test(body.sourceTargetPath) || !isAllowedInspectionPath(body.sourceTargetPath))) ||
       !SHA64.test(String(body.testSourceSha256 || "")) ||
       !["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"].includes(body.failureClass) ||
       !body.testSummary || typeof body.testSummary !== "object" || Array.isArray(body.testSummary) ||
