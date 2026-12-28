@@ -144,6 +144,14 @@ function classifyRepairFailure(error) {
 function classifyIsolatedTestFailure(evidence, fallbackClass) {
   const text = [evidence?.stderrTail, evidence?.stdoutTail]
     .filter(value => typeof value === "string").join("\\n").slice(-4000);
+  // Infrastructure signatures are classified before source-level failures.
+  // This prevents transient runner/network/host faults from being treated as patchable code defects.
+  if (/ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|fetch failed|network error|socket hang up|TLS handshake|CERT_HAS_EXPIRED/i.test(text)) return "environment_network";
+  if (/ENOTFOUND|EAI_AGAIN|DNS lookup|temporary failure in name resolution/i.test(text)) return "environment_dns";
+  if (/HTTP\\s?(?:429|502|503|504)|rate.?limit|too many requests|secondary rate limit|API rate limit/i.test(text)) return "environment_rate_limit";
+  if (/EACCES|EPERM|permission denied|operation not permitted|read-only file system/i.test(text)) return "environment_permission";
+  if (/out of memory|ENOMEM|heap out of memory|JavaScript heap|resource temporarily unavailable|no space left on device/i.test(text)) return "environment_resource";
+  if (/docker daemon|cannot connect to the docker|container runtime|runner image .* unavailable|failed to start.*container/i.test(text)) return "environment_container";
   if (/does not provide an export named|has no exported member|not exported by/i.test(text)) return "module_export_mismatch";
   if (/ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(text)) return "module_resolution";
   if (/SyntaxError|ERR_PARSE/i.test(text)) return "syntax";
@@ -163,6 +171,7 @@ function safeFailureEvidence(mission) {
   // Failure class is untrusted mission data: expose only a known taxonomy value.
   const allowedFailureClasses = new Set([
     "module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "timeout",
+    "environment_network", "environment_dns", "environment_rate_limit", "environment_permission", "environment_resource", "environment_container",
     "test_failure_unclassified", "tap_summary_missing_or_invalid",
     "test_output_unverified", "runner_exit_nonzero", "none"
   ]);
