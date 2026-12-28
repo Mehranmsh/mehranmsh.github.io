@@ -45,11 +45,11 @@ test("flags computed and composed dynamic imports as unresolved evidence", () =>
     "require(buildName());",
     'import("./modules/" + moduleName);',
     "import(`./modules/\u0024{name}.mjs`);"
-  ].join("\\n")), true);
+  ].join("\n")), true);
   assert.equal(hasUnresolvedDynamicJavaScriptImports([
     'import("./modules/known.mjs");',
     'require("./legacy.cjs");'
-  ].join("\\n")), false);
+  ].join("\n")), false);
 });
 
 test("rejects traversal and non-relative package specifiers", () => {

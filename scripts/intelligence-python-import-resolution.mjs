@@ -76,24 +76,26 @@ export function hasUnresolvedDynamicPythonImports(source) {
   const text = String(source || "");
   const importlibAliases = new Set(["importlib"]);
   const importModuleAliases = new Set(["import_module"]);
-  for (const match of text.matchAll(/\\bimport\\s+importlib(?:\\s+as\\s+([A-Za-z_]\\w*))?/g)) {
+  for (const match of text.matchAll(/\bimport\s+importlib(?:\s+as\s+([A-Za-z_]\w*))?/g)) {
     importlibAliases.add(match[1] || "importlib");
   }
-  for (const match of text.matchAll(/\\bfrom\\s+importlib\\s+import\\s+import_module(?:\\s+as\\s+([A-Za-z_]\\w*))?/g)) {
+  for (const match of text.matchAll(/\bfrom\s+importlib\s+import\s+import_module(?:\s+as\s+([A-Za-z_]\w*))?/g)) {
     importModuleAliases.add(match[1] || "import_module");
   }
-  const patterns = [
-    /\\b__import__\\s*\\(\\s*(?!["'])/,
-    ...[...importlibAliases].map(alias => new RegExp("\\\\b" + alias + "\\\\s*\\\\.\\\\s*import_module\\\\s*\\\\(\\\\s*(?![\"'])")),
-    ...[...importModuleAliases].map(alias => new RegExp("\\\\b" + alias + "\\\\s*\\\\(\\\\s*(?![\"'])"))
+  const computedCalls = [
+    /\b__import__\s*\(\s*(?!["'])/,
+    ...[...importlibAliases].map(alias =>
+      new RegExp("\\b" + alias + "\\s*\\.\\s*import_module\\s*\\(\\s*(?!['\"])")),
+    ...[...importModuleAliases].map(alias =>
+      new RegExp("\\b" + alias + "\\s*\\(\\s*(?!['\"])"))
   ];
-  if (patterns.some(pattern => pattern.test(text))) return true;
-  const aliases = [...importModuleAliases].map(alias => alias.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export function importedLocalPythonPaths("));
-  const literalComposition = /\\b__import__\\s*\\(\\s*["'][^"']*["']\\s*[+%]/;
-  return literalComposition.test(text) || aliases.some(alias =>
-    new RegExp("\\\\b" + alias + "\\\\s*\\\\(\\\\s*['\"][^'\"]*['\"]\\\\s*[+%]").test(text)) ||
+  if (computedCalls.some(pattern => pattern.test(text))) return true;
+  const literalComposition = "(['\"])[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*\\1\\s*[+%]";
+  if (new RegExp("\\b__import__\\s*\\(\\s*" + literalComposition).test(text)) return true;
+  return [...importModuleAliases].some(alias =>
+    new RegExp("\\b" + alias + "\\s*\\(\\s*" + literalComposition).test(text)) ||
     [...importlibAliases].some(alias =>
-      new RegExp("\\\\b" + alias + "\\\\s*\\\\.\\\\s*import_module\\\\s*\\\\(\\\\s*['\"][^'\"]*['\"]\\\\s*[+%]").test(text));
+      new RegExp("\\b" + alias + "\\s*\\.\\s*import_module\\s*\\(\\s*" + literalComposition).test(text));
 }
 
 export function importedLocalPythonPaths(root, importer, source, isSafeFile) {

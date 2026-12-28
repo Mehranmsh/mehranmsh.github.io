@@ -45,12 +45,12 @@ test("flags computed Python dynamic imports as unresolved evidence", () => {
     "load(build_module_name())",
     "load('shared.' + module_name)",
     "__import__(module_name)"
-  ].join("\\n")), true);
+  ].join("\n")), true);
   assert.equal(hasUnresolvedDynamicPythonImports([
     "import importlib",
     "importlib.import_module('shared.loader')",
     "__import__('shared.other')"
-  ].join("\\n")), false);
+  ].join("\n")), false);
 });
 
 test("resolves one-level relative imports from the importing package", () => {
