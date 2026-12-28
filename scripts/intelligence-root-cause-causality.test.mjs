@@ -40,6 +40,7 @@ test("dependency graph traversal reports incomplete when pending-node bound is e
   const result = collectBoundedDependencyPaths({
     seedPaths: ["scripts/root.mjs"],
     resolveDependencies: path => path === "scripts/root.mjs" ? children : [],
+    maxPaths: 40,
     maxPending: 40
   });
   assert.equal(result.complete, false);
@@ -82,7 +83,7 @@ test("failure evidence stores a stable signature and normalized repository stack
 
 test("failure evidence rejects logs with more relevant lines than the bounded excerpt can preserve", () => {
   const output = Array.from({ length: 41 }, (_, index) =>
-    "AssertionError: failure signal " + index).join("\\n");
+    "AssertionError: failure signal " + index).join("\n");
   assert.equal(buildRootCauseFailureEvidence({
     output, failureClass: "assertion", total: 1, failed: 1, root
   }), null);
@@ -94,7 +95,7 @@ test("failure evidence rejects stack traces whose frame count exceeds the eviden
     "  error: AssertionError: failed",
     ...Array.from({ length: 41 }, (_, index) =>
       "    at run (/workspace/repo/scripts/runtime.mjs:" + (index + 1) + ":1)")
-  ].join("\\n");
+  ].join("\n");
   assert.equal(buildRootCauseFailureEvidence({
     output, failureClass: "assertion", total: 1, failed: 1, root
   }), null);
