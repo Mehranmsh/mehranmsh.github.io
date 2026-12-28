@@ -821,7 +821,7 @@ test("preserves multiple allowlisted stack source candidates without falsely sel
           failureClass: "assertion",
           summary: { total: 2, passed: 1, failed: 1 },
           failureDetails: [{
-            diagnostic: "at fail (scripts/first-source.mjs:12:3)\\n at caller (scripts/second-source.mjs:44:9)"
+            diagnostic: "at fail (scripts/first-source.mjs:12:3)\\n at caller (scripts/second-source.mjs:44:9)\\n at policy (scripts/intelligence-patch-policy.mjs:80:2)"
           }]
         }
       }
@@ -829,7 +829,7 @@ test("preserves multiple allowlisted stack source candidates without falsely sel
   }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
   assert.equal(result.recordsWithoutRecognizedFailure, 0);
   assert.deepEqual(result.failures[0].sourceCandidatePaths, [
-    "scripts/first-source.mjs", "scripts/second-source.mjs"
+    "scripts/first-source.mjs", "scripts/intelligence-patch-policy.mjs", "scripts/second-source.mjs"
   ]);
   assert.equal(result.failures[0].repairTargetPath, undefined);
   assert.equal(result.findings[0].targetPath, undefined);
