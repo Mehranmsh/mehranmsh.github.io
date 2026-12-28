@@ -293,7 +293,9 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
     };
   }
   const catchStart = source.indexOf("} catch (err) {", routeStart);
-  const routeSource = source.slice(routeStart, catchStart >= 0 ? catchStart : source.length);
+  const routeEnd = catchStart >= 0 ? (() => { const marker = source.indexOf("const checkpointMatch = path.match", catchStart); return marker >= 0 ? marker : source.length; })() : source.length;
+  const routeSource = source.slice(routeStart, catchStart >= 0 ? catchStart : routeEnd);
+  const routeCatchSource = catchStart >= 0 ? source.slice(catchStart, routeEnd) : "";
   const stageTransitions = [...routeSource.matchAll(/diagnosticStage\s*=\s*"([a-z0-9_]+)"/g)]
     .map(match => ({
       stage: match[1],
@@ -315,8 +317,10 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
   const retryText = String(d1RetrySource || "");
   const errorClassification = {
     d1InternalErrorMapped: /code\s*===\s*["']d1_internal_error["']/.test(classifierText),
-    logsErrorMessage: /message:\s*String\(err\?\.message\s*\|\|\s*err\)\.slice\(0,\s*300\)/.test(routeSource),
-    errorLogMessageCap: Number(routeSource.match(/message:\s*String\(err\?\.message\s*\|\|\s*err\)\.slice\(0,\s*(\d+)\)/)?.[1]) || null
+    logsErrorMessage: /message:\s*String\(err\?\.message\s*\|\|\s*err\)\.slice\(0,\s*300\)/.test(routeCatchSource),
+    errorLogMessageCap: Number(routeCatchSource.match(/message:\s*String\(err\?\.message\s*\|\|\s*err\)\.slice\(0,\s*(\d+)\)/)?.[1]) || null,
+    errorLogLine: routeCatchSource.includes("INTELLIGENCE_TASK_NEXT_FAILURE")
+      ? source.slice(0, source.indexOf("INTELLIGENCE_TASK_NEXT_FAILURE", catchStart)).split("\n").length : null
   };
   const retryPolicy = {
     defaultMaxAttempts: Number(retryText.match(/const DEFAULT_MAX_ATTEMPTS\s*=\s*(\d+)/)?.[1]) || null,
