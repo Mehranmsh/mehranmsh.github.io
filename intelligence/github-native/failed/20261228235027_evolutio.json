@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "evolution-1b324c73921cecf8",
+  "backlog_id": "test_coverage_eb4369678ee2",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-28T23:50:27.633Z",
+  "base_sha": "960b6c02dfa9cf536c6facf38028290d61224223",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-test-failure-policy.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v2",
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-test-failure-policy.mjs",
+    "test_target_path": "scripts/intelligence-test-failure-policy.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "failed",
+  "outcome": {
+    "success": false,
+    "mission_id": "evolution-1b324c73921cecf8",
+    "backlog_id": "test_coverage_eb4369678ee2",
+    "mode": "github_native_ai_test_authoring",
+    "ai_required": true,
+    "d1_required": false,
+    "error": "isolated_new_test_not_verified_pass:type_error",
+    "failure_evidence": {
+      "exitCode": 1,
+      "spawnError": null,
+      "valid": true,
+      "passed": false,
+      "summary": {
+        "total": 3,
+        "passed": 0,
+        "failed": 3
+      },
+      "failureClass": "type_error",
+      "failedTests": [
+        "isExactTestFailureCode returns true for exact test failure codes",
+        "isTestAuthoringFailureCode returns true for test authoring failure code",
+        "isTestTargetFailureCode returns true for test target failure codes"
+      ],
+      "stderrTail": "",
+      "stdoutTail": "st_runner/test:944:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)\n  ...\n# Subtest: isTestAuthoringFailureCode returns true for test authoring failure code\nnot ok 2 - isTestAuthoringFailureCode returns true for test authoring failure code\n  ---\n  duration_ms: 0.236583\n  type: 'test'\n  location: '/workspace/scripts/intelligence-test-failure-policy.test.mjs:12:1'\n  failureType: 'testCodeFailure'\n  error: 'assert.notOk is not a function'\n  code: 'ERR_TEST_FAILURE'\n  name: 'TypeError'\n  stack: |-\n    TestContext.<anonymous> (file:///workspace/scripts/intelligence-test-failure-policy.test.mjs:14:10)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\n  ...\n# Subtest: isTestTargetFailureCode returns true for test target failure codes\nnot ok 3 - isTestTargetFailureCode returns true for test target failure codes\n  ---\n  duration_ms: 0.166912\n  type: 'test'\n  location: '/workspace/scripts/intelligence-test-failure-policy.test.mjs:17:1'\n  failureType: 'testCodeFailure'\n  error: 'assert.notOk is not a function'\n  code: 'ERR_TEST_FAILURE'\n  name: 'TypeError'\n  stack: |-\n    TestContext.<anonymous> (file:///workspace/scripts/intelligence-test-failure-policy.test.mjs:20:10)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 0\n# fail 3\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 91.021027\n"
+    },
+    "started_at": "2026-12-28T23:51:24.075Z",
+    "finished_at": "2026-12-28T23:51:35.598Z"
+  }
+}
