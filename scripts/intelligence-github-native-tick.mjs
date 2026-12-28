@@ -234,6 +234,11 @@ export function inspectWorkerD1Inventory(workerSource = "") {
     prepareCalls: count(/\b(?:env\.)?DB\.prepare\s*\(/g),
     batchCalls: count(/\b(?:env\.)?DB\.batch\s*\(/g),
     execCalls: count(/\b(?:env\.)?DB\.exec\s*\(/g),
+    json1Functions: {
+      jsonEach: count(/\bjson_each\s*\(/gi),
+      jsonExtract: count(/\bjson_extract\s*\(/gi),
+      jsonArrayLength: count(/\bjson_array_length\s*\(/gi)
+    },
     intelligenceTables,
     otherTables,
     note: "Static source references only; this is not a live query count or proof that every reference executes."
@@ -336,6 +341,8 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
         definitionLine, invokedAtLine, conditional: helperIsConditional };
     });
   });
+  const json1CallSites = [...routeSource.matchAll(/\b(json_each|json_extract|json_array_length)\s*\(/gi)]
+    .map(match => ({ function: match[1].toLowerCase(), line: source.slice(0, routeStart + match.index).split("\n").length }));
   const firstD1Line = d1CallSites[0]?.line ?? transitiveD1CallSites[0]?.definitionLine ?? null;
   const firstD1InvocationLine = d1CallSites[0]?.line ?? transitiveD1CallSites[0]?.invokedAtLine ?? null;
   const guardIndex = routeSource.indexOf('MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"');
@@ -369,6 +376,8 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
     ...(firstD1InvocationLine !== null ? { firstD1InvocationLine } : {}),
     d1CallSites,
     transitiveD1CallSites,
+    json1CallSites,
+    usesJson1: json1CallSites.length > 0,
     potentialD1CallCount: d1CallSites.length + transitiveD1CallSites.length,
     errorClassification,
     retryPolicy
