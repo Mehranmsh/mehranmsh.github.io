@@ -193,11 +193,11 @@ async function main() {
     }
     if (cachePath && cacheKey && payload?.ok === true &&
         payload?.baseSha === baseSha && payload?.testTargetPath === testTargetPath &&
-        payload?.patchAuthorized === false) {
+        (payload?.sourceTargetPath ?? null) === (sourceTargetPath ?? null) && payload?.patchAuthorized === false) {
       try {
         writeFileSync(cachePath, JSON.stringify({
           schemaVersion: 1, cacheKey, baseSha, failureCode,
-          failureClass: body.failureClass, testTargetPath,
+          failureClass: body.failureClass, testTargetPath, sourceTargetPath: body.sourceTargetPath || null,
           testSourceSha256: body.testSourceSha256,
           failureOutputSha256: sha256(body.failureOutput),
           result: payload

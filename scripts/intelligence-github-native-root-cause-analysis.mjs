@@ -103,10 +103,12 @@ export function isValidGithubNativeRootCauseCacheEntry(entry, body, cacheKey) {
     entry.schemaVersion === 1 && SHA64.test(String(entry.cacheKey || "")) && entry.cacheKey === cacheKey &&
     entry.baseSha === body.baseSha && entry.failureCode === body.failureCode &&
     entry.failureClass === body.failureClass && entry.testTargetPath === body.testTargetPath &&
+    (entry.sourceTargetPath ?? null) === (body.sourceTargetPath ?? null) &&
     entry.testSourceSha256 === body.testSourceSha256 &&
     SHA64.test(String(entry.failureOutputSha256 || "")) && entry.result?.ok === true &&
     entry.result?.baseSha === body.baseSha &&
     entry.result?.testTargetPath === body.testTargetPath &&
+    (entry.result?.sourceTargetPath ?? null) === (body.sourceTargetPath ?? null) &&
     entry.result?.patchAuthorized === false &&
     entry.result?.analysis && typeof entry.result.analysis === "object");
 }
