@@ -17,7 +17,7 @@ export function classifyIsolatedTestFailureClasses(evidence, fallbackClass) {
     ["module_resolution", /ERR_MODULE_NOT_FOUND|Cannot find (?:module|package)|Cannot resolve package/i],
     ["syntax", /SyntaxError|IndentationError|TabError|ERR_PARSE|Unexpected token|Unexpected end of input|Invalid or unexpected token|Unterminated string constant/i],
     ["assertion", /AssertionError|ERR_ASSERTION/i],
-    ["test_framework_import_missing", /ReferenceError:\s*(?:describe|it|test|expect)\s+is not defined|NameError:\s*name .(?:pytest|unittest|TestCase|mock). is not defined/i],
+    ["test_framework_import_missing", /ReferenceError:\s*(?:describe|it|test|expect)\s+is not defined|NameError:\s*name\s+["']?(?:pytest|unittest|TestCase|mock)["']?\s+is not defined/i],
     ["type_error", /TypeError/i],
     ["reference_error", /ReferenceError/i],
     ["timeout", /TimeoutError|timeout|deadline exceeded|timed? out/i]
