@@ -448,7 +448,7 @@ test("allows one bounded correction for the exact unsupported Node assert.notOk 
   });
   assert.match(objective, /node:assert\/strict/);
   assert.match(objective, /assert\.notOk/);
-  assert.match(objective, /assert\\.ok\\(!condition\\)/);
+  assert.match(objective, /assert\.ok\(!condition\)/);
 });
 
 test("allows one correction for the known bounded-response test fixture failure only", () => {
