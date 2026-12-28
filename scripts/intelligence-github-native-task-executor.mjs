@@ -788,12 +788,13 @@ export function executeGithubNativeTask(task) {
               code === "isolated_repair_tests_failed" || code === "unclassified_test_failure") &&
             verification.status === "test_failure_reproduced") {
           const sourceTargetPath = task.payload.diagnostic?.sourceTargetPath;
-          if (typeof sourceTargetPath !== "string" ||
+          if (sourceTargetPath !== undefined && (
+              typeof sourceTargetPath !== "string" ||
               !isAllowedInspectionPath(sourceTargetPath) ||
               !/\.(?:mjs|js|cjs|py)$/.test(sourceTargetPath) ||
-              /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath)) {
-            verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_target_missing_or_disallowed" };
-          } else {
+              /\.test\.(?:mjs|js|cjs)$/.test(sourceTargetPath))) {
+            verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_target_disallowed" };
+          } else if (typeof sourceTargetPath === "string") {
             const sourceSnapshot = inspect([sourceTargetPath], { ignoreMissing: true });
             const sourceFile = sourceSnapshot.files.find(file => file.path === sourceTargetPath);
             if (!sourceFile) {
