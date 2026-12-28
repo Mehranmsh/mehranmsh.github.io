@@ -1943,7 +1943,7 @@ export function observeGithubNativeFindings(options = {}) {
   const dockerfiles = collectRepositoryDockerfiles(onScanReadError);
   if (unsupportedSourceFiles.length) {
     addFinding(findings, "high", "unsupported_source_syntax_scan",
-      unsupportedSourceFiles.length + " TypeScript, JSX, component, and Dockerfile source/config file(s) are inventoried but not syntax-checked by the current scanner.",
+      unsupportedSourceFiles.length + " TypeScript, JSX, and component source file(s) are inventoried but not syntax-checked by the current scanner.",
       { evidencePaths: unsupportedSourceFiles.slice(0, 20), unsupportedSourceFiles: unsupportedSourceFiles.slice(0, 20),
         unsupportedSourceFilesTruncated: Math.max(0, unsupportedSourceFiles.length - 20) });
   }
