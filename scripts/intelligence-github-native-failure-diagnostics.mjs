@@ -297,8 +297,7 @@ function safeFailureEvidence(mission) {
     const errorText = typeof outcome.error === "string"
       ? outcome.error
       : [outcome.error?.code, outcome.error?.message].filter(value => typeof value === "string").join(" ");
-    const stage = String.raw`\bstage\s*[:=]\s*([a-z][a-z0-9_]{0,79})\b`.length
-      ? /\bstage\s*[:=]\s*([a-z][a-z0-9_]{0,79})\b/i.exec(errorText)?.[1]?.toLowerCase()
+    const stage = /\bstage\s*[:=]\s*([a-z][a-z0-9_]{0,79})\b/i.exec(errorText)?.[1]?.toLowerCase();
       : null;
     const operation = /\boperation\s*[:=]\s*([a-z][a-z0-9_]{0,79})\b/i.exec(errorText)?.[1]?.toLowerCase();
     return stage || operation ? {
