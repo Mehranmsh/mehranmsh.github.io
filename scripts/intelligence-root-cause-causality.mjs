@@ -181,7 +181,7 @@ export function evaluateRootCauseCausality({
   if (!validateRootCauseFailureEvidence(baseline) ||
       !validateRootCauseFailureEvidence(replay) ||
       typeof candidatePath !== "string" || !SOURCE_EXTENSION.test(candidatePath) ||
-      !Array.isArray(evidenceLines) || evidenceLines.length < 1 || evidenceLines.length > 8 ||
+      !Array.isArray(evidenceLines) || evidenceLines.length < 1 || evidenceLines.length > 20 ||
       !evidenceLines.every(line => Number.isSafeInteger(line) && line > 0) ||
       !Number.isSafeInteger(lineTolerance) || lineTolerance < 0 || lineTolerance > 10) {
     return { status: "inconclusive", reason: "invalid_causal_evidence" };
