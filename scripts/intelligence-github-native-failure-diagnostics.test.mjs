@@ -871,6 +871,30 @@ test("retains 40 source candidates and explicitly marks overflow beyond that bou
   assert.equal(overflow.sourceCandidatePathsTruncated, 1);
 });
 
+test("extracts TypeScript and non-default source-root paths from stack evidence", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "typescript-stack-source",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "assertion",
+          summary: { total: 1, passed: 0, failed: 1 },
+          failureDetails: [{
+            diagnostic: "at render (lib/adapter.tsx:19:7)"
+          }]
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+
+  assert.deepEqual(result.failures[0].sourceCandidatePaths, ["lib/adapter.tsx"]);
+  assert.equal(result.failures[0].repairTargetPath, "lib/adapter.tsx");
+  assert.equal(result.findings[0].targetPath, "lib/adapter.tsx");
+});
+
 test("protected source candidates remain visible to diagnosis but never become repair targets", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {
