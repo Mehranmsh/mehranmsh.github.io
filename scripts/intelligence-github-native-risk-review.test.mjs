@@ -287,6 +287,7 @@ test("root-cause review passes baseline failure evidence to the verifier and rec
     assert.equal(repairMission.scope.ai_patch_allowed, true);
     assert.equal(repairMission.ai_required, true);
     assert.equal(repairMission.d1_required, false);
+    assert.ok(repairMission.run_id.length <= 40);
     assert.ok(repairMission.scope.forbidden.includes("merge"));
     assert.ok(repairMission.scope.forbidden.includes("deployment"));
     assert.match(repairMission.objective, /scripts\/runtime\.test\.mjs/);
