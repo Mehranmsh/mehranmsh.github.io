@@ -1249,3 +1249,34 @@ test("accepts unclassified exact-test failure triage with an allowlisted CommonJ
   });
   assert.equal(validateGithubNativeTask(valid).valid, true);
 });
+
+
+test("root-cause candidate intake accepts the full 40-source evidence batch and TypeScript paths", () => {
+  const candidates = Array.from({ length: 40 }, (_, index) =>
+    "scripts/candidate-" + String(index).padStart(2, "0") + (index % 2 ? ".tsx" : ".ts"));
+  const valid = task({
+    id: "root-cause-candidates-40",
+    idempotency_key: "root-cause-candidates-40",
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: ["scripts/failure.test.mjs"], diagnostic: {
+      rootCauseKey: "test_failure_root_cause",
+      findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes: ["isolated_repair_tests_failed"],
+      severity: "high",
+      testTargetPath: "scripts/failure.test.mjs",
+      sourceCandidatePaths: candidates,
+      digest: "f".repeat(64)
+    }}
+  });
+  assert.equal(validateGithubNativeTask(valid).valid, true);
+  const overflow = {
+    ...valid,
+    id: "root-cause-candidates-41",
+    idempotency_key: "root-cause-candidates-41",
+    payload: { ...valid.payload, diagnostic: {
+      ...valid.payload.diagnostic,
+      sourceCandidatePaths: [...candidates, "scripts/candidate-40.ts"]
+    }}
+  };
+  assert.equal(validateGithubNativeTask(overflow).reason, "invalid_diagnostic_finding_payload");
+});
