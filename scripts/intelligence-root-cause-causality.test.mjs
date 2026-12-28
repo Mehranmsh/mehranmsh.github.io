@@ -420,7 +420,14 @@ test("failure classifier scans the full bounded excerpt and recognizes expanded 
     ["stale cache entry detected", "cache_consistency"],
     ["worker runtime uncaught exception", "worker_runtime"],
     ["operation not supported on this platform", "platform_compatibility"],
-    ["process exited unexpectedly with SIGSEGV", "process_crash"]
+    ["process exited unexpectedly with SIGSEGV", "process_crash"],
+    ["stage=recover_expired_max_attempts code=d1_internal_error operation=task_claim", "d1_internal_error"],
+    ["no such function: json_each", "d1_json1_unsupported"],
+    ["D1 daily read quota exceeded", "d1_quota_exceeded"],
+    ["D1 binding missing: env.DB", "d1_binding_missing"],
+    ["D1 query timed out", "d1_query_timeout"],
+    ["D1 schema mismatch: no such table", "d1_schema_mismatch"],
+    ["D1 database is locked during transaction", "d1_transaction_conflict"]
   ];
   for (const [signal, expected] of cases) {
     const classes = classifyIsolatedTestFailureClasses({ stderrTail: signal });
@@ -438,7 +445,9 @@ test("root-cause intake accepts every newly expanded diagnostic class", async ()
   const classes = [
     "environment_tls", "environment_proxy", "environment_quota", "dependency_integrity",
     "migration", "data_integrity", "serialization", "race_condition", "cache_consistency",
-    "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "process_crash"
+    "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "process_crash",
+    "d1_internal_error", "d1_json1_unsupported", "d1_schema_mismatch", "d1_quota_exceeded",
+    "d1_binding_missing", "d1_query_timeout", "d1_transaction_conflict"
   ];
   for (const failureClass of classes) {
     const body = rootCauseAnalysisBody();
