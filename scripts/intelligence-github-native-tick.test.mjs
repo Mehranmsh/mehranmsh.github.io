@@ -1667,7 +1667,11 @@ test("unsupported source inventory discovers TypeScript and JSX while excluding 
     writeFileSync("src/runtime.ts", "export const value: number = 1;");
     writeFileSync("dist/generated.jsx", "export default 1;");
     writeFileSync("src/runtime.mjs", "export const value = 1;");
-    assert.deepEqual(collectRepositoryUnsupportedSourceFiles(), ["src/App.tsx", "src/runtime.ts"]);
+    writeFileSync("Dockerfile", "FROM node:22");
+    writeFileSync("scripts/runner.Dockerfile", "FROM python:3.12");
+    assert.deepEqual(collectRepositoryUnsupportedSourceFiles(), [
+      "Dockerfile", "scripts/runner.Dockerfile", "src/App.tsx", "src/runtime.ts"
+    ]);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
