@@ -1306,3 +1306,28 @@ test("root-cause candidate verification accepts JSX and TypeScript source extens
     assert.equal(validateGithubNativeTask(candidate).valid, true, candidatePath);
   }
 });
+
+
+test("root-cause candidate verification retains 20 evidence lines and rejects overflow", () => {
+  const baselineFailureEvidence = {
+    schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1,
+    signatureSha256: "c".repeat(64), frames: []
+  };
+  const makeTask = evidenceLines => task({
+    id: "verify-evidence-lines-" + evidenceLines.length,
+    idempotency_key: "verify-evidence-lines-" + evidenceLines.length,
+    action_type: "verify_root_cause_candidate",
+    payload: {
+      rootCauseId: "root-cause-" + "e".repeat(40),
+      candidatePath: "scripts/runtime.tsx",
+      sourceSha256: "d".repeat(64),
+      evidenceLines,
+      testTargetPath: "scripts/runtime.test.mjs",
+      failureCode: "repository_tests_failed",
+      baselineFailureEvidence
+    }
+  });
+  assert.equal(validateGithubNativeTask(makeTask(Array.from({ length: 20 }, (_, i) => i + 1))).valid, true);
+  assert.equal(validateGithubNativeTask(makeTask(Array.from({ length: 21 }, (_, i) => i + 1))).reason,
+    "invalid_root_cause_candidate_verification_payload");
+});
