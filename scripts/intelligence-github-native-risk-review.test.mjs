@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyOperationalRiskDisposition, applyRootCauseReviewDisposition, persistRootCauseCandidateVerificationResult, buildOperationalRiskReviewRecords, listOperationalRiskReviews, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
+import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 
 test("builds stable human-review records with exact diagnostic SHA provenance", () => {
   const baseSha = "a".repeat(40);
@@ -284,6 +285,13 @@ test("root-cause review passes baseline failure evidence to the verifier and rec
     const repairMission = JSON.parse(readFileSync(saved.repair_handoff.queue_path, "utf8"));
     assert.equal(repairMission.mode, "bounded_app_repair");
     assert.equal(repairMission.scope.patch_target_path, "scripts/runtime.mjs");
+    assert.deepEqual(repairMission.diagnostic_verification.targets, [{
+      target_path: "scripts/runtime.mjs",
+      finding_code: "root_cause_confirmed_source_defect",
+      rule_id: undefined,
+      source_sha256: sourceSha256
+    }]);
+    assert.equal(isBoundedGithubNativeRepairMission(repairMission), true);
     assert.equal(repairMission.scope.ai_patch_allowed, true);
     assert.equal(repairMission.ai_required, true);
     assert.equal(repairMission.d1_required, false);
