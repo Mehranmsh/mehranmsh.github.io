@@ -1280,3 +1280,29 @@ test("root-cause candidate intake accepts the full 40-source evidence batch and 
   };
   assert.equal(validateGithubNativeTask(overflow).reason, "invalid_diagnostic_finding_payload");
 });
+
+
+test("root-cause candidate verification accepts JSX and TypeScript source extensions", () => {
+  const baselineFailureEvidence = {
+    schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1,
+    signatureSha256: "c".repeat(64),
+    frames: [{ path: "scripts/runtime.tsx", line: 12, column: 3 }]
+  };
+  for (const candidatePath of ["scripts/runtime.jsx", "scripts/runtime.ts", "scripts/runtime.tsx"]) {
+    const candidate = task({
+      id: "verify-" + candidatePath.split(".").at(-1),
+      idempotency_key: "verify-" + candidatePath.split(".").at(-1),
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: "root-cause-" + "e".repeat(40),
+        candidatePath,
+        sourceSha256: "d".repeat(64),
+        evidenceLines: [12],
+        testTargetPath: "scripts/runtime.test.mjs",
+        failureCode: "repository_tests_failed",
+        baselineFailureEvidence
+      }
+    });
+    assert.equal(validateGithubNativeTask(candidate).valid, true, candidatePath);
+  }
+});
