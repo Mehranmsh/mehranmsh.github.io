@@ -55,7 +55,7 @@ export function groupDiagnosticFindings(findings = []) {
     const rule = RULES.find(item => item.match(classificationCode));
     const key = rule?.key || "finding:" + classificationCode;
     const label = rule?.label || "Unclassified diagnostic: " + classificationCode;
-    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), failureCodes: new Set(), repairFailureClasses: new Set(), affectedTargets: new Set(), evidencePaths: new Set(), findingTargets: [] });
+    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), failureCodes: new Set(), repairFailureClasses: new Set(), repairFailureContexts: new Map(), affectedTargets: new Set(), evidencePaths: new Set(), findingTargets: [] });
     const group = groups.get(key);
     group.count += 1;
     group.findingCodes.add(code);
@@ -129,6 +129,7 @@ export function groupDiagnosticFindings(findings = []) {
     findingCodes: [...group.findingCodes].sort(),
     ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort().slice(0, 20) } : {}),
     ...(group.repairFailureClasses.size ? { repairFailureClasses: [...group.repairFailureClasses].sort() } : {}),
+    ...(group.repairFailureContexts.size ? { repairFailureContexts: [...group.repairFailureContexts.values()].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))) } : {}),
     // Retain every affected path so a large group cannot hide eligible targets
     // beyond an arbitrary display cap before the repair bridge evaluates it.
     affectedTargets: [...group.affectedTargets].sort(),
