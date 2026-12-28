@@ -7,6 +7,7 @@ const RULES = [
   { key: "source_syntax", label: "Source syntax defects", match: code => /(?:source_syntax|syntax_invalid)/i.test(code) },
   { key: "module_resolution", label: "Module or import resolution", match: code => /(?:import|module_resolution)/i.test(code) },
   { key: "workflow_configuration", label: "GitHub Actions and runtime configuration", match: code => /(?:workflow_yaml|github_native_workflow_invalid|wrangler_config|high_frequency_worker_cron)/i.test(code) },
+  { key: "d1_runtime", label: "Cloudflare D1 runtime, quota, and schema failures", match: code => /^d1_(?:internal_error|json1_unsupported|schema_mismatch|quota_exceeded|binding_missing|query_timeout|transaction_conflict)$/i.test(code) },
   { key: "repository_scan_coverage", label: "Repository scan coverage and unreadable source evidence", match: code => /^(?:repository_scan_incomplete|unsupported_source_syntax_scan|source_scan_limit_exceeded|critical_path_missing)$/i.test(code) },
   { key: "asset_references", label: "Missing local assets or references", match: code => /(?:html_media|css_asset|external_html_script|missing_asset)/i.test(code) },
   { key: "ai_transport", label: "AI provider transport, quota, or response failures", match: code => /^(?:ai_model_|ai_provider_|ai_patch_|ai_budget_)/i.test(code) },
@@ -33,15 +34,20 @@ export function groupDiagnosticFindings(findings = []) {
     const failureCode = code === "recent_github_native_mission_failure" &&
       typeof finding.failureCode === "string" && /^[a-z0-9_]{1,80}$/.test(finding.failureCode)
       ? finding.failureCode : "";
-    const classificationCode = failureCode || code;
+    const repairFailureClass = code === "recent_github_native_mission_failure" &&
+      typeof finding.repairFailureClass === "string" && /^[a-z0-9_]{1,80}$/.test(finding.repairFailureClass)
+      ? finding.repairFailureClass : "";
+    const classificationCode = failureCode === "unclassified_repair_failure" && repairFailureClass
+      ? repairFailureClass : failureCode || code;
     const rule = RULES.find(item => item.match(classificationCode));
     const key = rule?.key || "finding:" + classificationCode;
     const label = rule?.label || "Unclassified diagnostic: " + classificationCode;
-    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), failureCodes: new Set(), affectedTargets: new Set(), evidencePaths: new Set(), findingTargets: [] });
+    if (!groups.has(key)) groups.set(key, { rootCauseKey: key, label, count: 0, maxSeverity: "info", findingCodes: new Set(), failureCodes: new Set(), repairFailureClasses: new Set(), affectedTargets: new Set(), evidencePaths: new Set(), findingTargets: [] });
     const group = groups.get(key);
     group.count += 1;
     group.findingCodes.add(code);
     if (failureCode) group.failureCodes.add(failureCode);
+    if (repairFailureClass) group.repairFailureClasses.add(repairFailureClass);
     const evidencePaths = [
       ...(typeof finding.evidencePath === "string" ? [finding.evidencePath] : []),
       ...(Array.isArray(finding.evidencePaths) ? finding.evidencePaths : [])
@@ -106,6 +112,7 @@ export function groupDiagnosticFindings(findings = []) {
     recurrence: group.count >= 3 ? "frequent" : group.count === 2 ? "repeated" : "single",
     findingCodes: [...group.findingCodes].sort(),
     ...(group.failureCodes.size ? { failureCodes: [...group.failureCodes].sort().slice(0, 20) } : {}),
+    ...(group.repairFailureClasses.size ? { repairFailureClasses: [...group.repairFailureClasses].sort() } : {}),
     // Retain every affected path so a large group cannot hide eligible targets
     // beyond an arbitrary display cap before the repair bridge evaluates it.
     affectedTargets: [...group.affectedTargets].sort(),
