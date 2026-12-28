@@ -1312,6 +1312,29 @@ test("classifies common repair failure families without exposing raw error messa
 });
 
 
+test("repair failure diagnosis preserves every co-occurring cause instead of selecting only the first", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "multicause001",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { patch_target_path: "scripts/application.mjs" },
+      outcome: {
+        success: false,
+        error: {
+          name: "Error",
+          code: "ECONNRESET",
+          message: "HTTP 503 service unavailable; SQLITE_BUSY database is locked; ENOSPC no space left on device"
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+  assert.deepEqual(result.failures[0].repairFailureClasses, [
+    "network_failure", "service_failure", "storage_failure", "database_failure"
+  ]);
+  assert.equal(result.failures[0].repairFailureClass, "network_failure");
+  assert.equal(JSON.stringify(result).includes("database is locked"), false);
+});
+
 test("attaches the failure completion timestamp to exact repository-test findings", () => {
   const finishedAt = "2026-12-27T02:00:00.000Z";
   const result = analyzeRecentGithubNativeFailures([{

@@ -118,28 +118,37 @@ function safeFailedChecks(mission) {
 }
 
 
-function classifyRepairFailure(error) {
+function classifyRepairFailureClasses(error) {
   const values = typeof error === "string"
     ? [error]
     : error && typeof error === "object"
       ? [error.name, error.code, error.message]
       : [];
   const text = values.filter(value => typeof value === "string").join(" ").slice(0, 4000);
-  if (!text) return null;
+  if (!text) return [];
   const rules = [
     ["dependency_resolution", /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package|package .* not found/i],
     ["permission_denied", /EACCES|EPERM|permission denied|not authorized|forbidden/i],
     ["network_failure", /ECONNRESET|ECONNREFUSED|ENOTFOUND|fetch failed|network error|socket hang up/i],
+    ["authentication_failure", /HTTP\\s?401|unauthorized|authentication failed|invalid credentials|token expired/i],
+    ["service_failure", /HTTP\\s?(?:500|501|502|503|504|505|507)|internal server error|upstream error|service unavailable/i],
+    ["storage_failure", /ENOSPC|no space left on device|disk quota exceeded|read-only file system|I\\/O error/i],
+    ["database_failure", /SQLITE_(?:BUSY|LOCKED|ERROR)|database is locked|no such table|too many connections|deadlock detected/i],
+    ["dependency_registry_failure", /registry .* unavailable|package registry|npm ERR!.*(?:EAI_AGAIN|ECONNRESET|ETIMEDOUT)|failed to fetch.*package/i],
+    ["build_toolchain_failure", /ERR_OSSL_EVP_UNSUPPORTED|unsupported engine|node-gyp.*failed|compiler .* not found|linker command failed/i],
     ["timeout", /ETIMEDOUT|TimeoutError|timed? out|deadline exceeded/i],
     ["resource_exhausted", /out of memory|ENOMEM|heap out of memory|quota exceeded|rate limit/i],
-    ["configuration_invalid", /invalid config|configuration error|config parse|malformed .*config/i],
-    ["concurrency_conflict", /lock conflict|already claimed|lease conflict|concurrent update|sha conflict/i],
-    ["validation_failure", /schema validation|invalid payload|contract violation|validation failed/i],
+    ["configuration_invalid", /invalid config|configuration error|config parse|malformed .*config|missing required environment variable/i],
+    ["concurrency_conflict", /lock conflict|already claimed|lease conflict|concurrent update|sha conflict|write conflict/i],
+    ["validation_failure", /schema validation|invalid payload|contract violation|validation failed|unexpected field/i],
     ["syntax", /SyntaxError|ERR_PARSE|unexpected token/i],
     ["type_error", /TypeError/i],
     ["reference_error", /ReferenceError/i]
   ];
-  return rules.find(([, pattern]) => pattern.test(text))?.[0] || null;
+  return rules.filter(([, pattern]) => pattern.test(text)).map(([code]) => code);
+}
+function classifyRepairFailure(error) {
+  return classifyRepairFailureClasses(error)[0] || null;
 }
 
 
@@ -274,7 +283,8 @@ function safeFailureEvidence(mission) {
     failedTestCount: Array.isArray(isolated.failedTests) ? Math.min(isolated.failedTests.length, 8) : 0,
     ...(validatedTestTargetPath ? { targetPath: validatedTestTargetPath } : {})
   } : null;
-  const repairFailureClass = classifyRepairFailure(outcome.error);
+  const repairFailureClasses = classifyRepairFailureClasses(outcome.error);
+  const repairFailureClass = repairFailureClasses[0] || null;
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   // Any test-authoring failure is evidence about that lane, not proof that its source target is defective.
   const testAuthoringFailure = safeFailedChecks(mission).includes("isolated_test_authoring_failed");
@@ -285,7 +295,7 @@ function safeFailureEvidence(mission) {
   const resolvedRepairTargetClass = repairTargetPath ? "valid_non_test_source" : repairTargetClass;
   return {
     ...(failureClass ? { failureClass } : {}),
-    ...(repairFailureClass ? { repairFailureClass } : {}),
+    ...(repairFailureClass ? { repairFailureClass, repairFailureClasses } : {}),
     ...(isolatedTestFailure ? { isolatedTestFailure } : {}),
     ...(resolvedRepairTargetClass ? { repairTargetClass: resolvedRepairTargetClass } : {}),
     ...(repairTargetPath ? { repairTargetPath } : {}),

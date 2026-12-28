@@ -3,7 +3,7 @@ import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 const SHA40 = /^[a-f0-9]{40}$/;
 const SHA64 = /^[a-f0-9]{64}$/;
 const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py|ai-singer\/tests\/test_[A-Za-z0-9_]+\.py)$/;
-const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "configuration", "database", "concurrency_conflict", "validation_failure", "test_discovery", "test_framework", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
+const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "environment_network", "environment_dns", "environment_rate_limit", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
 
 async function sha256(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -27,7 +27,7 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
     summary: { type: "string", minLength: 12, maxLength: 600 },
     causalChain: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 8, maxLength: 300 } },
     candidateTargets: {
-      type: "array", maxItems: 24,
+      type: "array", maxItems: 8,
       items: {
         type: "object", additionalProperties: false,
         required: ["path", "sourceSha256", "rationale", "evidenceLines"],
@@ -35,7 +35,7 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
           path: { type: "string", minLength: 1, maxLength: 240 },
           sourceSha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
           rationale: { type: "string", minLength: 8, maxLength: 300 },
-          evidenceLines: { type: "array", maxItems: 20, items: { type: "integer", minimum: 1 } }
+          evidenceLines: { type: "array", maxItems: 12, items: { type: "integer", minimum: 1 } }
         }
       }
     },
@@ -62,7 +62,7 @@ function validateBody(body) {
       !Number.isSafeInteger(body.testSummary.passed) || body.testSummary.passed < 0 ||
       body.testSummary.failed + body.testSummary.passed !== body.testSummary.total ||
       typeof body.failureOutput !== "string" || body.failureOutput.length > 4000 ||
-      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 40) return false;
+      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 12) return false;
   const paths = new Set();
   let totalContent = 0;
   let testFile = null;
@@ -76,7 +76,7 @@ function validateBody(body) {
         typeof file.truncated !== "boolean" || paths.has(file.path)) return false;
     paths.add(file.path);
     totalContent += file.content.length;
-    if (totalContent > 60000) return false;
+    if (totalContent > 18000) return false;
     if (file.path === body.testTargetPath) testFile = file;
   }
   const sourceFile = body.sourceTargetPath ? body.files.some(file => file?.path === body.sourceTargetPath) : true;
@@ -127,10 +127,10 @@ function validateAnalysis(value, body, fileMap) {
       !["source_defect", "test_defect", "environmental", "inconclusive"].includes(value.classification) ||
       typeof value.confidence !== "number" || value.confidence < 0 || value.confidence > 1 ||
       typeof value.summary !== "string" || value.summary.length < 12 || value.summary.length > 600 ||
-      !Array.isArray(value.causalChain) || value.causalChain.length < 1 || value.causalChain.length > 16 ||
+      !Array.isArray(value.causalChain) || value.causalChain.length < 1 || value.causalChain.length > 8 ||
       !value.causalChain.every(item => typeof item === "string" && item.length >= 8 && item.length <= 300) ||
-      !Array.isArray(value.candidateTargets) || value.candidateTargets.length > 24 ||
-      !Array.isArray(value.missingEvidence) || value.missingEvidence.length > 16 ||
+      !Array.isArray(value.candidateTargets) || value.candidateTargets.length > 8 ||
+      !Array.isArray(value.missingEvidence) || value.missingEvidence.length > 6 ||
       !value.missingEvidence.every(item => typeof item === "string" && item.length >= 4 && item.length <= 240) ||
       !["separate_source_verification_required", "manual_review", "no_repair"].includes(value.repairDisposition)) return false;
   const seen = new Set();
@@ -140,7 +140,7 @@ function validateAnalysis(value, body, fileMap) {
         typeof target.path !== "string" || target.path === body.testTargetPath ||
         TEST_PATH.test(target.path) || !isAllowedInspectionPath(target.path) ||
         typeof target.rationale !== "string" || target.rationale.length < 8 || target.rationale.length > 300 ||
-        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 20 ||
+        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 12 ||
         !target.evidenceLines.every(line => Number.isSafeInteger(line) && line >= 1) ||
         seen.has(target.path)) return false;
     const supplied = fileMap.get(target.path);
@@ -149,12 +149,9 @@ function validateAnalysis(value, body, fileMap) {
     if (target.evidenceLines.some(line => line > lineCount)) return false;
     seen.add(target.path);
   }
-  if (value.classification === "source_defect") {
-    if (value.candidateTargets.length < 1) return false;
-    if (value.confidence >= 0.8) {
-      return value.repairDisposition === "separate_source_verification_required";
-    }
-    return value.repairDisposition !== "separate_source_verification_required";
+  if (value.classification === "source_defect" && value.confidence >= 0.8 &&
+      value.candidateTargets.length > 0) {
+    return value.repairDisposition === "separate_source_verification_required";
   }
   return value.repairDisposition !== "separate_source_verification_required";
 }
@@ -196,7 +193,7 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
   try { generated = await runAI({ messages: [
     { role: "system", content: "You are a repository reliability analyst. Be conservative and evidence-bound." },
     { role: "user", content: prompt }
-  ], responseSchema: GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA, maxTokens: 3600, temperature: 0 }); }
+  ], responseSchema: GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA, maxTokens: 1800, temperature: 0 }); }
   catch { return fail("root_cause_analysis_provider_failed"); }
   if (!generated || generated.ok !== true || typeof generated.text !== "string") {
     return fail(/^[a-z0-9_]{1,80}$/.test(String(generated?.code || "")) ? generated.code : "root_cause_analysis_provider_failed");
