@@ -27,7 +27,12 @@ export function hasUnresolvedDynamicJavaScriptImports(source) {
   const text = String(source || "");
   const computedCall = /\b(?:import|require)\s*\(\s*(?!["'])|\brequire\.resolve\s*\(\s*(?!["'])/;
   const composedLiteral = /\b(?:import|require(?:\.resolve)?)\s*\(\s*(['"])[^'"]*\1\s*[+%]/;
-  return computedCall.test(text) || composedLiteral.test(text);
+  const aliases = new Set();
+  for (const match of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require(?:\.resolve)?\s*;?/g)) {
+    aliases.add(match[1]);
+  }
+  const aliasedCall = [...aliases].some(alias => new RegExp("\\b" + alias + "\\s*\\(").test(text));
+  return computedCall.test(text) || composedLiteral.test(text) || aliasedCall;
 }
 
 export function importedLocalJavaScriptPaths(root, importer, source, isSafeFile) {

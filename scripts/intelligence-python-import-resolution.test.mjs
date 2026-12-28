@@ -53,6 +53,18 @@ test("flags computed Python dynamic imports as unresolved evidence", () => {
   ].join("\n")), false);
 });
 
+
+test("flags computed dynamic imports through assigned Python loader aliases", () => {
+  const sources = [
+    ["import importlib as il", "loader = il.import_module", "loader(module_name)"],
+    ["from importlib import import_module", "loader = import_module", "loader(module_name)"],
+    ["loader = __import__", "loader(module_name)"]
+  ];
+  for (const source of sources) {
+    assert.equal(hasUnresolvedDynamicPythonImports(source.join("\n")), true);
+  }
+});
+
 test("resolves one-level relative imports from the importing package", () => {
   const root = mkdtempSync(join(tmpdir(), "mehran-python-relative-"));
   try {

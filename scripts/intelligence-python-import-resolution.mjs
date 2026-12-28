@@ -89,11 +89,17 @@ export function hasUnresolvedDynamicPythonImports(source) {
     ...[...importModuleAliases].map(alias =>
       new RegExp("\\b" + alias + "\\s*\\(\\s*(?!['\"])"))
   ];
-  if (computedCalls.some(pattern => pattern.test(text))) return true;
+  const assignedAliases = new Set();
+  for (const match of text.matchAll(/\b([A-Za-z_]\w*)\s*=\s*(?:[A-Za-z_]\w*\s*\.\s*import_module|import_module|__import__)\b/g)) {
+    assignedAliases.add(match[1]);
+  }
+  const aliasedCall = [...assignedAliases].some(alias =>
+    new RegExp("\\b" + alias + "\\s*\\(").test(text));
   const literalComposition = "(['\"])[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*\\1\\s*[+%]";
   if (new RegExp("\\b__import__\\s*\\(\\s*" + literalComposition).test(text)) return true;
-  return [...importModuleAliases].some(alias =>
-    new RegExp("\\b" + alias + "\\s*\\(\\s*" + literalComposition).test(text)) ||
+  return aliasedCall || computedCalls.some(pattern => pattern.test(text)) ||
+    [...importModuleAliases].some(alias =>
+      new RegExp("\\b" + alias + "\\s*\\(\\s*" + literalComposition).test(text)) ||
     [...importlibAliases].some(alias =>
       new RegExp("\\b" + alias + "\\s*\\.\\s*import_module\\s*\\(\\s*" + literalComposition).test(text));
 }
