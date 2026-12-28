@@ -76,7 +76,7 @@ function validateBody(body) {
         typeof file.truncated !== "boolean" || paths.has(file.path)) return false;
     paths.add(file.path);
     totalContent += file.content.length;
-    if (totalContent > 60000) return false;
+    if (totalContent > 125000) return false;
     if (file.path === body.testTargetPath) testFile = file;
   }
   const sourceFile = body.sourceTargetPath ? body.files.some(file => file?.path === body.sourceTargetPath) : true;
