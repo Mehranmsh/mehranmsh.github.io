@@ -382,7 +382,7 @@ export function persistRootCauseCandidateVerificationResult({
       } else {
         mission.id = missionId;
         mission.created_at = recordedAt;
-        mission.run_id = task.id;
+        mission.run_id = task.id.slice(0, 40);
         const queued = enqueueGithubNativeMission(mission);
         repairHandoff = {
           status: "queued",
