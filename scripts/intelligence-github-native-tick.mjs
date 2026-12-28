@@ -275,7 +275,7 @@ export function inspectWorkerScheduledD1Usage(workerSource = "") {
  * Inventory the legacy /agent/v1/tasks/next D1 claim path with stage and
  * SQL-operation metadata only. SQL text, bindings, and task data are omitted.
  */
-export function inspectWorkerTaskClaimD1Usage(workerSource = "") {
+export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifierSource = "", d1RetrySource = "" } = {}) {
   const source = String(workerSource || "");
   const routeMarker = 'if (path === "/agent/v1/tasks/next" && method === "GET") {';
   const routeStart = source.indexOf(routeMarker);
@@ -311,6 +311,20 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "") {
   });
   const firstD1Line = d1CallSites[0]?.line ?? null;
   const guardIndex = routeSource.indexOf('MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"');
+  const classifierText = String(errorClassifierSource || "");
+  const retryText = String(d1RetrySource || "");
+  const errorClassification = {
+    d1InternalErrorMapped: /code\s*===\s*["']d1_internal_error["']/.test(classifierText),
+    logsErrorMessage: /message:\s*String\(err\?\.message\s*\|\|\s*err\)\.slice\(0,\s*300\)/.test(routeSource),
+    errorLogMessageCap: Number(routeSource.match(/message:\s*String\(err\?\.message\s*\|\|\s*err\)\.slice\(0,\s*(\d+)\)/)?.[1]) || null
+  };
+  const retryPolicy = {
+    defaultMaxAttempts: Number(retryText.match(/const DEFAULT_MAX_ATTEMPTS\s*=\s*(\d+)/)?.[1]) || null,
+    maxAllowedAttempts: Number(retryText.match(/Math\.min\((\d+),\s*maxAttempts\)/)?.[1]) || null,
+    retriesD1InternalError: /code\s*===\s*["']d1_internal_error["']/.test(retryText),
+    dailyReadLimitNonRetryable: /daily row read limit/i.test(retryText) && /return false/.test(retryText),
+    baseDelayMs: Number(retryText.match(/sleep\((\d+)\s*\*\s*attempt\)/)?.[1]) || null
+  };
   return {
     path: "worker.js",
     routePath: "/agent/v1/tasks/next",
@@ -322,7 +336,9 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "") {
       source.slice(0, routeStart + guardIndex).split("\n").length < firstD1Line),
     stageTransitions,
     ...(firstD1Line !== null ? { firstD1Line } : {}),
-    d1CallSites
+    d1CallSites,
+    errorClassification,
+    retryPolicy
   };
 }
 
@@ -1936,7 +1952,14 @@ export function observeGithubNativeFindings(options = {}) {
   };
   const workerD1Inventory = inspectWorkerD1Inventory(workerSource);
   const workerScheduledD1Usage = inspectWorkerScheduledD1Usage(workerSource);
-  const workerTaskClaimD1Usage = inspectWorkerTaskClaimD1Usage(workerSource);
+  const taskNextErrorClassifierSource = existsSync("scripts/intelligence-task-next-error-classifier.mjs")
+    ? readFileSync("scripts/intelligence-task-next-error-classifier.mjs", "utf8") : "";
+  const d1RetrySource = existsSync("scripts/intelligence-d1-retry.mjs")
+    ? readFileSync("scripts/intelligence-d1-retry.mjs", "utf8") : "";
+  const workerTaskClaimD1Usage = inspectWorkerTaskClaimD1Usage(workerSource, {
+    errorClassifierSource: taskNextErrorClassifierSource,
+    d1RetrySource
+  });
   const selfImprovementSource = existsSync("scripts/intelligence-self-improvement.mjs")
     ? readFileSync("scripts/intelligence-self-improvement.mjs", "utf8") : "";
   const d1BackedWorkerRoutes = [
