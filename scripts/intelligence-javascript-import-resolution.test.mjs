@@ -44,7 +44,7 @@ test("rejects traversal and non-relative package specifiers", () => {
     mkdirSync(resolve(root, "scripts"), { recursive: true });
     writeFileSync(resolve(root, "outside.js"), "");
     const source = [
-      "import '../outside.js';",
+      "import '../../../outside.js';",
       "import 'package-name';",
       "require('../../etc/passwd');"
     ].join("\n");
