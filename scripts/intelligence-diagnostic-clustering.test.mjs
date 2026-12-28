@@ -197,6 +197,19 @@ test("preserves exact mission failure timestamps on grouped test targets", () =>
 });
 
 
+test("D1 runtime evidence takes grouping priority over a generic repair-test failure code", () => {
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "isolated_repair_tests_failed",
+    repairFailureClass: "environment_network",
+    repairFailureClasses: ["environment_network", "d1_internal_error"],
+    severity: "medium"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].rootCauseKey, "d1_runtime");
+  assert.deepEqual(groups[0].repairFailureClasses, ["environment_network", "d1_internal_error"]);
+});
+
 test("groups generic migration failures separately from D1 schema failures", () => {
   const groups = groupDiagnosticFindings([
     {
