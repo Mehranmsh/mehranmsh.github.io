@@ -6,10 +6,10 @@ export function classifyIsolatedTestFailureClasses(evidence, fallbackClass) {
   // conservative primary classification; infrastructure causes stay first.
   const rules = [
     ["d1_internal_error", /d1_internal_error|D1 internal error|D1_ERROR/i],
-    ["d1_json1_unsupported", /d1_json1_unsupported|D1.*json_each|no such function:\\s*json_each|JSON1.*(?:unsupported|not available)/i],
+    ["d1_json1_unsupported", /d1_json1_unsupported|D1.*json_each|no such function:\s*json_each|JSON1.*(?:unsupported|not available)/i],
     ["d1_schema_mismatch", /d1_schema_mismatch|D1.*(?:no such table|no such column|schema mismatch)|migration.*(?:failed|conflict)/i],
     ["d1_quota_exceeded", /d1_quota_exceeded|D1.*(?:quota|limit)|database (?:read|write) limit|exceeded.*D1/i],
-    ["d1_binding_missing", /d1_binding_missing|D1 binding.*(?:missing|not configured)|binding.*D1.*not found|env\\.DB.*undefined/i],
+    ["d1_binding_missing", /d1_binding_missing|D1 binding.*(?:missing|not configured)|binding.*D1.*not found|env\.DB.*undefined/i],
     ["d1_query_timeout", /d1_query_timeout|D1.*(?:timeout|timed out)|query execution timed out/i],
     ["d1_transaction_conflict", /d1_transaction_conflict|D1.*(?:busy|locked|transaction conflict)/i],
     ["environment_network", /ECONNRESET|ECONNREFUSED|ECONNABORTED|EHOSTUNREACH|ENETUNREACH|EPIPE|ETIMEDOUT|UND_ERR_(?:CONNECT_TIMEOUT|HEADERS_TIMEOUT|SOCKET)|ERR_NETWORK|fetch failed|network error|network unreachable|socket hang up/i],
