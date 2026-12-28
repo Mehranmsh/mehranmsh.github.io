@@ -2413,3 +2413,35 @@ test("workflow routing distinguishes manual legacy D1 runner from manual D1-free
   assert.equal(result.recoverySupervisor.automaticallyRerunsFailedJobs, true);
   assert.equal(result.recoverySupervisor.maxAutomaticRetries, 1);
 });
+
+
+test("task-claim inventory follows authorization helper D1 calls transitively", async () => {
+  const { inspectWorkerTaskClaimD1Usage } = await import("./intelligence-github-native-tick.mjs");
+  const source = [
+    "async function resolveIntelligenceAuthorizedTaskIds(env, taskRows) {",
+    "  const packageIds = taskRows.map(row => row.work_package_id);",
+    "  if (packageIds.length) {",
+    '    const packages = await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("SELECT id,scope_json FROM intelligence_work_packages WHERE id IN (" + placeholders + ")").bind(...packageIds).all());',
+    "  }",
+    "}",
+    'if (path === "/agent/v1/tasks/next" && method === "GET") {',
+    '  diagnosticStage = "recover_expired_max_attempts_authorize";',
+    "  await resolveIntelligenceAuthorizedTaskIds(env, expiredMaxRows);",
+    '  diagnosticStage = "recover_expired_retryable_claims";',
+    "  await resolveIntelligenceAuthorizedTaskIds(env, expiredRetryableRows);",
+    "} catch (err) {",
+    "}"
+  ].join("\n");
+  const result = inspectWorkerTaskClaimD1Usage(source);
+  assert.equal(result.referencesD1, true);
+  assert.equal(result.d1CallSites.length, 0);
+  assert.equal(result.transitiveD1CallSites.length, 2);
+  assert.equal(result.potentialD1CallCount, 2);
+  assert.deepEqual(result.transitiveD1CallSites, [
+    { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "recover_expired_max_attempts_authorize",
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 9, conditional: true },
+    { helper: "resolveIntelligenceAuthorizedTaskIds", stage: "recover_expired_retryable_claims",
+      operation: "select", table: "intelligence_work_packages", definitionLine: 4, invokedAtLine: 11, conditional: true }
+  ]);
+  assert.equal(JSON.stringify(result).includes("SELECT id,scope_json"), false);
+});
