@@ -381,7 +381,10 @@ test("scheduled Worker D1 detection separates source dependency from trigger act
       async fetch(request, env) { return new Response("ok"); }
     };
   `);
-  assert.deepEqual(active, { handlerPresent: true, referencesD1: true, schedulingDisabled: false });
+  assert.deepEqual(active, {
+    path: "worker.js", handlerPresent: true, referencesD1: true, schedulingDisabled: false,
+    firstD1Line: 4, d1CallSites: [{ operation: "prepare", line: 4 }]
+  });
 
   const clean = inspectWorkerScheduledD1Usage(`
     export default {
@@ -391,7 +394,10 @@ test("scheduled Worker D1 detection separates source dependency from trigger act
       async fetch(request, env) { return new Response("ok"); }
     };
   `);
-  assert.deepEqual(clean, { handlerPresent: true, referencesD1: false, schedulingDisabled: false });
+  assert.deepEqual(clean, {
+    path: "worker.js", handlerPresent: true, referencesD1: false, schedulingDisabled: false,
+    d1CallSites: []
+  });
 
   const guarded = inspectWorkerScheduledD1Usage(`
     export default {
@@ -402,12 +408,17 @@ test("scheduled Worker D1 detection separates source dependency from trigger act
       async fetch(request, env) { return new Response("ok"); }
     };
   `);
-  assert.deepEqual(guarded, { handlerPresent: true, referencesD1: true, schedulingDisabled: true });
+  assert.deepEqual(guarded, {
+    path: "worker.js", handlerPresent: true, referencesD1: true, schedulingDisabled: true,
+    guardLine: 4, firstD1Line: 5, d1CallSites: [{ operation: "prepare", line: 5 }]
+  });
 
   assert.deepEqual(inspectWorkerScheduledD1Usage("export default { async fetch() {} };"), {
+    path: "worker.js",
     handlerPresent: false,
     referencesD1: false,
-    schedulingDisabled: false
+    schedulingDisabled: false,
+    d1CallSites: []
   });
 });
 
