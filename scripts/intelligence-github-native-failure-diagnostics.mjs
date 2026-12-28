@@ -292,6 +292,20 @@ function safeFailureEvidence(mission) {
   } : null;
   const repairFailureClasses = classifyRepairFailureClasses(outcome.error);
   const repairFailureClass = repairFailureClasses[0] || null;
+  const repairFailureContext = (() => {
+    if (!repairFailureClasses.some(code => code.startsWith("d1_"))) return null;
+    const errorText = typeof outcome.error === "string"
+      ? outcome.error
+      : [outcome.error?.code, outcome.error?.message].filter(value => typeof value === "string").join(" ");
+    const stage = String.raw`\bstage\s*[:=]\s*([a-z][a-z0-9_]{0,79})\b`.length
+      ? /\bstage\s*[:=]\s*([a-z][a-z0-9_]{0,79})\b/i.exec(errorText)?.[1]?.toLowerCase()
+      : null;
+    const operation = /\boperation\s*[:=]\s*([a-z][a-z0-9_]{0,79})\b/i.exec(errorText)?.[1]?.toLowerCase();
+    return stage || operation ? {
+      ...(stage ? { stage } : {}),
+      ...(operation ? { operation } : {})
+    } : null;
+  })();
   const providerAttempts = sanitizeIntelligenceProviderAttempts(outcome.provider_diagnostic?.providerAttempts);
   // Any test-authoring failure is evidence about that lane, not proof that its source target is defective.
   const testAuthoringFailure = safeFailedChecks(mission).includes("isolated_test_authoring_failed");
@@ -493,6 +507,8 @@ export function analyzeRecentGithubNativeFailures(records, {
         code: "recent_github_native_mission_failure",
         failureCode,
         ...(typeof evidence.repairFailureClass === "string" && /^[a-z0-9_]{1,80}$/.test(evidence.repairFailureClass) ? { repairFailureClass: evidence.repairFailureClass } : {}),
+        ...(Array.isArray(evidence.repairFailureClasses) ? { repairFailureClasses: evidence.repairFailureClasses.filter(code => typeof code === "string" && /^[a-z0-9_]{1,80}$/.test(code)).slice(0, 20) } : {}),
+        ...(evidence.repairFailureContext && typeof evidence.repairFailureContext === "object" ? { repairFailureContext: evidence.repairFailureContext } : {}),
         failureObservedAt,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
         ...(evidence.sourceCandidatePaths?.length ? { sourceCandidatePaths: evidence.sourceCandidatePaths, ...(evidence.sourceCandidatePathsTruncated ? { sourceCandidatePathsTruncated: evidence.sourceCandidatePathsTruncated } : {}) } : {}),
