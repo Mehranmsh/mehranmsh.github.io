@@ -238,7 +238,7 @@ function safeFailureEvidence(mission) {
       .map(match => match[1]);
     return [...explicit, ...stackPaths];
   }).filter(path => typeof path === "string" && !isTestSourcePath(path) &&
-    isAllowedInspectionPath(path) && isAllowedPatchPath(path) && isAllowedAIPatchTarget(path)))].sort();
+    isAllowedInspectionPath(path) && isAllowedPatchPath(path)))].sort();
   const sourceCandidatePaths = allSourceCandidatePaths.slice(0, 8);
   const sourceCandidatePathsTruncated = Math.max(0, allSourceCandidatePaths.length - sourceCandidatePaths.length);
   const structuredSourceTargetPath = sourceCandidatePaths.length === 1 ? sourceCandidatePaths[0] : null;
