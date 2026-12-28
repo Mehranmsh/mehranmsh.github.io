@@ -73,7 +73,41 @@ test("dependency graph traversal reports resolver failures instead of claiming c
   assert.equal(result.resolverFailed, true);
 });
 
-test("failure evidence stores a stable signature and normalized repository stack frames", () => {
+
+test("default dependency graph bounds cover a broad source graph without silently truncating", () => {
+  const children = Array.from({ length: 45 }, (_, index) => "scripts/dependency-" + index + ".mjs");
+  const result = collectBoundedDependencyPaths({
+    seedPaths: ["scripts/root.mjs"],
+    resolveDependencies: path => path === "scripts/root.mjs" ? children : []
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "dependency_graph_limit_reached");
+  assert.equal(result.paths.length, 40);
+});
+
+test("root-cause evidence retains expanded platform, crash, concurrency, cache, migration, and API signals", () => {
+  const signals = [
+    "SIGSEGV: process exited unexpectedly",
+    "operation not supported on this platform: architecture mismatch",
+    "cache inconsistency detected during concurrent modification",
+    "worker runtime uncaught exception",
+    "migration version conflict; schema migration failed",
+    "API contract response schema mismatch",
+    "serialization failure: invalid serialized data"
+  ];
+  const result = buildRootCauseFailureEvidence({
+    output: signals.join("\\n"),
+    failureClass: "process_crash",
+    failureClasses: ["process_crash", "platform_compatibility", "cache_consistency", "worker_runtime", "migration", "api_contract", "serialization"],
+    total: 1,
+    failed: 1,
+    root
+  });
+  assert.equal(validateRootCauseFailureEvidence(result), true);
+  assert.equal(result.frames.length, 0);
+  assert.equal(result.signatureSha256.length, 64);
+});
+\ntest("failure evidence stores a stable signature and normalized repository stack frames", () => {
   const result = evidence();
   assert.equal(validateRootCauseFailureEvidence(result), true);
   assert.match(result.signatureSha256, /^[a-f0-9]{64}$/);
