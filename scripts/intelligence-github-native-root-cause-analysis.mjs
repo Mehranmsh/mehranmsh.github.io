@@ -149,9 +149,12 @@ function validateAnalysis(value, body, fileMap) {
     if (target.evidenceLines.some(line => line > lineCount)) return false;
     seen.add(target.path);
   }
-  if (value.classification === "source_defect" && value.confidence >= 0.8 &&
-      value.candidateTargets.length > 0) {
-    return value.repairDisposition === "separate_source_verification_required";
+  if (value.classification === "source_defect") {
+    if (value.candidateTargets.length < 1) return false;
+    if (value.confidence >= 0.8) {
+      return value.repairDisposition === "separate_source_verification_required";
+    }
+    return value.repairDisposition !== "separate_source_verification_required";
   }
   return value.repairDisposition !== "separate_source_verification_required";
 }

@@ -1,5 +1,5 @@
 import test from "node:test";
-import { isSupportedGithubNativeRootCauseTestPath, createGithubNativeRootCauseCacheKey } from "./intelligence-github-native-root-cause-analysis.mjs";
+import { isSupportedGithubNativeRootCauseTestPath, createGithubNativeRootCauseCacheKey, analyzeGithubNativeRootCause } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { buildRootCauseFailureEvidence, collectBoundedDependencyPaths, evaluateRootCauseCausality, validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
@@ -237,6 +237,84 @@ test("root-cause intake validates and fingerprints all co-occurring failure clas
   });
   assert.match(changed, /^[a-f0-9]{64}$/);
   assert.notEqual(changed, key);
+});
+
+
+function rootCauseAnalysisBody() {
+  const testContent = 'import test from "node:test";\\ntest("reproduced failure", () => {});\\n';
+  const sourceContent = "export function run() { return false; }\\n";
+  const digest = value => createHash("sha256").update(value, "utf8").digest("hex");
+  return {
+    baseSha: "a".repeat(40),
+    requestId: "b".repeat(64),
+    failureCode: "repository_tests_failed",
+    testTargetPath: "scripts/example.test.mjs",
+    testSourceSha256: digest(testContent),
+    failureClass: "assertion",
+    failureClasses: ["assertion"],
+    testSummary: { total: 1, passed: 0, failed: 1 },
+    failureOutput: "not ok 1 - reproduced failure\\nAssertionError: expected true",
+    files: [
+      {
+        path: "scripts/example.test.mjs",
+        sourceSha256: digest(testContent),
+        content: testContent,
+        contentSha256: digest(testContent),
+        truncated: false
+      },
+      {
+        path: "scripts/runtime.mjs",
+        sourceSha256: digest(sourceContent),
+        content: sourceContent,
+        contentSha256: digest(sourceContent),
+        truncated: false
+      }
+    ]
+  };
+}
+
+test("root-cause analysis rejects source_defect without a same-SHA candidate target", async () => {
+  const result = await analyzeGithubNativeRootCause({
+    body: rootCauseAnalysisBody(),
+    runAI: async () => ({ ok: true, text: JSON.stringify({
+      schemaVersion: 1,
+      classification: "source_defect",
+      confidence: 0.98,
+      summary: "The evidence indicates a source defect without a cited source target.",
+      causalChain: ["The reproduced assertion failure was observed."],
+      candidateTargets: [],
+      missingEvidence: [],
+      repairDisposition: "no_repair"
+    }) })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "root_cause_analysis_evidence_validation_failed");
+});
+
+test("high-confidence source_defect requires cited same-SHA source evidence and separate verification", async () => {
+  const body = rootCauseAnalysisBody();
+  const source = body.files.find(file => file.path === "scripts/runtime.mjs");
+  const result = await analyzeGithubNativeRootCause({
+    body,
+    runAI: async () => ({ ok: true, text: JSON.stringify({
+      schemaVersion: 1,
+      classification: "source_defect",
+      confidence: 0.91,
+      summary: "The cited source line is the reproduced failure origin.",
+      causalChain: ["The test reaches the cited source operation."],
+      candidateTargets: [{
+        path: source.path,
+        sourceSha256: source.sourceSha256,
+        rationale: "The source line performs the failing operation.",
+        evidenceLines: [1]
+      }],
+      missingEvidence: [],
+      repairDisposition: "separate_source_verification_required"
+    }) })
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.patchAuthorized, false);
+  assert.equal(result.sourceVerificationRequired, true);
 });
 
 test("root-cause intake accepts supported Python test layouts including ai-singer/tests", () => {
