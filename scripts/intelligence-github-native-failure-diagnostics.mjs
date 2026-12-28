@@ -255,7 +255,10 @@ function safeFailureEvidence(mission) {
     isAllowedInspectionPath(path)))].sort();
   const sourceCandidatePaths = allSourceCandidatePaths.slice(0, 40);
   const sourceCandidatePathsTruncated = Math.max(0, allSourceCandidatePaths.length - sourceCandidatePaths.length);
-  const structuredSourceTargetPath = sourceCandidatePaths.length === 1 ? sourceCandidatePaths[0] : null;
+  // Diagnosis may inspect protected control-plane source, but only the separate
+  // patch policy may promote a candidate into a repair target.
+  const structuredSourceTargetPath = sourceCandidatePaths.length === 1 && isAllowedPatchPath(sourceCandidatePaths[0])
+    ? sourceCandidatePaths[0] : null;
   const rawErrorTestTargetPath = typeof outcome.error === "string"
     ? /location:\s*['"][^'"]*?((?:scripts|ai-singer|engine)\/[A-Za-z0-9_./-]+\.(?:test\.(?:mjs|js|cjs)|py)):\d+:\d+/.exec(outcome.error)?.[1] || null
     : null;
