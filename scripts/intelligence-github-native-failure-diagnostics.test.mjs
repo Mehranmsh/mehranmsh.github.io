@@ -605,6 +605,22 @@ test("classifies ReferenceError from isolated generated-test evidence without ex
 });
 
 
+test("classification avoids duplicating overlapping HTTP, clock, filesystem, and database signals", async () => {
+  const { classifyIsolatedTestFailureClasses } = await import("./intelligence-test-failure-classifier.mjs");
+  const cases = [
+    ["HTTP 500 Internal Server Error", ["environment_service"]],
+    ["HTTP 503 Service Unavailable", ["environment_http_gateway"]],
+    ["certificate is not yet valid", ["environment_tls"]],
+    ["system clock skew detected", ["environment_clock"]],
+    ["EROFS: read-only file system", ["environment_storage"]],
+    ["deadlock detected", ["concurrency_conflict"]],
+    ["D1 migration failed", ["migration"]]
+  ];
+  for (const [stderrTail, expected] of cases) {
+    assert.deepEqual(classifyIsolatedTestFailureClasses({ stderrTail }, null), expected, stderrTail);
+  }
+});
+
 test("classifies infrastructure failures from isolated test output without exposing raw details", () => {
   const cases = [
     ["Error: ECONNRESET private endpoint", "environment_network"],
