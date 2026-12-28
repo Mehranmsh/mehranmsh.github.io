@@ -834,7 +834,7 @@ test("preserves multiple allowlisted stack source candidates without falsely sel
   assert.equal(result.failures[0].repairTargetPath, undefined);
   assert.equal(result.findings[0].targetPath, undefined);
   assert.deepEqual(result.findings[0].sourceCandidatePaths, [
-    "scripts/first-source.mjs", "scripts/second-source.mjs"
+    "scripts/first-source.mjs", "scripts/intelligence-patch-policy.mjs", "scripts/second-source.mjs"
   ]);
 });
 
