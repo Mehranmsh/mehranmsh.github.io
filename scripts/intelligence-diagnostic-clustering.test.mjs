@@ -211,3 +211,11 @@ test("preserves evidence-only paths without promoting them to repair targets", (
   assert.deepEqual(coverage.affectedTargets, []);
   assert.equal(coverage.findingTargets, undefined);
 });
+
+
+test("does not truncate validated evidence-only paths", () => {
+  const paths = Array.from({ length: 90 }, (_, index) => "src/evidence-" + index + ".tsx");
+  const groups = groupDiagnosticFindings([{ code: "unsupported_source_syntax_scan", severity: "high", evidencePaths: paths }]);
+  assert.equal(groups[0].evidencePaths.length, 90);
+  assert.deepEqual(groups[0].evidencePaths, [...paths].sort());
+});
