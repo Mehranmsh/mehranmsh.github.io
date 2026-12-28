@@ -119,6 +119,8 @@ async function main() {
   const workerBase = String(process.env.MEHRAN_WORKER_BASE_URL || "").replace(/\/+$/, "");
   const token = String(process.env.MEHRAN_ORCHESTRATOR_TOKEN || "");
   if (!/^https:\/\//i.test(workerBase) || token.length < 40) return skip("root_cause_worker_not_configured");
+  if (testCheck.outputTruncated !== false) return skip(testCheck.outputTruncated === true
+    ? "failure_output_truncated" : "failure_output_completeness_unverified");
   const failureOutput = String(testCheck.outputExcerpt || (testCheck.failureDetails || []).join("\n"))
     .replace(/(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
     .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
