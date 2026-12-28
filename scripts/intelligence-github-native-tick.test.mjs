@@ -2228,3 +2228,31 @@ test("control-plane and repository coverage findings retain evidence-only paths"
   assert.match(tick, /github_native_workflow_invalid[^\n]*evidencePath: workflowPath/);
   assert.match(tick, /unsupported_source_syntax_scan[\s\S]{0,300}evidencePaths: unsupportedSourceFiles\.slice\(0, 20\)/);
 });
+
+
+test("scheduled Worker D1 inventory retains exact read-only callsite evidence", async () => {
+  const { inspectWorkerScheduledD1Usage } = await import("./intelligence-github-native-tick.mjs");
+  const source = [
+    "export default {",
+    "  async scheduled(controller, env, ctx) {",
+    '    if (env.MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true") return;',
+    '    await env.DB.prepare("SELECT 1").run();',
+    "  },",
+    "  async fetch(request, env) { return new Response('ok'); }",
+    "};"
+  ].join("\n");
+  const guarded = inspectWorkerScheduledD1Usage(source);
+  assert.equal(guarded.path, "worker.js");
+  assert.equal(guarded.handlerPresent, true);
+  assert.equal(guarded.referencesD1, true);
+  assert.equal(guarded.schedulingDisabled, true);
+  assert.equal(guarded.guardLine, 3);
+  assert.equal(guarded.firstD1Line, 4);
+  assert.deepEqual(guarded.d1CallSites, [{ operation: "prepare", line: 4 }]);
+  assert.equal(JSON.stringify(guarded).includes("SELECT 1"), false);
+  const unguarded = inspectWorkerScheduledD1Usage(source.replace(
+    '    if (env.MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true") return;\n', ""
+  ));
+  assert.equal(unguarded.schedulingDisabled, false);
+  assert.equal(unguarded.firstD1Line, 3);
+});
