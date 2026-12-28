@@ -96,7 +96,7 @@ test("root-cause evidence retains expanded platform, crash, concurrency, cache, 
     "serialization failure: invalid serialized data"
   ];
   const result = buildRootCauseFailureEvidence({
-    output: signals.join("\\n"),
+    output: signals.join("\n"),
     failureClass: "process_crash",
     failureClasses: ["process_crash", "platform_compatibility", "cache_consistency", "worker_runtime", "migration", "api_contract", "serialization"],
     total: 1,
@@ -107,7 +107,8 @@ test("root-cause evidence retains expanded platform, crash, concurrency, cache, 
   assert.equal(result.frames.length, 0);
   assert.equal(result.signatureSha256.length, 64);
 });
-\ntest("failure evidence stores a stable signature and normalized repository stack frames", () => {
+
+test("failure evidence stores a stable signature and normalized repository stack frames", () => {
   const result = evidence();
   assert.equal(validateRootCauseFailureEvidence(result), true);
   assert.match(result.signatureSha256, /^[a-f0-9]{64}$/);
