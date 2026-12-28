@@ -943,7 +943,7 @@ test("classifies known Python test-authoring source failures as stale test-lane 
   assert.equal(result.recordsWithRecognizedFailure, 0);
   assert.equal(result.recordsStaleBaseSha, 2);
   assert.deepEqual(result.staleBaseFailureCountsByCode, { isolated_test_authoring_failed: 2 });
-  assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), false);
+  assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), true);
   assert.equal(result.findings.length, 0, "old test-authoring failures must not become live source-repair findings");
 });
 
