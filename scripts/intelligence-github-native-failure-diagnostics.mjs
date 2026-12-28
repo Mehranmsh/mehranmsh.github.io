@@ -121,7 +121,7 @@ function classifyRepairFailureClasses(error) {
     : error && typeof error === "object"
       ? [error.name, error.code, error.message]
       : [];
-  const text = values.filter(value => typeof value === "string").join(" ");
+  const rawText = values.filter(value => typeof value === "string").join(" ");
   const text = rawText.length <= 12000 ? rawText : rawText.slice(0, 6000) + " " + rawText.slice(-6000);
   if (!text) return [];
   const rules = [
