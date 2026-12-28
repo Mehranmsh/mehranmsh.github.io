@@ -45,3 +45,30 @@ test("resolves one-level relative imports from the importing package", () => {
     assert.deepEqual(result, ["pkg/common.py"]);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+
+test("resolves literal Python dynamic imports through importlib aliases and __import__", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-python-dynamic-imports-"));
+  try {
+    mkdirSync(join(root, "shared"), { recursive: true });
+    writeFileSync(join(root, "shared", "dynamic_loader.py"), "");
+    writeFileSync(join(root, "shared", "dynamic_nested.py"), "");
+    writeFileSync(join(root, "shared", "alias_loader.py"), "");
+    const source = [
+      "import importlib as il",
+      "from importlib import import_module as load_module",
+      "il.import_module('shared.dynamic_loader')",
+      "load_module(\"shared.dynamic_nested\")",
+      "__import__('shared.alias_loader')",
+      "il.import_module(module_name, package='shared.dynamic_loader')",
+      "load_module(build_module_name())"
+    ].join("\n");
+    const result = importedLocalPythonPaths(root, "scripts/test_dynamic.py", source,
+      path => existsSync(resolve(root, path)));
+    assert.deepEqual(result.sort(), [
+      "shared/alias_loader.py",
+      "shared/dynamic_loader.py",
+      "shared/dynamic_nested.py"
+    ].sort());
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
