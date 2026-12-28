@@ -1,6 +1,13 @@
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+test("root-cause runner carries 40 source candidates plus the reproduced test file", () => {
+  const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
+  assert.match(runner, /sourceCandidatePaths\.length > 40/);
+  assert.match(runner, /files\.length > 41/);
+  assert.match(runner, /maxPaths: Math\.max\(0, 41 - files\.length\)/);
+});
+
 test("bounded repair workflow dispatches leased operational-risk tasks through lease recovery", () => {
   const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
   const executor = readFileSync("scripts/intelligence-github-native-task-executor.mjs", "utf8");
