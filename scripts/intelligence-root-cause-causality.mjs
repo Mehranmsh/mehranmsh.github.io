@@ -46,7 +46,7 @@ function extractFrames(output, root) {
     found.set(path + ":" + line + ":0", { path, line, column: 0 });
   }
   const frames = [...found.values()];
-  return frames.length > 40 ? null : frames;
+  return frames.length > 80 ? null : frames;
 }
 
 
@@ -119,7 +119,7 @@ export function buildRootCauseFailureEvidence({
   if (typeof output !== "string" || output.length < 1 || output.length > 65536 ||
       typeof failureClass !== "string" || !FAILURE_CLASS.test(failureClass) ||
       !Array.isArray(normalizedFailureClasses) || normalizedFailureClasses.length < 1 ||
-      normalizedFailureClasses.length > 16 || normalizedFailureClasses[0] !== failureClass ||
+      normalizedFailureClasses.length > 32 || normalizedFailureClasses[0] !== failureClass ||
       new Set(normalizedFailureClasses).size !== normalizedFailureClasses.length ||
       !normalizedFailureClasses.every(item => typeof item === "string" && FAILURE_CLASS.test(item)) ||
       !Number.isSafeInteger(total) || total < 1 ||
@@ -133,7 +133,7 @@ export function buildRootCauseFailureEvidence({
     .map(line => line.trimEnd())
     .filter(line => RELEVANT_LINE.test(line))
     .map(line => line.slice(0, 500));
-  if (!normalized.length || normalized.length > 40) return null;
+  if (!normalized.length || normalized.length > 80) return null;
   const frames = extractFrames(output, root);
   if (!frames) return null;
   const signatureLines = normalized.filter(line => !STACK_FRAME_LINE.test(line));
@@ -160,13 +160,13 @@ export function validateRootCauseFailureEvidence(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value) &&
     (legacyShape || currentShape) &&
     typeof value.failureClass === "string" && FAILURE_CLASS.test(value.failureClass) &&
-    Array.isArray(failureClasses) && failureClasses.length >= 1 && failureClasses.length <= 16 &&
+    Array.isArray(failureClasses) && failureClasses.length >= 1 && failureClasses.length <= 32 &&
     failureClasses[0] === value.failureClass && new Set(failureClasses).size === failureClasses.length &&
     failureClasses.every(item => typeof item === "string" && FAILURE_CLASS.test(item)) &&
     Number.isSafeInteger(value.total) && value.total > 0 &&
     Number.isSafeInteger(value.failed) && value.failed > 0 && value.failed <= value.total &&
     SHA256.test(String(value.signatureSha256 || "")) &&
-    Array.isArray(value.frames) && value.frames.length <= 40 &&
+    Array.isArray(value.frames) && value.frames.length <= 80 &&
     value.frames.every(frame => frame && typeof frame === "object" && !Array.isArray(frame) &&
       Object.keys(frame).sort().join(",") === "column,line,path" &&
       typeof frame.path === "string" && SOURCE_EXTENSION.test(frame.path) &&

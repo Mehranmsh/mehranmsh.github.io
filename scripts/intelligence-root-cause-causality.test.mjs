@@ -83,7 +83,7 @@ test("failure evidence stores a stable signature and normalized repository stack
 
 
 test("failure evidence rejects logs with more relevant lines than the bounded excerpt can preserve", () => {
-  const output = Array.from({ length: 41 }, (_, index) =>
+  const output = Array.from({ length: 81 }, (_, index) =>
     "AssertionError: failure signal " + index).join("\n");
   assert.equal(buildRootCauseFailureEvidence({
     output, failureClass: "assertion", total: 1, failed: 1, root
@@ -94,7 +94,7 @@ test("failure evidence rejects stack traces whose frame count exceeds the eviden
   const output = [
     "not ok 1 - excessive stack",
     "  error: AssertionError: failed",
-    ...Array.from({ length: 41 }, (_, index) =>
+    ...Array.from({ length: 81 }, (_, index) =>
       "    at run (/workspace/repo/scripts/runtime.mjs:" + (index + 1) + ":1)")
   ].join("\n");
   assert.equal(buildRootCauseFailureEvidence({
@@ -148,7 +148,7 @@ test("failure evidence rejects malformed or reordered co-occurring failure class
   assert.equal(evidence({ failureClasses: ["environment_network", "assertion"] }), null);
   assert.equal(evidence({ failureClasses: ["assertion", "assertion"] }), null);
   assert.equal(evidence({ failureClasses: [] }), null);
-  assert.equal(evidence({ failureClasses: Array.from({ length: 17 }, () => "assertion") }), null);
+  assert.equal(evidence({ failureClasses: Array.from({ length: 33 }, () => "assertion") }), null);
 });
 
 test("causal verification requires the same reproduced failure signature and candidate frame", () => {

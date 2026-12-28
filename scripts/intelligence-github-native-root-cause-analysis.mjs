@@ -54,14 +54,14 @@ function validateBody(body) {
       (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || TEST_PATH.test(body.sourceTargetPath) || !isAllowedInspectionPath(body.sourceTargetPath))) ||
       !SHA64.test(String(body.testSourceSha256 || "")) ||
       !FAILURE_CLASSES.has(body.failureClass) ||
-      (body.failureClasses !== undefined && (!Array.isArray(body.failureClasses) || body.failureClasses.length < 1 || body.failureClasses.length > 16 || body.failureClasses[0] !== body.failureClass || new Set(body.failureClasses).size !== body.failureClasses.length || !body.failureClasses.every(item => FAILURE_CLASSES.has(item)))) ||
+      (body.failureClasses !== undefined && (!Array.isArray(body.failureClasses) || body.failureClasses.length < 1 || body.failureClasses.length > 32 || body.failureClasses[0] !== body.failureClass || new Set(body.failureClasses).size !== body.failureClasses.length || !body.failureClasses.every(item => FAILURE_CLASSES.has(item)))) ||
       !body.testSummary || typeof body.testSummary !== "object" || Array.isArray(body.testSummary) ||
       Object.keys(body.testSummary).sort().join(",") !== "failed,passed,total" ||
       !Number.isSafeInteger(body.testSummary.total) || body.testSummary.total < 1 ||
       !Number.isSafeInteger(body.testSummary.failed) || body.testSummary.failed < 1 ||
       !Number.isSafeInteger(body.testSummary.passed) || body.testSummary.passed < 0 ||
       body.testSummary.failed + body.testSummary.passed !== body.testSummary.total ||
-      typeof body.failureOutput !== "string" || body.failureOutput.length > 4000 ||
+      typeof body.failureOutput !== "string" || body.failureOutput.length > 6000 ||
       !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 40) return false;
   const paths = new Set();
   let totalContent = 0;
@@ -196,7 +196,7 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
   try { generated = await runAI({ messages: [
     { role: "system", content: "You are a repository reliability analyst. Be conservative and evidence-bound." },
     { role: "user", content: prompt }
-  ], responseSchema: GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA, maxTokens: 3600, temperature: 0 }); }
+  ], responseSchema: GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA, maxTokens: 4200, temperature: 0 }); }
   catch { return fail("root_cause_analysis_provider_failed"); }
   if (!generated || generated.ok !== true || typeof generated.text !== "string") {
     return fail(/^[a-z0-9_]{1,80}$/.test(String(generated?.code || "")) ? generated.code : "root_cause_analysis_provider_failed");

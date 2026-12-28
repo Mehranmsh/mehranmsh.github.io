@@ -182,8 +182,8 @@ function safeFailureEvidence(mission) {
           passed: parsed.passed === true,
           failureClass: typeof parsed.failureClass === "string" ? parsed.failureClass : null,
           summary: parsed.summary && typeof parsed.summary === "object" ? parsed.summary : null,
-          failedTests: Array.isArray(parsed.failedTests) ? parsed.failedTests.slice(0, 8) : [],
-          failureDetails: Array.isArray(parsed.failureDetails) ? parsed.failureDetails.slice(0, 8) : [],
+          failedTests: Array.isArray(parsed.failedTests) ? parsed.failedTests.slice(0, 32) : [],
+          failureDetails: Array.isArray(parsed.failureDetails) ? parsed.failureDetails.slice(0, 32) : [],
           stderrTail: typeof parsed.stderrTail === "string" ? parsed.stderrTail : "",
           stdoutTail: typeof parsed.stdoutTail === "string" ? parsed.stdoutTail : ""
         };

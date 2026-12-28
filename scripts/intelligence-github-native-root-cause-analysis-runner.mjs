@@ -127,7 +127,7 @@ async function main() {
   const failureOutput = String(testCheck.outputExcerpt || (testCheck.failureDetails || []).join("\n"))
     .replace(/(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
     .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
-    .slice(-3500);
+    .slice(-5500);
   const failureEvidence = buildRootCauseFailureEvidence({
     output: failureOutput, failureClass: String(testCheck.failureClass || "test_failure_unclassified"),
     failureClasses: Array.isArray(testCheck.failureClasses) ? testCheck.failureClasses : [String(testCheck.failureClass || "test_failure_unclassified")],
