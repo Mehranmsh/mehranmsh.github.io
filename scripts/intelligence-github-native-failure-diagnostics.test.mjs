@@ -1315,6 +1315,8 @@ test("classifies common repair failure families without exposing raw error messa
     }
   })), { nowMs: Date.parse("2026-12-26T11:00:00.000Z") });
   assert.deepEqual(result.failures.map(item => item.repairFailureClass), cases.map(([, expected]) => expected));
+  assert.deepEqual(result.failures[7].repairFailureContext, { stage: "recover_expired_max_attempts", operation: "task_claim" });
+  assert.ok(result.failures[7].repairFailureClasses.includes("d1_internal_error"));
   assert.equal(JSON.stringify(result).includes("private"), false);
 });
 
