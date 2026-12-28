@@ -62,7 +62,7 @@ function validateBody(body) {
       !Number.isSafeInteger(body.testSummary.passed) || body.testSummary.passed < 0 ||
       body.testSummary.failed + body.testSummary.passed !== body.testSummary.total ||
       typeof body.failureOutput !== "string" || body.failureOutput.length > 6000 ||
-      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 41) return false;
+      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 81) return false;
   const paths = new Set();
   let totalContent = 0;
   let testFile = null;
@@ -76,7 +76,7 @@ function validateBody(body) {
         typeof file.truncated !== "boolean" || paths.has(file.path)) return false;
     paths.add(file.path);
     totalContent += file.content.length;
-    if (totalContent > 125000) return false;
+    if (totalContent > 200000) return false;
     if (file.path === body.testTargetPath) testFile = file;
   }
   const sourceFile = body.sourceTargetPath ? body.files.some(file => file?.path === body.sourceTargetPath) : true;
