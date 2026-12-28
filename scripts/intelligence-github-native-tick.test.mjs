@@ -2379,7 +2379,22 @@ test("workflow routing distinguishes manual legacy D1 runner from manual D1-free
     "    steps:",
     "      - name: Verify GitHub-native AI and D1 isolation"
   ].join("\n");
-  const result = inspectAutonomyWorkflowRouting(legacy, native);
+  const supervisorWorkflow = [
+    "name: Independent recovery supervisor",
+    "on:",
+    "  workflow_run:",
+    '    workflows: ["MEHRAN INTELLIGENCE private work-package runner"]',
+    "    types: [completed]",
+    "permissions:",
+    "  actions: write"
+  ].join("\n");
+  const supervisorScript = [
+    "const RUNNER_WORKFLOW_ID = 426834000;",
+    "if (attempt < 2) {",
+    '  await github.request("POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs", args);',
+    "}"
+  ].join("\n");
+  const result = inspectAutonomyWorkflowRouting(legacy, native, supervisorWorkflow, supervisorScript);
   assert.equal(result.legacyRunner.manualOnly, true);
   assert.equal(result.legacyRunner.usesD1TaskClaim, true);
   assert.equal(result.legacyRunner.schedulePushStepConditionUnreachable, true);
@@ -2393,4 +2408,8 @@ test("workflow routing distinguishes manual legacy D1 runner from manual D1-free
   assert.equal(result.githubNative.automaticSchedulePushPaused, true);
   assert.equal(result.automaticD1FreeRouteEnabled, false);
   assert.equal(result.routingGap, true);
+  assert.equal(result.recoverySupervisor.workflowRunTriggered, true);
+  assert.equal(result.recoverySupervisor.targetsLegacyRunner, true);
+  assert.equal(result.recoverySupervisor.automaticallyRerunsFailedJobs, true);
+  assert.equal(result.recoverySupervisor.maxAutomaticRetries, 1);
 });
