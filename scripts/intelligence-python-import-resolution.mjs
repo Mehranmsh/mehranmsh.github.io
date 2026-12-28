@@ -44,6 +44,32 @@ function importedNames(value) {
     .filter(item => /^[A-Za-z_]\w*$/.test(item));
 }
 
+function dynamicImportedModuleNames(source) {
+  const text = String(source);
+  const names = new Set();
+  const importlibAliases = new Set(["importlib"]);
+  const importModuleAliases = new Set(["import_module"]);
+  for (const match of text.matchAll(/\bimport\s+importlib(?:\s+as\s+([A-Za-z_]\w*))?/g)) {
+    importlibAliases.add(match[1] || "importlib");
+  }
+  for (const match of text.matchAll(/\bfrom\s+importlib\s+import\s+import_module(?:\s+as\s+([A-Za-z_]\w*))?/g)) {
+    importModuleAliases.add(match[1] || "import_module");
+  }
+  const literal = /(['"])([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\1/;
+  const calls = [
+    /\b__import__\s*\(\s*/g,
+    ...[...importlibAliases].map(alias => new RegExp("\\b" + alias + "\\s*\\.\\s*import_module\\s*\\(\\s*", "g")),
+    ...[...importModuleAliases].map(alias => new RegExp("\\b" + alias + "\\s*\\(\\s*", "g"))
+  ];
+  for (const callPattern of calls) {
+    for (const call of text.matchAll(callPattern)) {
+      const match = literal.exec(text.slice(call.index + call[0].length));
+      if (match) names.add(match[2]);
+    }
+  }
+  return [...names];
+}
+
 export function importedLocalPythonPaths(root, importer, source, isSafeFile) {
   if (typeof isSafeFile !== "function" || typeof root !== "string" ||
       typeof importer !== "string" || !importer.endsWith(".py")) return [];
@@ -70,5 +96,6 @@ export function importedLocalPythonPaths(root, importer, source, isSafeFile) {
       }
     }
   }
+  for (const moduleName of dynamicImportedModuleNames(source)) add(moduleName);
   return found;
 }
