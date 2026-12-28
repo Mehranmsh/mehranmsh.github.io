@@ -45,7 +45,8 @@ function extractFrames(output, root) {
     if (!path || !Number.isSafeInteger(line) || line < 1) continue;
     found.set(path + ":" + line + ":0", { path, line, column: 0 });
   }
-  return [...found.values()].slice(0, 40);
+  const frames = [...found.values()];
+  return frames.length > 40 ? null : frames;
 }
 
 
@@ -126,10 +127,10 @@ export function buildRootCauseFailureEvidence({
     .split(/\r?\n/)
     .map(line => line.trimEnd())
     .filter(line => RELEVANT_LINE.test(line))
-    .map(line => line.slice(0, 500))
-    .slice(0, 40);
-  if (!normalized.length) return null;
+    .map(line => line.slice(0, 500));
+  if (!normalized.length || normalized.length > 40) return null;
   const frames = extractFrames(output, root);
+  if (!frames) return null;
   const signatureLines = normalized.filter(line => !STACK_FRAME_LINE.test(line));
   if (!signatureLines.length) return null;
   const signature = JSON.stringify({ failureClass, total, failed, lines: signatureLines });

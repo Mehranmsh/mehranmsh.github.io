@@ -79,6 +79,27 @@ test("failure evidence stores a stable signature and normalized repository stack
   assert.ok(result.frames.some(frame => frame.path === "scripts/runtime.test.mjs" && frame.line === 18));
 });
 
+
+test("failure evidence rejects logs with more relevant lines than the bounded excerpt can preserve", () => {
+  const output = Array.from({ length: 41 }, (_, index) =>
+    "AssertionError: failure signal " + index).join("\\n");
+  assert.equal(buildRootCauseFailureEvidence({
+    output, failureClass: "assertion", total: 1, failed: 1, root
+  }), null);
+});
+
+test("failure evidence rejects stack traces whose frame count exceeds the evidence bound", () => {
+  const output = [
+    "not ok 1 - excessive stack",
+    "  error: AssertionError: failed",
+    ...Array.from({ length: 41 }, (_, index) =>
+      "    at run (/workspace/repo/scripts/runtime.mjs:" + (index + 1) + ":1)")
+  ].join("\\n");
+  assert.equal(buildRootCauseFailureEvidence({
+    output, failureClass: "assertion", total: 1, failed: 1, root
+  }), null);
+});
+
 test("retains infrastructure failure signatures even when no source stack frame exists", () => {
   const result = buildRootCauseFailureEvidence({
     output: "Error: ECONNRESET while contacting private registry",
