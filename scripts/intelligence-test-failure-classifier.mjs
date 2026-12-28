@@ -1,7 +1,10 @@
 /** Shared, non-lossy classification of observed isolated-test failure signals. */
 export function classifyIsolatedTestFailureClasses(evidence, fallbackClass) {
+  // Bound each stream independently so a large stdout tail cannot evict
+  // the more diagnostic stderr tail from classification.
   const text = [evidence?.stderrTail, evidence?.stdoutTail]
-    .filter(value => typeof value === "string").join("\n").slice(-12000);
+    .filter(value => typeof value === "string")
+    .map(value => value.slice(-12000)).join("\n");
   // Preserve every independently observed cause. The first item remains the
   // conservative primary classification; infrastructure causes stay first.
   const rules = [
