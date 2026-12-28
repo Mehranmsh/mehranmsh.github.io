@@ -318,7 +318,12 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
     ? source.slice(helperStart, helperEndMarker >= 0 ? helperEndMarker + 3 : source.length) : "";
   const helperQueryMatches = [...helperSource.matchAll(callPattern)];
   const helperIsConditional = /if\s*\(packageIds\.length\)/.test(helperSource);
-  const helperInvocations = [...routeSource.matchAll(/resolveIntelligenceAuthorizedTaskIds\s*\(\s*env\s*,\s*([a-zA-Z0-9_]+)/g)];
+  const directHelperInvocations = [...routeSource.matchAll(/resolveIntelligenceAuthorizedTaskIds\s*\(\s*env\s*,\s*([a-zA-Z0-9_]+)/g)];
+  const helperAlias = /const\s+([a-zA-Z0-9_]+)\s*=\s*async\s+[a-zA-Z0-9_]+\s*=>\s*resolveIntelligenceAuthorizedTaskIds\s*\(\s*env\s*,/.exec(routeSource)?.[1];
+  const aliasedHelperInvocations = helperAlias
+    ? [...routeSource.matchAll(new RegExp("\\b" + helperAlias + "\\s*\\(\\s*([a-zA-Z0-9_]+)\\s*\\)", "g"))]
+    : [];
+  const helperInvocations = [...directHelperInvocations, ...aliasedHelperInvocations].sort((a, b) => a.index - b.index);
   const transitiveD1CallSites = helperInvocations.flatMap(invocation => {
     const invokedAtLine = source.slice(0, routeStart + invocation.index).split("\n").length;
     const stage = [...stageTransitions].reverse().find(item => item.line <= invokedAtLine)?.stage || "unknown";
