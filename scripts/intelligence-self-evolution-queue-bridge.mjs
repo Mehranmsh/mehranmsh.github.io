@@ -278,7 +278,7 @@ function persistedBacklogState(currentBaseSha) {
           mission?.outcome?.failure_evidence?.failureClass === "type_error" &&
           /assert\.notOk\s+is not a function/i.test(String(
             mission?.outcome?.failure_evidence?.stderrTail || ""
-          ) + "\\n" + String(mission?.outcome?.failure_evidence?.stdoutTail || "")) &&
+          ) + "\n" + String(mission?.outcome?.failure_evidence?.stdoutTail || "")) &&
           mission?.ai_correction_version !== TEST_AUTHORING_CORRECTION_VERSION &&
           mission.base_sha !== currentBaseSha;
         if (nodeAssertApiCorrectionRecovery) {
