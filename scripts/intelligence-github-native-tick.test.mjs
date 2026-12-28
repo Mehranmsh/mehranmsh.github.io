@@ -4,8 +4,8 @@ import { join } from "node:path";
 test("root-cause runner carries 40 source candidates plus the reproduced test file", () => {
   const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
   assert.match(runner, /sourceCandidatePaths\.length > 40/);
-  assert.match(runner, /files\.length > 41/);
-  assert.match(runner, /maxPaths: Math\.max\(0, 41 - files\.length\)/);
+  assert.match(runner, /files\.length > 81/);
+  assert.match(runner, /maxPaths: Math\.max\(0, 81 - files\.length\)/);
 });
 
 test("bounded repair workflow dispatches leased operational-risk tasks through lease recovery", () => {
@@ -1932,8 +1932,8 @@ test("root-cause runner requires and includes an explicitly paired same-SHA sour
   assert.match(runner, /collectBoundedDependencyPaths/);
   assert.match(runner, /sourceCandidatePaths\.length > 40/);
   assert.match(runner, /maxPaths: Math\.max\(0, 41 - files\.length\)/);
-  assert.match(runner, /maxPending: 120/);
-  assert.match(runner, /if \(files\.length > 41\)/);
+  assert.match(runner, /maxPending: 160/);
+  assert.match(runner, /if \(files\.length > 81\)/);
   assert.match(runner, /if \(!dependencyGraph\.complete\)/);
   assert.ok(runner.includes("isAllowedInspectionPath(path)"));
   assert.ok(runner.includes("SOURCE_EXTENSION.test(path)"));
