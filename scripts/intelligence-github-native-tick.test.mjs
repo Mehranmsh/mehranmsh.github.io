@@ -2213,3 +2213,9 @@ test("pairs an unclassified reproduced test failure with same-SHA source identit
   assert.equal(planned.mission.d1_required, false);
   assert.equal(isBoundedGithubNativeRepairMission(planned.mission), true);
 });
+
+
+test("Wrangler diagnostics use the JSONC parser for wrangler.jsonc", () => {
+  const tick = readFileSync("scripts/intelligence-github-native-tick.mjs", "utf8");
+  assert.ok(tick.includes('return /\\.jsonc$/i.test(path) ? parseJsoncSource(source) : JSON.parse(source);'));
+});
