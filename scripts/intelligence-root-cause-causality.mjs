@@ -60,7 +60,7 @@ export function collectBoundedDependencyPaths({
   if (!Array.isArray(seedPaths) || seedPaths.length < 1 ||
       !seedPaths.every(path => typeof path === "string" && path.length > 0) ||
       typeof resolveDependencies !== "function" ||
-      !Number.isSafeInteger(maxPaths) || maxPaths < 0 || maxPaths > 11 ||
+      !Number.isSafeInteger(maxPaths) || maxPaths < 0 || maxPaths > 200 ||
       !Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 200) {
     return { paths: [], complete: false, reason: "invalid_dependency_graph_input" };
   }
