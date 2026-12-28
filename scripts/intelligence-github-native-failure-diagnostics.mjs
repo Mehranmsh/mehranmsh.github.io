@@ -102,16 +102,13 @@ function safeFailedChecks(mission) {
   for (const attempt of attempts) {
     if (providerReasonCodes.has(attempt.reason)) mappedChecks.push(providerReasonCodes.get(attempt.reason));
   }
-  // Unknown failure codes must remain private, but a failed mission with a
-  // validated application-source target should still enter generic diagnosis.
-  // This is an intake signal only: it does not authorize a patch.
-  const repairTarget = [mission?.scope?.patch_target_path, mission?.scope?.source_target_path]
-    .find(path => typeof path === "string" && isAllowedInspectionPath(path) &&
-      isAllowedPatchPath(path) && isAllowedAIPatchTarget(path) && !isTestSourcePath(path));
+  // Preserve unknown failed-mission signals even when no source target is
+  // known yet. The code is explicitly non-actionable: it enables diagnosis
+  // and manual triage only, never patch authorization or queue dispatch.
   const hasUnclassifiedFailureSignal = values.some(value => typeof value === "string") ||
     (typeof repairError === "string" && repairError.trim().length > 0) ||
     (repairError && typeof repairError === "object");
-  if (mappedChecks.length === 0 && !testAuthoringMission && repairTarget && hasUnclassifiedFailureSignal) {
+  if (mappedChecks.length === 0 && !testAuthoringMission && hasUnclassifiedFailureSignal) {
     mappedChecks.push("unclassified_repair_failure");
   }
   return [...new Set(mappedChecks)].sort();
