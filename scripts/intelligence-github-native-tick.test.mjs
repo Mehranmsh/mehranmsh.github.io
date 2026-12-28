@@ -1656,7 +1656,7 @@ test("scan completeness reports TypeScript, JSX and component files as unsupport
 
 
 test("unsupported source inventory discovers TypeScript and JSX while excluding ignored build folders", async () => {
-  const { collectRepositoryUnsupportedSourceFiles } = await import("./intelligence-github-native-tick.mjs");
+  const { collectRepositoryUnsupportedSourceFiles, collectRepositoryDockerfiles } = await import("./intelligence-github-native-tick.mjs");
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-unsupported-source-"));
   try {
@@ -1671,8 +1671,9 @@ test("unsupported source inventory discovers TypeScript and JSX while excluding 
     writeFileSync("Dockerfile", "FROM node:22");
     writeFileSync("scripts/runner.Dockerfile", "FROM python:3.12");
     assert.deepEqual(collectRepositoryUnsupportedSourceFiles(), [
-      "Dockerfile", "scripts/runner.Dockerfile", "src/App.tsx", "src/runtime.ts"
+      "src/App.tsx", "src/runtime.ts"
     ]);
+    assert.deepEqual(collectRepositoryDockerfiles(), ["Dockerfile", "scripts/runner.Dockerfile"]);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });
