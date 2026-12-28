@@ -393,7 +393,7 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
  * Compare the legacy Worker-backed runner with the D1-free GitHub-native
  * workflow using actual YAML triggers, not step-level event conditions.
  */
-export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNativeWorkflowSource = "", recoverySupervisorWorkflowSource = "", recoverySupervisorScriptSource = "") {
+export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNativeWorkflowSource = "", recoverySupervisorWorkflowSource = "", recoverySupervisorScriptSource = "", boundedRepairWorkflowSource = "") {
   const triggers = source => {
     const text = String(source || "");
     const onMatch = /(?:^|\n)on:\s*\n([\s\S]*?)(?=\n(?:permissions|concurrency|jobs):)/.exec(text);
@@ -408,8 +408,10 @@ export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNa
   const nativeText = String(githubNativeWorkflowSource || "");
   const supervisorWorkflowText = String(recoverySupervisorWorkflowSource || "");
   const supervisorScriptText = String(recoverySupervisorScriptSource || "");
+  const boundedRepairText = String(boundedRepairWorkflowSource || "");
   const legacyTriggers = triggers(legacyText);
   const nativeTriggers = triggers(nativeText);
+  const boundedRepairTriggers = triggers(boundedRepairText);
   const taskClaimModes = [...legacyText.matchAll(/\/agent\/v1\/tasks\/next\?mode=([a-z0-9-]+)/g)]
     .map(match => match[1]);
   const legacyRunner = {
@@ -431,6 +433,17 @@ export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNa
     confirmationRequired: /confirm_autonomy_cycle[\s\S]{0,300}required:\s*true/i.test(nativeText),
     automaticSchedulePushPaused: /Automatic schedule and push execution are paused/i.test(nativeText)
   };
+  const boundedRepair = {
+    workflowPath: ".github/workflows/intelligence-github-native-bounded-repair.yml",
+    triggers: boundedRepairTriggers,
+    automatic: boundedRepairTriggers.schedule || boundedRepairTriggers.push,
+    manualConfirmationRequired: /confirm_bounded_repair[\s\S]{0,300}required:\s*true/i.test(boundedRepairText),
+    mainBranchGuarded: /github\.ref\s*==\s*['"]refs\/heads\/main['"]/.test(boundedRepairText),
+    schedulePushExecutionAllowed: /github\.event_name\s*==\s*['"]schedule['"]/.test(boundedRepairText) &&
+      /github\.event_name\s*==\s*['"]push['"]/.test(boundedRepairText),
+    autoMergeDisabled: /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED:\s*["']false["']/.test(boundedRepairText),
+    usesLegacyD1TaskClaim: /\/agent\/v1\/tasks\/next/.test(boundedRepairText)
+  };
   const recoverySupervisor = {
     workflowPath: ".github/workflows/intelligence-recovery-supervisor.yml",
     workflowRunTriggered: /workflow_run\s*:/.test(supervisorWorkflowText),
@@ -439,12 +452,15 @@ export function inspectAutonomyWorkflowRouting(legacyRunnerSource = "", githubNa
     automaticallyRerunsFailedJobs: /rerun-failed-jobs/.test(supervisorScriptText),
     maxAutomaticRetries: /if\s*\(attempt\s*<\s*2\)/.test(supervisorScriptText) ? 1 : 0
   };
+  const automaticD1FreeRouteEnabled = boundedRepair.automatic ||
+    githubNative.triggers.schedule || githubNative.triggers.push;
   return {
     legacyRunner,
     githubNative,
+    boundedRepair,
     recoverySupervisor,
-    automaticD1FreeRouteEnabled: githubNative.triggers.schedule || githubNative.triggers.push,
-    routingGap: legacyRunner.usesD1TaskClaim && githubNative.manualOnly && !githubNative.triggers.schedule && !githubNative.triggers.push
+    automaticD1FreeRouteEnabled,
+    routingGap: legacyRunner.usesD1TaskClaim && !automaticD1FreeRouteEnabled
   };
 }
 
@@ -2105,8 +2121,11 @@ export function observeGithubNativeFindings(options = {}) {
     ? readFileSync(".github/workflows/intelligence-recovery-supervisor.yml", "utf8") : "";
   const recoverySupervisorScriptSource = existsSync("scripts/intelligence-recovery-supervisor.cjs")
     ? readFileSync("scripts/intelligence-recovery-supervisor.cjs", "utf8") : "";
+  const boundedRepairWorkflowPath = ".github/workflows/intelligence-github-native-bounded-repair.yml";
+  const boundedRepairWorkflowSource = existsSync(boundedRepairWorkflowPath)
+    ? readFileSync(boundedRepairWorkflowPath, "utf8") : "";
   const workflowRouting = inspectAutonomyWorkflowRouting(runnerWorkflowSource, githubNativeWorkflowSource,
-    recoverySupervisorWorkflowSource, recoverySupervisorScriptSource);
+    recoverySupervisorWorkflowSource, recoverySupervisorScriptSource, boundedRepairWorkflowSource);
   const protocolPath = ".github/INTELLIGENCE_EXECUTION_PROTOCOL.md";
   const protocolSource = existsSync(protocolPath) ? readFileSync(protocolPath, "utf8") : "";
   const securityAuditResult = buildIntelligenceStaticSecurityAudit({
