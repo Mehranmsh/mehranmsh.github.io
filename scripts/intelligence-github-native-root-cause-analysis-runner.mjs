@@ -96,7 +96,7 @@ async function main() {
     ? importedLocalPythonPaths(root, testTargetPath, testSource, path => Boolean(safeAbsolutePath(root, path)))
     : importedLocalPaths(root, testTargetPath, testSource);
   const seen = new Set([testTargetPath]);
-  while (pending.length && files.length < 6) {
+  while (pending.length && files.length < 12) {
     const next = pending.shift();
     if (seen.has(next) || isTestPath(next)) continue;
     seen.add(next);
@@ -110,7 +110,7 @@ async function main() {
         ? importedLocalPythonPaths(root, next, childSource, path => Boolean(safeAbsolutePath(root, path)))
         : importedLocalPaths(root, next, childSource);
       for (const child of children) {
-        if (!seen.has(child) && pending.length < 20) pending.push(child);
+        if (!seen.has(child) && pending.length < 40) pending.push(child);
       }
     }
   }
@@ -129,6 +129,7 @@ async function main() {
   if (!failureEvidence) return skip("failure_evidence_unavailable");
   const body = {
     baseSha, requestId: sha256(baseSha + ":" + testTargetPath + ":" + testFile.sourceSha256), failureCode, testTargetPath,
+    ...(sourceTargetPath ? { sourceTargetPath } : {}),
     testSourceSha256: testFile.sourceSha256,
     failureClass: String(testCheck.failureClass || "test_failure_unclassified"),
     testSummary: { total: testCheck.total,

@@ -20,9 +20,9 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
     classification: { type: "string", enum: ["source_defect", "test_defect", "environmental", "inconclusive"] },
     confidence: { type: "number", minimum: 0, maximum: 1 },
     summary: { type: "string", minLength: 12, maxLength: 600 },
-    causalChain: { type: "array", minItems: 1, maxItems: 6, items: { type: "string", minLength: 8, maxLength: 300 } },
+    causalChain: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 8, maxLength: 300 } },
     candidateTargets: {
-      type: "array", maxItems: 4,
+      type: "array", maxItems: 8,
       items: {
         type: "object", additionalProperties: false,
         required: ["path", "sourceSha256", "rationale", "evidenceLines"],
@@ -30,22 +30,23 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
           path: { type: "string", minLength: 1, maxLength: 240 },
           sourceSha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
           rationale: { type: "string", minLength: 8, maxLength: 300 },
-          evidenceLines: { type: "array", maxItems: 8, items: { type: "integer", minimum: 1 } }
+          evidenceLines: { type: "array", maxItems: 12, items: { type: "integer", minimum: 1 } }
         }
       }
     },
-    missingEvidence: { type: "array", maxItems: 6, items: { type: "string", minLength: 4, maxLength: 240 } },
+    missingEvidence: { type: "array", maxItems: 10, items: { type: "string", minLength: 4, maxLength: 240 } },
     repairDisposition: { type: "string", enum: ["separate_source_verification_required", "manual_review", "no_repair"] }
   }
 });
 
 function validateBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).sort().join(",") !== "baseSha,failureClass,failureCode,failureOutput,files,requestId,testSourceSha256,testSummary,testTargetPath" ||
+      !["baseSha,failureClass,failureCode,failureOutput,files,requestId,testSourceSha256,testSummary,testTargetPath", "baseSha,failureClass,failureCode,failureOutput,files,requestId,sourceTargetPath,testSourceSha256,testSummary,testTargetPath"].includes(Object.keys(body).sort().join(",")) ||
       !SHA40.test(String(body.baseSha || "")) ||
       !SHA64.test(String(body.requestId || "")) ||
       !["repository_tests_failed", "isolated_repair_tests_failed"].includes(body.failureCode) ||
       !TEST_PATH.test(String(body.testTargetPath || "")) ||
+      (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || !isAllowedInspectionPath(body.sourceTargetPath))) ||
       !SHA64.test(String(body.testSourceSha256 || "")) ||
       !["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"].includes(body.failureClass) ||
       !body.testSummary || typeof body.testSummary !== "object" || Array.isArray(body.testSummary) ||
@@ -55,7 +56,7 @@ function validateBody(body) {
       !Number.isSafeInteger(body.testSummary.passed) || body.testSummary.passed < 0 ||
       body.testSummary.failed + body.testSummary.passed !== body.testSummary.total ||
       typeof body.failureOutput !== "string" || body.failureOutput.length > 4000 ||
-      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 6) return false;
+      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 12) return false;
   const paths = new Set();
   let totalContent = 0;
   let testFile = null;
@@ -69,10 +70,11 @@ function validateBody(body) {
         typeof file.truncated !== "boolean" || paths.has(file.path)) return false;
     paths.add(file.path);
     totalContent += file.content.length;
-    if (totalContent > 9000) return false;
+    if (totalContent > 18000) return false;
     if (file.path === body.testTargetPath) testFile = file;
   }
-  return Boolean(testFile && testFile.sourceSha256 === body.testSourceSha256);
+  const sourceFile = body.sourceTargetPath ? fileMap.get(body.sourceTargetPath) : true;
+  return Boolean(testFile && testFile.sourceSha256 === body.testSourceSha256 && sourceFile);
 }
 
 
@@ -87,6 +89,7 @@ export async function createGithubNativeRootCauseCacheKey(body) {
     testSourceSha256: body.testSourceSha256,
     testSummary: body.testSummary,
     failureOutputSha256: await sha256(body.failureOutput),
+    sourceTargetPath: body.sourceTargetPath || null,
     files: body.files.map(file => ({
       path: file.path, sourceSha256: file.sourceSha256,
       contentSha256: file.contentSha256, truncated: file.truncated
@@ -115,9 +118,9 @@ function validateAnalysis(value, body, fileMap) {
       !["source_defect", "test_defect", "environmental", "inconclusive"].includes(value.classification) ||
       typeof value.confidence !== "number" || value.confidence < 0 || value.confidence > 1 ||
       typeof value.summary !== "string" || value.summary.length < 12 || value.summary.length > 600 ||
-      !Array.isArray(value.causalChain) || value.causalChain.length < 1 || value.causalChain.length > 6 ||
+      !Array.isArray(value.causalChain) || value.causalChain.length < 1 || value.causalChain.length > 8 ||
       !value.causalChain.every(item => typeof item === "string" && item.length >= 8 && item.length <= 300) ||
-      !Array.isArray(value.candidateTargets) || value.candidateTargets.length > 4 ||
+      !Array.isArray(value.candidateTargets) || value.candidateTargets.length > 8 ||
       !Array.isArray(value.missingEvidence) || value.missingEvidence.length > 6 ||
       !value.missingEvidence.every(item => typeof item === "string" && item.length >= 4 && item.length <= 240) ||
       !["separate_source_verification_required", "manual_review", "no_repair"].includes(value.repairDisposition)) return false;
@@ -128,7 +131,7 @@ function validateAnalysis(value, body, fileMap) {
         typeof target.path !== "string" || target.path === body.testTargetPath ||
         TEST_PATH.test(target.path) || !isAllowedInspectionPath(target.path) ||
         typeof target.rationale !== "string" || target.rationale.length < 8 || target.rationale.length > 300 ||
-        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 8 ||
+        !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 12 ||
         !target.evidenceLines.every(line => Number.isSafeInteger(line) && line >= 1) ||
         seen.has(target.path)) return false;
     const supplied = fileMap.get(target.path);
@@ -162,12 +165,14 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
     "Perform a cross-file root-cause analysis of a test failure reproduced on one immutable repository SHA.",
     "Classify the cause as source_defect, test_defect, environmental, or inconclusive.",
     "Use only the supplied files and failure output. Do not invent paths, hashes, stack frames, or evidence.",
+    "If sourceTargetPath is supplied, inspect that exact same-SHA source file as a primary candidate and cite only its supplied lines when it supports the cause.",
     "Do not generate code, diffs, patches, or commit instructions. This analysis never authorizes repair.",
     "A source candidate must be a supplied non-test file and cite line numbers from its supplied excerpt.",
     "If the evidence does not establish a source defect, choose manual_review or no_repair.",
     "Return only the requested JSON schema.",
     JSON.stringify({
       baseSha: body.baseSha, failureCode: body.failureCode, failureClass: body.failureClass,
+      sourceTargetPath: body.sourceTargetPath || null,
       testTargetPath: body.testTargetPath, testSummary: body.testSummary,
       failureOutput: body.failureOutput, files: body.files.map(file => ({
         path: file.path, sourceSha256: file.sourceSha256,
@@ -179,7 +184,7 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
   try { generated = await runAI({ messages: [
     { role: "system", content: "You are a repository reliability analyst. Be conservative and evidence-bound." },
     { role: "user", content: prompt }
-  ], responseSchema: GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA, maxTokens: 1200, temperature: 0 }); }
+  ], responseSchema: GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA, maxTokens: 1800, temperature: 0 }); }
   catch { return fail("root_cause_analysis_provider_failed"); }
   if (!generated || generated.ok !== true || typeof generated.text !== "string") {
     return fail(/^[a-z0-9_]{1,80}$/.test(String(generated?.code || "")) ? generated.code : "root_cause_analysis_provider_failed");
@@ -191,6 +196,7 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
   return {
     ok: true, baseSha: body.baseSha, requestId: body.requestId,
     failureCode: body.failureCode, testTargetPath: body.testTargetPath,
+    ...(body.sourceTargetPath ? { sourceTargetPath: body.sourceTargetPath } : {}),
     testSourceSha256: body.testSourceSha256,
     analysis, sourceVerificationRequired: true, patchAuthorized: false
   };

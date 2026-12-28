@@ -1670,7 +1670,7 @@ test("root-cause analysis accepts only SHA-bound supplied files and never author
   const body = {
     baseSha: "a".repeat(40), requestId: "b".repeat(64),
     failureCode: "repository_tests_failed", testTargetPath: testPath,
-    testSourceSha256: digest(testContent), failureClass: "assertion",
+    testSourceSha256: digest(testContent), sourceTargetPath: sourcePath, failureClass: "assertion",
     testSummary: { total: 1, passed: 0, failed: 1 },
     failureOutput: "not ok 1 - works\\nAssertionError: expected true",
     files
@@ -1695,6 +1695,7 @@ test("root-cause analysis accepts only SHA-bound supplied files and never author
   assert.equal(result.ok, true);
   assert.equal(result.patchAuthorized, false);
   assert.equal(result.sourceVerificationRequired, true);
+  assert.equal(result.sourceTargetPath, sourcePath);
   assert.equal(result.analysis.candidateTargets[0].path, sourcePath);
 });
 
@@ -1826,6 +1827,14 @@ test("root-cause cache key is stable for the same immutable test evidence and ch
   }, body, first), false);
 });
 
+
+test("root-cause runner requires and includes an explicitly paired same-SHA source target", () => {
+  const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
+  assert.match(runner, /const sourceTargetPath = diagnostic\?\.sourceTargetPath/);
+  assert.match(runner, /exact_source_target_identity_unavailable/);
+  assert.match(runner, /files\.push\(sourceFile\)/);
+  assert.match(runner, /files\.length < 12/);
+});
 
 test("root-cause evidence excerpts preserve original source line numbers", () => {
   const runner = readFileSync("scripts/intelligence-github-native-root-cause-analysis-runner.mjs", "utf8");
