@@ -477,7 +477,7 @@ export function analyzeRecentGithubNativeFailures(records, {
         failureCode,
         failureObservedAt,
         ...(evidence.repairTargetPath ? { targetPath: evidence.repairTargetPath, targetKind: "source" } : {}),
-        ...(evidence.sourceCandidatePaths?.length ? { sourceCandidatePaths: evidence.sourceCandidatePaths } : {}),
+        ...(evidence.sourceCandidatePaths?.length ? { sourceCandidatePaths: evidence.sourceCandidatePaths, ...(evidence.sourceCandidatePathsTruncated ? { sourceCandidatePathsTruncated: evidence.sourceCandidatePathsTruncated } : {}) } : {}),
         ...(isTestTargetFailureCode(failureCode)
           ? (evidence.testTargetPath
             ? { testTargetPath: evidence.testTargetPath, testTargetKind: "test" } : {})

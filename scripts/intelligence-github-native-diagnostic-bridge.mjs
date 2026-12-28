@@ -151,7 +151,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     const task = createGithubNativeTask({
       id: "repair-failure-repro-" + runId,
       idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
-        createHash("sha256").update(JSON.stringify({ rootCauseKey, failureCode, testTargetPath, sourceTargetPath: sourceTargetPath || null, sourceCandidatePaths })).digest("hex").slice(0, 20),
+        createHash("sha256").update(JSON.stringify({ rootCauseKey, failureCode, testTargetPath, sourceTargetPath: sourceTargetPath || null, sourceCandidatePaths, sourceCandidatePathsTruncated: selectedTestFailure.sourceCandidatePathsTruncated || 0 })).digest("hex").slice(0, 20),
       title: "Reproduce exact-SHA historical test failure",
       objective: "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
       action_type: "diagnostic_finding_inspection",
@@ -164,11 +164,15 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
           baseSha, rootCauseKey, testTargetPath,
           ...(sourceTargetPath ? { sourceTargetPath } : {}),
           ...(sourceCandidatePaths.length ? { sourceCandidatePaths } : {}),
+          ...(Number.isSafeInteger(selectedTestFailure.sourceCandidatePathsTruncated) && selectedTestFailure.sourceCandidatePathsTruncated > 0
+            ? { sourceCandidatePathsTruncated: selectedTestFailure.sourceCandidatePathsTruncated } : {}),
           failureCodes: [failureCode]
         })).digest("hex"),
         testTargetPath,
         ...(sourceTargetPath ? { sourceTargetPath } : {}),
-        ...(sourceCandidatePaths.length ? { sourceCandidatePaths } : {})
+        ...(sourceCandidatePaths.length ? { sourceCandidatePaths } : {}),
+        ...(Number.isSafeInteger(selectedTestFailure.sourceCandidatePathsTruncated) && selectedTestFailure.sourceCandidatePathsTruncated > 0
+          ? { sourceCandidatePathsTruncated: selectedTestFailure.sourceCandidatePathsTruncated } : {})
       } },
       base_sha: baseSha,
       max_attempts: 1

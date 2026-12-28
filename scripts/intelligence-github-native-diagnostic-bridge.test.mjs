@@ -1047,6 +1047,7 @@ test("queues exact repair-test reproduction when stack evidence has ambiguous so
           targetPath: testTargetPath,
           targetKind: "test",
           sourceCandidatePaths: ["scripts/first.mjs", "scripts/second.mjs"],
+          sourceCandidatePathsTruncated: 2,
           severity: "medium"
         }]
       }]
@@ -1057,6 +1058,7 @@ test("queues exact repair-test reproduction when stack evidence has ambiguous so
     assert.equal(task.payload.diagnostic.testTargetPath, testTargetPath);
     assert.equal(task.payload.diagnostic.sourceTargetPath, undefined);
     assert.deepEqual(task.payload.diagnostic.sourceCandidatePaths, ["scripts/first.mjs", "scripts/second.mjs"]);
+    assert.equal(task.payload.diagnostic.sourceCandidatePathsTruncated, 2);
     assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_repair_tests_failed"]);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });

@@ -73,6 +73,9 @@ async function main() {
   const files = [testFile];
   const sourceTargetPath = diagnostic?.sourceTargetPath;
   const sourceCandidatePaths = Array.isArray(diagnostic?.sourceCandidatePaths) ? diagnostic.sourceCandidatePaths : [];
+  if (Number.isSafeInteger(diagnostic?.sourceCandidatePathsTruncated) && diagnostic.sourceCandidatePathsTruncated > 0) {
+    return skip("source_candidate_paths_truncated");
+  }
   if (sourceCandidatePaths.length > 8 || new Set(sourceCandidatePaths).size !== sourceCandidatePaths.length ||
       sourceCandidatePaths.some(path => typeof path !== "string" || path === testTargetPath || isTestPath(path) || !safeAbsolutePath(root, path))) {
     return skip("source_candidate_paths_invalid");
