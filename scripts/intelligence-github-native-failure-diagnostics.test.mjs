@@ -683,6 +683,33 @@ test("preserves multiple independent failure causes without exposing raw output"
   assert.equal(JSON.stringify(result).includes("private token"), false);
 });
 
+test("preserves validated stored multi-cause signatures when raw output is absent", () => {
+  const result = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "stored-multicause",
+      created_at: "2026-12-28T10:00:00.000Z",
+      scope: { test_target_path: "scripts/example.test.mjs" },
+      outcome: {
+        error: "isolated_repository_tests_not_verified_pass",
+        failure_evidence: {
+          failureClass: "environment_network",
+          failureClasses: [
+            "environment_network", "environment_http_gateway", "assertion"
+          ],
+          summary: { total: 2, passed: 0, failed: 2 },
+          stderrTail: "",
+          stdoutTail: ""
+        }
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
+
+  assert.equal(result.failures[0].failureClass, "environment_network");
+  assert.deepEqual(result.failures[0].isolatedTestFailure.failureClasses, [
+    "environment_network", "environment_http_gateway", "assertion"
+  ]);
+});
+
 test("does not silently discard recognized failures after the thirtieth failed check", () => {
   const result = analyzeRecentGithubNativeFailures([{
     mission: {
