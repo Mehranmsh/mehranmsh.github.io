@@ -239,3 +239,20 @@ test("groups D1 runtime failures by safe class without changing the repair failu
   assert.equal(groups[0].findingTargets[0].failureCode, "unclassified_repair_failure");
   assert.equal(groups[0].findingTargets[0].repairFailureClass, undefined);
 });
+
+ 
+test("preserves all 40 bounded source candidates in grouped diagnostic evidence", () => {
+  const sourceCandidatePaths = Array.from({ length: 40 }, (_, index) =>
+    "scripts/candidate-" + index + ".mjs");
+  const groups = groupDiagnosticFindings([{
+    code: "recent_github_native_mission_failure",
+    failureCode: "unclassified_test_failure",
+    testTargetPath: "scripts/runtime.test.mjs",
+    sourceCandidatePaths,
+    sourceCandidatePathsTruncated: 3,
+    severity: "high"
+  }]);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].findingTargets[0].sourceCandidatePaths, [...sourceCandidatePaths].sort());
+  assert.equal(groups[0].findingTargets[0].sourceCandidatePathsTruncated, 3);
+});
