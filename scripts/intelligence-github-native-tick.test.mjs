@@ -42,6 +42,21 @@ test("does not mark isolated GitHub-native quota paths as blocking legacy risks"
   assert.deepEqual(unguardedScheduler.map(item => item.code), [
     "legacy_worker_scheduled_handler_d1_dependency"
   ]);
+  const enabledLegacyScheduler = inspectLegacyIndependenceConfiguration({
+    vars: { MEHRAN_LEGACY_SCHEDULER_ENABLED: "true" },
+    triggers: { crons: ["*/5 * * * *"] }
+  }, {
+    referencesD1: true, schedulingDisabled: true, guardLine: 8137, firstD1Line: 8146,
+    d1CallSites: [{ operation: "prepare", line: 8172 }]
+  }, {
+    routineInferenceBlocked: true,
+    complexInferenceAllowed: true
+  });
+  assert.equal(enabledLegacyScheduler.length, 1);
+  assert.equal(enabledLegacyScheduler[0].configuredEnabled, true);
+  assert.equal(enabledLegacyScheduler[0].triggerConfiguredInWrangler, true);
+  assert.equal(enabledLegacyScheduler[0].triggerActivationUnknown, false);
+  assert.deepEqual(enabledLegacyScheduler[0].d1CallSites, [{ operation: "prepare", line: 8172 }]);
 });
 
 test("preserves legacy risk inspection as read-only evidence, never confirmed repair evidence", async () => {
