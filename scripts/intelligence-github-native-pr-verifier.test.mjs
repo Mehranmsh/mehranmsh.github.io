@@ -64,11 +64,14 @@ test("verifier runs isolated full-SHA tests and merges only after exact identity
   assert.match(verifier, /github\.rest\.pulls\.merge/);
   assert.match(verifier, /sha: expectedSha, merge_method: "squash"/);
 });
-test("bounded repair requires explicit main-branch confirmation and remains single-run, allowlisted, and verifier-gated", () => {
-  assert.doesNotMatch(dispatcher, /^\s*schedule:/m);
-  assert.doesNotMatch(dispatcher, /^\s*push:/m);
+test("bounded repair restores hourly and relevant-push automation while preserving guarded single-run execution", () => {
+  assert.match(dispatcher, /^\s*schedule:/m);
+  assert.match(dispatcher, /cron:\s*"47 \* \* \* \*"/);
+  assert.match(dispatcher, /^\s*push:/m);
+  assert.match(dispatcher, /branches:\s*\[main\]/);
+  assert.match(dispatcher, /paths:[\s\S]*scripts\/intelligence-github-native-\*\.mjs/);
   assert.match(dispatcher, /workflow_dispatch:[\s\S]*confirm_bounded_repair:[\s\S]*default: false/);
-  assert.ok(dispatcher.includes("if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true"));
+  assert.ok(dispatcher.includes("if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)"));
   assert.match(dispatcher, /concurrency:[\s\S]*group: mehran-intelligence-state-writer[\s\S]*cancel-in-progress: false/);
   assert.match(autonomy, /concurrency:[\s\S]*group: mehran-intelligence-diagnostic-repair[\s\S]*cancel-in-progress: false/);
   assert.match(dispatcher, /Drain all eligible repair missions and open verified PRs/);
