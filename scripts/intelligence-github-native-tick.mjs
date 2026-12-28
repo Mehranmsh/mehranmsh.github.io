@@ -312,6 +312,25 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
     const stage = [...stageTransitions].reverse().find(item => item.line <= line)?.stage || "unknown";
     return { stage, operation: sqlOperation, ...(table ? { table } : {}), line };
   });
+  const helperStart = source.indexOf("async function resolveIntelligenceAuthorizedTaskIds(");
+  const helperEndMarker = helperStart >= 0 ? source.indexOf("\n}\n", helperStart) : -1;
+  const helperSource = helperStart >= 0
+    ? source.slice(helperStart, helperEndMarker >= 0 ? helperEndMarker + 3 : source.length) : "";
+  const helperQueryMatches = [...helperSource.matchAll(callPattern)];
+  const helperIsConditional = /if\s*\(packageIds\.length\)/.test(helperSource);
+  const helperInvocations = [...routeSource.matchAll(/resolveIntelligenceAuthorizedTaskIds\s*\(\s*env\s*,\s*([a-zA-Z0-9_]+)/g)];
+  const transitiveD1CallSites = helperInvocations.flatMap(invocation => {
+    const invokedAtLine = source.slice(0, routeStart + invocation.index).split("\n").length;
+    const stage = [...stageTransitions].reverse().find(item => item.line <= invokedAtLine)?.stage || "unknown";
+    return helperQueryMatches.map(match => {
+      const sql = match[1].slice(1, -1);
+      const operation = /^\s*(SELECT|UPDATE|INSERT|DELETE|REPLACE)\b/i.exec(sql)?.[1]?.toLowerCase() || "unknown";
+      const table = /(?:FROM|UPDATE|INTO|JOIN)\s+([a-z_][a-z0-9_]*)/i.exec(sql)?.[1]?.toLowerCase() || null;
+      const definitionLine = source.slice(0, helperStart + match.index).split("\n").length;
+      return { helper: "resolveIntelligenceAuthorizedTaskIds", stage, operation, ...(table ? { table } : {}),
+        definitionLine, invokedAtLine, conditional: helperIsConditional };
+    });
+  });
   const firstD1Line = d1CallSites[0]?.line ?? null;
   const guardIndex = routeSource.indexOf('MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"');
   const classifierText = String(errorClassifierSource || "");
@@ -342,6 +361,8 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
     stageTransitions,
     ...(firstD1Line !== null ? { firstD1Line } : {}),
     d1CallSites,
+    transitiveD1CallSites,
+    potentialD1CallCount: d1CallSites.length + transitiveD1CallSites.length,
     errorClassification,
     retryPolicy
   };
