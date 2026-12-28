@@ -1056,6 +1056,7 @@ test("queues exact repair-test reproduction when stack evidence has ambiguous so
     assert.deepEqual(task.payload.paths, [testTargetPath]);
     assert.equal(task.payload.diagnostic.testTargetPath, testTargetPath);
     assert.equal(task.payload.diagnostic.sourceTargetPath, undefined);
+    assert.deepEqual(task.payload.diagnostic.sourceCandidatePaths, ["scripts/first.mjs", "scripts/second.mjs"]);
     assert.deepEqual(task.payload.diagnostic.failureCodes, ["isolated_repair_tests_failed"]);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
