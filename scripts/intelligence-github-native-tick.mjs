@@ -331,7 +331,8 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
         definitionLine, invokedAtLine, conditional: helperIsConditional };
     });
   });
-  const firstD1Line = d1CallSites[0]?.line ?? null;
+  const firstD1Line = d1CallSites[0]?.line ?? transitiveD1CallSites[0]?.definitionLine ?? null;
+  const firstD1InvocationLine = d1CallSites[0]?.line ?? transitiveD1CallSites[0]?.invokedAtLine ?? null;
   const guardIndex = routeSource.indexOf('MEHRAN_LEGACY_SCHEDULER_ENABLED !== "true"');
   const classifierText = String(errorClassifierSource || "");
   const retryText = String(d1RetrySource || "");
@@ -355,11 +356,12 @@ export function inspectWorkerTaskClaimD1Usage(workerSource = "", { errorClassifi
     method: "GET",
     routeOperation: "task_claim",
     routePresent: true,
-    referencesD1: d1CallSites.length > 0,
-    guardedByLegacySchedulerFlag: guardIndex >= 0 && (firstD1Line === null ||
-      source.slice(0, routeStart + guardIndex).split("\n").length < firstD1Line),
+    referencesD1: d1CallSites.length > 0 || transitiveD1CallSites.length > 0,
+    guardedByLegacySchedulerFlag: guardIndex >= 0 && (firstD1InvocationLine === null ||
+      source.slice(0, routeStart + guardIndex).split("\n").length < firstD1InvocationLine),
     stageTransitions,
     ...(firstD1Line !== null ? { firstD1Line } : {}),
+    ...(firstD1InvocationLine !== null ? { firstD1InvocationLine } : {}),
     d1CallSites,
     transitiveD1CallSites,
     potentialD1CallCount: d1CallSites.length + transitiveD1CallSites.length,
