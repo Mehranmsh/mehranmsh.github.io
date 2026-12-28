@@ -86,7 +86,7 @@ function noteScanReadError(onReadError, path, operation, error) {
 function safeReadJson(path) {
   try {
     const source = readFileSync(path, "utf8");
-    return /\\.jsonc$/i.test(path) ? parseJsoncSource(source) : JSON.parse(source);
+    return /\.jsonc$/i.test(path) ? parseJsoncSource(source) : JSON.parse(source);
   } catch { return null; }
 }
 function addFinding(findings, severity, code, detail, extra = {}) {
@@ -2000,7 +2000,7 @@ export function observeGithubNativeFindings(options = {}) {
   const workflow = existsSync(workflowPath) ? readFileSync(workflowPath, "utf8") : "";
   const workflowChecks = [];
   const workflowCheck = (name, passed, detail) => {
-    workflowChecks.push({ name, path: workflowPath, passed, detail: passed ? "ok" : detail });
+    workflowChecks.push({ name, passed, detail: passed ? "ok" : detail });
     if (!passed) addFinding(findings, "high", "github_native_workflow_invalid", name + ": " + detail, { evidencePath: workflowPath });
   };
   const diagnosticsOnlyWorkflow =
