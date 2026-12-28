@@ -1453,7 +1453,7 @@ test("classifies common repair failure families without exposing raw error messa
   assert.deepEqual(result.failures.map(item => item.repairFailureClass), cases.map(([, expected]) => expected));
   assert.deepEqual(result.failures[7].repairFailureContext, { stage: "recover_expired_max_attempts", operation: "task_claim" });
   assert.ok(result.failures[7].repairFailureClasses.includes("d1_internal_error"));
-  assert.deepEqual(result.failures[14].repairFailureContext, { stage: "recover_expired_max_attempts", operation: "task_claim" });
+  assert.deepEqual(result.failures[15].repairFailureContext, { stage: "recover_expired_max_attempts", operation: "task_claim" });
   assert.equal(JSON.stringify(result).includes("private"), false);
 });
 
