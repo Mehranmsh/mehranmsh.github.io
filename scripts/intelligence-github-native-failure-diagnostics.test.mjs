@@ -608,6 +608,7 @@ test("classifies infrastructure failures from isolated test output without expos
     ["Error: ECONNRESET private endpoint", "environment_network"],
     ["getaddrinfo ENOTFOUND private-registry", "environment_dns"],
     ["HTTP 429 Too Many Requests private quota", "environment_rate_limit"],
+    ["HTTP 503 Service Unavailable private gateway", "environment_rate_limit"],
     ["EACCES: permission denied, private workspace path", "environment_permission"],
     ["FATAL ERROR: JavaScript heap out of memory", "environment_resource"],
     ["Cannot connect to the Docker daemon at private socket", "environment_container"]

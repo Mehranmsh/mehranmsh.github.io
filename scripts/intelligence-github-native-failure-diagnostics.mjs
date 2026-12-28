@@ -148,7 +148,7 @@ function classifyIsolatedTestFailure(evidence, fallbackClass) {
   // This prevents transient runner/network/host faults from being treated as patchable code defects.
   if (/ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|fetch failed|network error|socket hang up|TLS handshake|CERT_HAS_EXPIRED/i.test(text)) return "environment_network";
   if (/ENOTFOUND|EAI_AGAIN|DNS lookup|temporary failure in name resolution/i.test(text)) return "environment_dns";
-  if (/HTTP\\s?(?:429|502|503|504)|rate.?limit|too many requests|secondary rate limit|API rate limit/i.test(text)) return "environment_rate_limit";
+  if (/HTTP\s?(?:429|502|503|504)|rate.?limit|too many requests|secondary rate limit|API rate limit/i.test(text)) return "environment_rate_limit";
   if (/EACCES|EPERM|permission denied|operation not permitted|read-only file system/i.test(text)) return "environment_permission";
   if (/out of memory|ENOMEM|heap out of memory|JavaScript heap|resource temporarily unavailable|no space left on device/i.test(text)) return "environment_resource";
   if (/docker daemon|cannot connect to the docker|container runtime|runner image .* unavailable|failed to start.*container/i.test(text)) return "environment_container";

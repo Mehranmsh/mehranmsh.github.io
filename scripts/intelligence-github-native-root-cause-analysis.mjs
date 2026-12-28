@@ -2,7 +2,7 @@ import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 
 const SHA40 = /^[a-f0-9]{40}$/;
 const SHA64 = /^[a-f0-9]{64}$/;
-const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/;
+const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py|ai-singer\/tests\/test_[A-Za-z0-9_]+\.py)$/;
 
 async function sha256(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -10,6 +10,10 @@ async function sha256(value) {
 }
 
 function fail(code) { return { ok: false, code }; }
+
+export function isSupportedGithubNativeRootCauseTestPath(value) {
+  return typeof value === "string" && TEST_PATH.test(value);
+}
 
 export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
   type: "object",
