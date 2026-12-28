@@ -32,6 +32,8 @@ export function classifyIsolatedTestFailureClasses(evidence, fallbackClass) {
     ["worker_runtime", /worker threw exception|worker runtime|script startup exceeded|workerd.*(?:crash|error)|uncaught exception in worker/i],
     ["platform_compatibility", /not supported on this platform|platform-specific|operation not supported|unsupported operating system|architecture mismatch/i],
     ["filesystem", /ENOENT|ENOTDIR|EISDIR|file not found|no such file or directory|path is a directory/i],
+    ["test_discovery", /no tests found|no tests to run|test files? not found|could not find.*test|collected 0 items/i],
+    ["test_framework", /jest.*not found|vitest.*not found|pytest.*not found|unknown option.*(?:jest|vitest|pytest)|test runner.*not installed/i],
     ["database", /SQLITE_ERROR|syntax error.*SQL|relation .* does not exist|no such table|constraint failed/i],
     ["process_crash", /SIGSEGV|SIGABRT|segmentation fault|process exited unexpectedly|fatal process error/i],
     ["build_toolchain", /ERR_OSSL_EVP_UNSUPPORTED|unsupported engine|node-gyp.*failed|compiler .* not found|fatal error:.*file not found|linker command failed/i],
