@@ -774,6 +774,37 @@ test("repository test failures use exact-test reproduction without source author
 }));
 
 
+test("live exact-test reproduction preserves simultaneous infrastructure and source failure classes", () => isolated(() => {
+  const testTargetPath = "scripts/mixed-cause-failure.test.mjs";
+  writeFileSync(testTargetPath, [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'test("reproduces mixed failure signals", () => {',
+    '  console.error("ECONNRESET HTTP 503 Service Unavailable");',
+    '  assert.equal(1, 2);',
+    '});'
+  ].join("\n"));
+  const rootCauseKey = "repair_test_verification";
+  const failureCodes = ["repository_tests_failed"];
+  const digest = createHash("sha256").update(JSON.stringify({
+    baseSha: sha, rootCauseKey, testTargetPath, failureCodes
+  })).digest("hex");
+  const task = makeTask({
+    action_type: "diagnostic_finding_inspection",
+    payload: { paths: [testTargetPath], diagnostic: {
+      rootCauseKey, findingCodes: ["recent_github_native_mission_failure"],
+      failureCodes, severity: "medium", digest, testTargetPath
+    }}
+  });
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "test_failure_reproduced");
+  assert.equal(result.evidence.verification.checks[0].failureClass, "environment_network");
+  assert.deepEqual(result.evidence.verification.checks[0].failureClasses, [
+    "environment_network", "environment_http_gateway", "assertion"
+  ]);
+}));
+
 test("diagnostic inspection confirms malformed JSONC but accepts valid JSONC syntax", () => isolated(() => {
   writeFileSync("scripts/settings.jsonc", '{ // allowed comment\n "enabled": true, }');
   const validTask = makeTask({ action_type: "diagnostic_finding_inspection", payload: {

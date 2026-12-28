@@ -14,6 +14,7 @@ import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
 import { persistRootCauseCandidateVerificationResult } from "./intelligence-github-native-risk-review.mjs";
 import { buildRootCauseFailureEvidence, evaluateRootCauseCausality } from "./intelligence-root-cause-causality.mjs";
 import { isTestTargetFailureCode } from "./intelligence-test-failure-policy.mjs";
+import { classifyIsolatedTestFailureClasses } from "./intelligence-test-failure-classifier.mjs";
 import {
   claimNextGithubNativeTask, completeGithubNativeTask, failGithubNativeTask,
   recoverExpiredGithubNativeTaskLeases, githubNativeTaskQueueSummary,
@@ -165,11 +166,11 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
     const summary = label => new RegExp("^(?:#|ℹ) " + label + " (\\d+)$", "m");
     total = number(summary("tests")); passed = number(summary("pass")); failed = number(summary("fail"));
   }
-  const failureClass = isPythonTest
+  const fallbackFailureClass = isPythonTest
     ? /ModuleNotFoundError|ImportError/.test(output) ? "module_import"
       : /SyntaxError|IndentationError|TabError/.test(output) ? "syntax"
       : /AssertionError/.test(output) ? "assertion"
-      : /TypeError/.test(output) ? "type_error"
+      : /TypeError/i.test(output) ? "type_error"
       : timedOut ? "timeout" : failed > 0 ? "test_failure_unclassified" : "none"
     : /does not provide an export named|has no exported member|not exported by/i.test(output) ? "module_export_mismatch"
       : /ERR_MODULE_NOT_FOUND|Cannot find module|Cannot resolve package/i.test(output) ? "module_resolution"
@@ -179,6 +180,10 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
       : /TypeError/i.test(output) ? "type_error"
       : /ReferenceError/i.test(output) ? "reference_error"
       : timedOut ? "timeout" : failed > 0 ? "test_failure_unclassified" : "none";
+  const failureClasses = status === "not_reproduced"
+    ? ["none"]
+    : classifyIsolatedTestFailureClasses({ stderrTail: output }, fallbackFailureClass);
+  const failureClass = failureClasses[0] || fallbackFailureClass;
   const safeOutput = output.slice(-6000)
     .replace(/(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[redacted]")
     .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
@@ -189,7 +194,7 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   const status = result.status === 0 && !result.error && total > 0 ? "not_reproduced"
     : !timedOut && !spawnFailed && result.status === 1 && total > 0 && failed > 0 ? "test_failure_reproduced" : "inconclusive";
   const check = { path: testTargetPath, exitCode: Number.isInteger(result.status) ? result.status : null,
-    timedOut, total, passed, failed, failureClass,
+    timedOut, total, passed, failed, failureClass, failureClasses,
     runnerError: timedOut ? "timeout" : spawnFailed ? "runner_error" : null,
     ...(status === "test_failure_reproduced" ? {
       outputExcerpt: safeOutput,
