@@ -195,3 +195,19 @@ test("preserves exact mission failure timestamps on grouped test targets", () =>
   }]);
   assert.equal(grouped[0].findingTargets[0].failureObservedAt, "2026-12-27T02:00:00.000Z");
 });
+
+
+test("preserves evidence-only paths without promoting them to repair targets", () => {
+  const groups = groupDiagnosticFindings([
+    { code: "workflow_yaml_invalid", severity: "high", evidencePath: ".github/workflows/runner.yml" },
+    { code: "repository_scan_incomplete", severity: "high", evidencePaths: ["src/blocked.tsx", "scripts/unreadable.mjs", "../escape.mjs", "/absolute.mjs"] }
+  ]);
+  const workflow = groups.find(group => group.rootCauseKey === "workflow_configuration");
+  const coverage = groups.find(group => group.rootCauseKey === "repository_scan_coverage");
+  assert.deepEqual(workflow.evidencePaths, [".github/workflows/runner.yml"]);
+  assert.deepEqual(workflow.affectedTargets, []);
+  assert.equal(workflow.findingTargets, undefined);
+  assert.deepEqual(coverage.evidencePaths, ["scripts/unreadable.mjs", "src/blocked.tsx"]);
+  assert.deepEqual(coverage.affectedTargets, []);
+  assert.equal(coverage.findingTargets, undefined);
+});
