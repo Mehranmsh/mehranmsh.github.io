@@ -226,6 +226,8 @@ test("groups D1 runtime failures by safe class without changing the repair failu
     code: "recent_github_native_mission_failure",
     failureCode: "unclassified_repair_failure",
     repairFailureClass: "d1_internal_error",
+    repairFailureClasses: ["d1_internal_error"],
+    repairFailureContext: { stage: "recover_expired_max_attempts", operation: "task_claim" },
     severity: "medium",
     targetPath: "scripts/intelligence-github-native-task-queue.mjs"
   }]);
@@ -233,6 +235,7 @@ test("groups D1 runtime failures by safe class without changing the repair failu
   assert.equal(groups[0].rootCauseKey, "d1_runtime");
   assert.deepEqual(groups[0].failureCodes, ["unclassified_repair_failure"]);
   assert.deepEqual(groups[0].repairFailureClasses, ["d1_internal_error"]);
+  assert.deepEqual(groups[0].repairFailureContexts, [{ stage: "recover_expired_max_attempts", operation: "task_claim" }]);
   assert.equal(groups[0].findingTargets[0].failureCode, "unclassified_repair_failure");
   assert.equal(groups[0].findingTargets[0].repairFailureClass, undefined);
 });
