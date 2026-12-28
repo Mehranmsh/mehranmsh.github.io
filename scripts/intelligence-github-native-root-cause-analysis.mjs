@@ -27,7 +27,7 @@ export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
     summary: { type: "string", minLength: 12, maxLength: 600 },
     causalChain: { type: "array", minItems: 1, maxItems: 16, items: { type: "string", minLength: 8, maxLength: 300 } },
     candidateTargets: {
-      type: "array", maxItems: 24,
+      type: "array", maxItems: 40,
       items: {
         type: "object", additionalProperties: false,
         required: ["path", "sourceSha256", "rationale", "evidenceLines"],
@@ -62,7 +62,7 @@ function validateBody(body) {
       !Number.isSafeInteger(body.testSummary.passed) || body.testSummary.passed < 0 ||
       body.testSummary.failed + body.testSummary.passed !== body.testSummary.total ||
       typeof body.failureOutput !== "string" || body.failureOutput.length > 6000 ||
-      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 40) return false;
+      !Array.isArray(body.files) || body.files.length < 1 || body.files.length > 41) return false;
   const paths = new Set();
   let totalContent = 0;
   let testFile = null;
@@ -129,7 +129,7 @@ function validateAnalysis(value, body, fileMap) {
       typeof value.summary !== "string" || value.summary.length < 12 || value.summary.length > 600 ||
       !Array.isArray(value.causalChain) || value.causalChain.length < 1 || value.causalChain.length > 16 ||
       !value.causalChain.every(item => typeof item === "string" && item.length >= 8 && item.length <= 300) ||
-      !Array.isArray(value.candidateTargets) || value.candidateTargets.length > 24 ||
+      !Array.isArray(value.candidateTargets) || value.candidateTargets.length > 40 ||
       !Array.isArray(value.missingEvidence) || value.missingEvidence.length > 16 ||
       !value.missingEvidence.every(item => typeof item === "string" && item.length >= 4 && item.length <= 240) ||
       !["separate_source_verification_required", "manual_review", "no_repair"].includes(value.repairDisposition)) return false;
