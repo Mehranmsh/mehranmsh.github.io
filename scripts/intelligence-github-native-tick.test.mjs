@@ -2283,10 +2283,14 @@ test("task-claim D1 inventory preserves stage, SQL operation, table, and line wi
     '  diagnosticStage = "recover_expired_max_attempts_update";',
     '  await runIntelligenceD1OperationWithRetry(() => env.DB.prepare("UPDATE intelligence_tasks SET status=\'blocked\' WHERE id=?").bind("id").run());',
     "} catch (err) {",
+    '  console.error("INTELLIGENCE_TASK_NEXT_FAILURE", { message: String(err?.message || err).slice(0, 300) });',
     '  diagnosticStage = "unknown";',
     "}"
   ].join("\n");
-  const result = inspectWorkerTaskClaimD1Usage(source);
+  const result = inspectWorkerTaskClaimD1Usage(source, {
+    errorClassifierSource: 'if (code === "d1_internal_error") return "d1_internal_error";',
+    d1RetrySource: 'const DEFAULT_MAX_ATTEMPTS = 3; if (/daily row read limit/i.test(message)) return false; return code === "d1_internal_error"; const attempts = Math.min(4, maxAttempts); await sleep(100 * attempt);'
+  });
   assert.equal(result.routePresent, true);
   assert.equal(result.referencesD1, true);
   assert.equal(result.routeOperation, "task_claim");
@@ -2298,4 +2302,16 @@ test("task-claim D1 inventory preserves stage, SQL operation, table, and line wi
   ]);
   assert.equal(JSON.stringify(result).includes("SELECT id"), false);
   assert.equal(JSON.stringify(result).includes("UPDATE intelligence_tasks"), false);
+  assert.deepEqual(result.errorClassification, {
+    d1InternalErrorMapped: true,
+    logsErrorMessage: true,
+    errorLogMessageCap: 300
+  });
+  assert.deepEqual(result.retryPolicy, {
+    defaultMaxAttempts: 3,
+    maxAllowedAttempts: 4,
+    retriesD1InternalError: true,
+    dailyReadLimitNonRetryable: true,
+    baseDelayMs: 100
+  });
 });
