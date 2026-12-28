@@ -197,6 +197,27 @@ test("preserves exact mission failure timestamps on grouped test targets", () =>
 });
 
 
+test("groups generic migration failures separately from D1 schema failures", () => {
+  const groups = groupDiagnosticFindings([
+    {
+      code: "recent_github_native_mission_failure",
+      failureCode: "unclassified_repair_failure",
+      repairFailureClass: "migration_failure",
+      repairFailureClasses: ["migration_failure"],
+      severity: "medium"
+    },
+    {
+      code: "recent_github_native_mission_failure",
+      failureCode: "unclassified_repair_failure",
+      repairFailureClass: "d1_schema_mismatch",
+      repairFailureClasses: ["d1_schema_mismatch"],
+      severity: "medium"
+    }
+  ]);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.map(group => group.rootCauseKey).sort(), ["d1_runtime", "migration"]);
+});
+
 test("preserves evidence-only paths without promoting them to repair targets", () => {
   const groups = groupDiagnosticFindings([
     { code: "workflow_yaml_invalid", severity: "high", evidencePath: ".github/workflows/runner.yml" },
