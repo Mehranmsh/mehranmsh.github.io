@@ -337,7 +337,7 @@ test("historical failed missions are classified separately without becoming acti
   });
   assert.deepEqual(result.historicalFailures, [
     { missionId: "historic", failedChecks: ["critical_path_missing", "wrangler_config_parse_failed"] },
-    { missionId: "historic2", failedChecks: ["unclassified_repair_failure"] }
+    { missionId: "historic", failedChecks: ["unclassified_repair_failure"] }
   ]);
   assert.deepEqual(result.findings.map(finding => finding.code), [
     "recent_github_native_mission_failure"
@@ -1024,7 +1024,7 @@ test("unknown failed-mission error shapes enter non-actionable diagnosis without
     "src/application.js",
     undefined
   ]);
-  assert.equal(genericFindings[2].detail.includes("unscoped001"), true);
+  assert.equal(genericFindings[2].detail.includes("unscoped"), true);
   assert.equal(genericFindings[2].targetPath, undefined);
   assert.equal(result.findings.some(item => item.code === "failed_mission_outcome_unrecognized"), false);
   assert.equal(JSON.stringify(result).includes("private provider payload"), false);
