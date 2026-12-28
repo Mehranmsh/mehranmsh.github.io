@@ -123,7 +123,7 @@ test("failure evidence recognizes allowlisted root-level Worker stack frames", (
       "  error: AssertionError: failed",
       "      at run (worker.js:120:8)",
       "      at sample (instrument-sampler.js:33:4)"
-    ].join("\\n"),
+    ].join("\n"),
     failureClass: "assertion", total: 1, failed: 1, root
   });
   assert.equal(validateRootCauseFailureEvidence(result), true);
