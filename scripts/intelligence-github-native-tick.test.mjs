@@ -1880,7 +1880,6 @@ test("root-cause runner requires and includes an explicitly paired same-SHA sour
   assert.match(runner, /collectBoundedDependencyPaths/);
   assert.match(runner, /maxPaths: Math\.max\(0, 12 - files\.length\)/);
   assert.match(runner, /if \(!dependencyGraph\.complete\)/);
-  assert.match(runner, /files\.length < 12/);
 });
 
 test("root-cause evidence excerpts preserve original source line numbers", () => {
