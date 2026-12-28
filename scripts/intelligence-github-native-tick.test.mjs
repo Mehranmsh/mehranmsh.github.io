@@ -2316,3 +2316,57 @@ test("task-claim D1 inventory preserves stage, SQL operation, table, and line wi
     baseDelayMs: 100
   });
 });
+
+
+test("workflow routing distinguishes manual legacy D1 runner from manual D1-free GitHub-native path", async () => {
+  const { inspectAutonomyWorkflowRouting } = await import("./intelligence-github-native-tick.mjs");
+  const legacy = [
+    "name: Legacy runner",
+    "on:",
+    "  workflow_dispatch:",
+    "    inputs:",
+    "      run:",
+    "        required: true",
+    "permissions:",
+    "  contents: read",
+    "jobs:",
+    "  run:",
+    "    steps:",
+    "      - name: Claim",
+    "        if: github.event_name == 'schedule' || github.event_name == 'push'",
+    '        run: curl "$WORKER_URL/agent/v1/tasks/next?mode=deterministic"',
+    '      - run: curl "$WORKER_URL/agent/v1/tasks/next?mode=patch-proposals-only"',
+    '      - run: curl "$WORKER_URL/agent/v1/tasks/next?mode=deterministic-repair-proposals"',
+    '      - run: echo "d1_connectivity_probe"'
+  ].join("\n");
+  const native = [
+    "name: GitHub-native runner",
+    "# No Cloudflare D1 required for this path.",
+    "# Automatic schedule and push execution are paused until diagnosis and repair expansion is complete.",
+    "on:",
+    "  workflow_dispatch:",
+    "    inputs:",
+    "      confirm_autonomy_cycle:",
+    "        required: true",
+    "permissions:",
+    "  contents: write",
+    "jobs:",
+    "  run:",
+    "    steps:",
+    "      - name: Verify GitHub-native AI and D1 isolation"
+  ].join("\n");
+  const result = inspectAutonomyWorkflowRouting(legacy, native);
+  assert.equal(result.legacyRunner.manualOnly, true);
+  assert.equal(result.legacyRunner.usesD1TaskClaim, true);
+  assert.equal(result.legacyRunner.schedulePushStepConditionUnreachable, true);
+  assert.deepEqual(result.legacyRunner.taskClaimModes, [
+    "deterministic", "patch-proposals-only", "deterministic-repair-proposals"
+  ]);
+  assert.equal(result.legacyRunner.hasD1ConnectivityProbeOnFailure, true);
+  assert.equal(result.githubNative.manualOnly, true);
+  assert.equal(result.githubNative.d1FreeDeclared, true);
+  assert.equal(result.githubNative.confirmationRequired, true);
+  assert.equal(result.githubNative.automaticSchedulePushPaused, true);
+  assert.equal(result.automaticD1FreeRouteEnabled, false);
+  assert.equal(result.routingGap, true);
+});
