@@ -129,6 +129,22 @@ test("root-cause evidence retains expanded HTTP service and resource failure lin
   assert.match(result.signatureSha256, /^[a-f0-9]{64}$/);
 });
 
+test("failure evidence extracts TypeScript and expanded-root stack frames", () => {
+  const result = buildRootCauseFailureEvidence({
+    output: [
+      "not ok 1 - typed component failure",
+      "  error: AssertionError: failed",
+      "      at render (/workspace/repo/lib/view.tsx:19:7)",
+      "      at load (/workspace/repo/api/adapter.ts:31:4)"
+    ].join("\\n"),
+    failureClass: "assertion", total: 1, failed: 1, root
+  });
+  assert.equal(validateRootCauseFailureEvidence(result), true);
+  assert.ok(result.frames.some(frame => frame.path === "lib/view.tsx" && frame.line === 19));
+  assert.ok(result.frames.some(frame => frame.path === "api/adapter.ts" && frame.line === 31));
+});
+
+
 test("failure evidence stores a stable signature and normalized repository stack frames", () => {
   const result = evidence();
   assert.equal(validateRootCauseFailureEvidence(result), true);
