@@ -52,6 +52,16 @@ test("flags computed and composed dynamic imports as unresolved evidence", () =>
   ].join("\n")), false);
 });
 
+
+test("fails closed on aliased CommonJS require and require.resolve calls", () => {
+  assert.equal(hasUnresolvedDynamicJavaScriptImports([
+    "const load = require;",
+    'load("./modules/static.mjs");',
+    "const resolveModule = require.resolve;",
+    'resolveModule("./modules/other.mjs");'
+  ].join("\n")), true);
+});
+
 test("rejects traversal and non-relative package specifiers", () => {
   const root = mkdtempSync(resolve(tmpdir(), "mehran-js-import-boundary-"));
   try {

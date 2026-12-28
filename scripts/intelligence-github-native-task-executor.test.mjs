@@ -11,6 +11,7 @@ import { extractInlineHtmlScripts, resolveConfirmedGithubNativeDiagnostic } from
 import { buildGithubNativeSelfRepairMission } from "./intelligence-github-native-queue.mjs";
 import { isBoundedGithubNativeRepairMission } from "./intelligence-github-native-repair-runner.mjs";
 import { buildRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { classifyIsolatedTestFailureClasses } from "./intelligence-test-failure-classifier.mjs";
 
 const sha = "a".repeat(40);
 const pythonRuntimeAvailable = spawnSync("python3", ["--version"], { encoding: "utf8" }).status === 0;
@@ -39,6 +40,30 @@ function makeTask(overrides = {}) {
     base_sha: sha, ...overrides
   });
 }
+
+
+test("failure classifier covers common HTTP, DNS, timeout, container, module, and framework failures", () => {
+  const cases = [
+    ["HTTP 500 Internal Server Error", "environment_http_gateway"],
+    ["HTTP 403 Forbidden", "environment_permission"],
+    ["statusCode=503", "environment_http_gateway"],
+    ["ETIMEDOUT while fetching package", "environment_network"],
+    ["ERR_NAME_NOT_RESOLVED", "environment_dns"],
+    ["OCI runtime create failed", "environment_container"],
+    ["ERR_PACKAGE_PATH_NOT_EXPORTED", "module_export_mismatch"],
+    ["ERR_PACKAGE_IMPORT_NOT_DEFINED", "module_export_mismatch"],
+    ["Cannot find package example", "module_resolution"],
+    ["NameError: name pytest is not defined", "test_framework_import_missing"],
+    ["deadline exceeded while running test", "timeout"],
+    ["Unexpected end of input", "syntax"]
+  ];
+  for (const [evidence, expectedClass] of cases) {
+    assert.ok(
+      classifyIsolatedTestFailureClasses({ stderrTail: evidence }).includes(expectedClass),
+      evidence
+    );
+  }
+});
 
 test("executor inspects only allowlisted source and returns SHA-bound evidence", () => isolated(() => {
   const result = executeGithubNativeTask(makeTask());
