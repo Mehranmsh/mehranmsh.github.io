@@ -114,7 +114,10 @@ test("root-cause evidence retains expanded HTTP service and resource failure lin
     "HTTP 501 service unavailable",
     "HTTP 505 upstream error",
     "HTTP 507 resource temporarily unavailable",
-    "pypi package registry timeout"
+    "pypi package registry timeout",
+    "data integrity checksum mismatch",
+    "schema validation failed: unexpected field",
+    "vitest not found in workspace"
   ];
   const result = buildRootCauseFailureEvidence({
     output: signals.join("\\n"),
