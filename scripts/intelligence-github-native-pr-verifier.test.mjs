@@ -64,20 +64,17 @@ test("verifier runs isolated full-SHA tests and merges only after exact identity
   assert.match(verifier, /github\.rest\.pulls\.merge/);
   assert.match(verifier, /sha: expectedSha, merge_method: "squash"/);
 });
-test("bounded repair restores hourly and relevant-push automation while preserving guarded single-run execution", () => {
-  assert.match(dispatcher, /^\s*schedule:/m);
-  assert.match(dispatcher, /cron:\s*"47 \* \* \* \*"/);
-  assert.match(dispatcher, /^\s*push:/m);
-  assert.match(dispatcher, /branches:\s*\[main\]/);
-  assert.match(dispatcher, /paths:[\s\S]*scripts\/intelligence-github-native-\*\.mjs/);
-  assert.match(dispatcher, /workflow_dispatch:[\s\S]*confirm_bounded_repair:[\s\S]*default: false/);
-  assert.ok(dispatcher.includes("if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)"));
+test("bounded production repair remains paused pending subsystem completion and requires explicit manual confirmation", () => {
+  assert.doesNotMatch(dispatcher, /^\s*schedule:/m);
+  assert.doesNotMatch(dispatcher, /^\s*push:/m);
+  assert.match(dispatcher, /workflow_dispatch:[\s\S]*confirm_bounded_repair:[\s\S]*required: true[\s\S]*default: false/);
+  assert.ok(dispatcher.includes("if: github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true"));
   assert.match(dispatcher, /concurrency:[\s\S]*group: mehran-intelligence-state-writer[\s\S]*cancel-in-progress: false/);
   assert.match(autonomy, /concurrency:[\s\S]*group: mehran-intelligence-diagnostic-repair[\s\S]*cancel-in-progress: false/);
   assert.match(dispatcher, /Drain all eligible repair missions and open verified PRs/);
   assert.ok(dispatcher.includes("gh workflow run intelligence-github-native-pr-verifier.yml"));
   assert.match(dispatcher, /MEHRAN_GITHUB_NATIVE_AUTO_MERGE_ENABLED: "false"/);
-});
+});;
 
 test("bounded repair dispatches the verifier from durable checkpoint SHA, not a mutable PR head", () => {
   assert.match(dispatcher, /actions: write/);
