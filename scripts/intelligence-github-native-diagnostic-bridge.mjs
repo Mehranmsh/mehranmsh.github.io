@@ -38,19 +38,24 @@ function diagnosticTargetCode(item) {
  * the output ordering changes so its exact stored result is consumed first.
  */
 export function prioritizeCompletedTriageTask(result = {}) {
-  const triageId = result.repair_failure_triage_task_id;
-  if (typeof triageId !== "string" || result.repair_failure_triage_status !== "completed") {
-    return result;
-  }
   const taskIds = Array.isArray(result.task_ids) ? result.task_ids : [];
   const statuses = Array.isArray(result.statuses) ? result.statuses : [];
+  const triageIds = Array.isArray(result.repair_failure_triage_task_ids)
+    ? result.repair_failure_triage_task_ids
+    : (typeof result.repair_failure_triage_task_id === "string" ? [result.repair_failure_triage_task_id] : []);
+  const completedTriageIds = triageIds.filter(id => {
+    const index = taskIds.indexOf(id);
+    return index >= 0 && statuses[index] === "completed";
+  });
+  if (!completedTriageIds.length) return result;
+  const completedSet = new Set(completedTriageIds);
   const remaining = taskIds
     .map((id, index) => ({ id, status: statuses[index] }))
-    .filter(task => typeof task.id === "string" && task.id !== triageId);
+    .filter(task => typeof task.id === "string" && !completedSet.has(task.id));
   return {
     ...result,
-    task_ids: [triageId, ...remaining.map(task => task.id)],
-    statuses: ["completed", ...remaining.map(task => task.status)]
+    task_ids: [...completedTriageIds, ...remaining.map(task => task.id)],
+    statuses: [...completedTriageIds.map(() => "completed"), ...remaining.map(task => task.status)]
   };
 }
 
@@ -110,6 +115,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     latestFailureTime(b) - latestFailureTime(a) ||
     a.rootCauseKey.localeCompare(b.rootCauseKey));
   let repairFailureTriage = null;
+  const repairFailureTriages = [];
   for (const repairFailureCandidate of repairFailureCandidates) {
     // The resolver accepts one canonical root-cause identity for this staged
     // lane; clustering labels must not make an otherwise valid reproduction
@@ -121,8 +127,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
           (repairFailureCandidate.failureCodes.length === 1 &&
             isExactTestFailureCode(repairFailureCandidate.failureCodes[0]))))
       .filter(item => typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        (/^scripts\/.+\.test\.(?:mjs|js|cjs|ts)$/.test(item.targetPath) ||
-          /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
+        (/^scripts\\/.+\\.test\\.(?:mjs|js|cjs|ts)$/.test(item.targetPath) ||
+          /^(?:ai-singer|engine|scripts)\\/test_[A-Za-z0-9_]+\\.py$/.test(item.targetPath)));
     const selectedTestFailure = testFailureTargets.length
       ? [...testFailureTargets].sort((a, b) =>
           (Date.parse(b.failureObservedAt || "") || 0) -
@@ -135,8 +141,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       (repairFailureCandidate.failureCodes.length === 1 ? repairFailureCandidate.failureCodes[0] : "");
     const sourceCandidatePaths = [...new Set((Array.isArray(selectedTestFailure.sourceCandidatePaths) ? selectedTestFailure.sourceCandidatePaths : [])
       .filter(path => typeof path === "string" && isQueueInspectionPath(path) &&
-        /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(path) && !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(path) &&
-        !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path)))].sort().slice(0, 40);
+        /\\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(path) && !/\\.test\\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(path) &&
+        !/(?:^|\\/)test_[A-Za-z0-9_]+\\.py$/.test(path)))].sort().slice(0, 240);
     const sourceTargetPath = ["isolated_repair_tests_failed", "unclassified_test_failure"].includes(failureCode)
       ? repairFailureCandidate.findingTargets.find(item =>
           item?.targetKind === "source" &&
@@ -144,46 +150,65 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
             (repairFailureCandidate.failureCodes.length === 1 &&
               repairFailureCandidate.failureCodes[0] === failureCode)) &&
           typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-          /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(item.targetPath) &&
-          !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) &&
-          !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))?.targetPath
+          /\\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(item.targetPath) &&
+          !/\\.test\\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) &&
+          !/(?:^|\\/)test_[A-Za-z0-9_]+\\.py$/.test(item.targetPath))?.targetPath
       : undefined;
-    const task = createGithubNativeTask({
-      id: "repair-failure-repro-" + runId,
-      idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
-        createHash("sha256").update(JSON.stringify({ rootCauseKey, failureCode, testTargetPath, sourceTargetPath: sourceTargetPath || null, sourceCandidatePaths, sourceCandidatePathsTruncated: selectedTestFailure.sourceCandidatePathsTruncated || 0 })).digest("hex").slice(0, 20),
-      title: "Reproduce exact-SHA historical test failure",
-      objective: "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
-      action_type: "diagnostic_finding_inspection",
-      payload: { paths: [testTargetPath], diagnostic: {
-        rootCauseKey,
-        failureCodes: [failureCode],
-        findingCodes: ["recent_github_native_mission_failure"],
-        severity: "medium",
-        digest: createHash("sha256").update(JSON.stringify({
-          baseSha, rootCauseKey, testTargetPath,
+    const sourceCandidateBatches = sourceCandidatePaths.length
+      ? Array.from({ length: Math.ceil(sourceCandidatePaths.length / 40) }, (_, index) =>
+          sourceCandidatePaths.slice(index * 40, index * 40 + 40))
+      : [[]];
+    const candidateResults = [];
+    for (let batchIndex = 0; batchIndex < sourceCandidateBatches.length; batchIndex += 1) {
+      const batchPaths = sourceCandidateBatches[batchIndex];
+      const truncated = Number.isSafeInteger(selectedTestFailure.sourceCandidatePathsTruncated) &&
+        selectedTestFailure.sourceCandidatePathsTruncated > 0
+        ? selectedTestFailure.sourceCandidatePathsTruncated : 0;
+      const taskId = sourceCandidateBatches.length === 1
+        ? "repair-failure-repro-" + runId
+        : "repair-failure-repro-" + runId + "-b" + (batchIndex + 1);
+      const identity = {
+        rootCauseKey, failureCode, testTargetPath,
+        sourceTargetPath: sourceTargetPath || null,
+        sourceCandidatePaths: batchPaths,
+        sourceCandidatePathsTruncated: truncated
+      };
+      const task = createGithubNativeTask({
+        id: taskId,
+        idempotency_key: "repair-failure-reproduction:" + baseSha + ":" +
+          createHash("sha256").update(JSON.stringify(identity)).digest("hex").slice(0, 20),
+        title: sourceCandidateBatches.length > 1
+          ? "Reproduce exact-SHA test failure; inspect source batch " + (batchIndex + 1) + " of " + sourceCandidateBatches.length
+          : "Reproduce exact-SHA historical test failure",
+        objective: "Run only the exact allowlisted failing test file read-only at the diagnostic base SHA; preserve the distinction between repository-suite and isolated-repair failures.",
+        action_type: "diagnostic_finding_inspection",
+        payload: { paths: [testTargetPath], diagnostic: {
+          rootCauseKey,
+          failureCodes: [failureCode],
+          findingCodes: ["recent_github_native_mission_failure"],
+          severity: "medium",
+          digest: createHash("sha256").update(JSON.stringify({
+            baseSha, ...identity
+          })).digest("hex"),
+          testTargetPath,
           ...(sourceTargetPath ? { sourceTargetPath } : {}),
-          ...(sourceCandidatePaths.length ? { sourceCandidatePaths } : {}),
-          ...(Number.isSafeInteger(selectedTestFailure.sourceCandidatePathsTruncated) && selectedTestFailure.sourceCandidatePathsTruncated > 0
-            ? { sourceCandidatePathsTruncated: selectedTestFailure.sourceCandidatePathsTruncated } : {}),
-          failureCodes: [failureCode]
-        })).digest("hex"),
-        testTargetPath,
-        ...(sourceTargetPath ? { sourceTargetPath } : {}),
-        ...(sourceCandidatePaths.length ? { sourceCandidatePaths } : {}),
-        ...(Number.isSafeInteger(selectedTestFailure.sourceCandidatePathsTruncated) && selectedTestFailure.sourceCandidatePathsTruncated > 0
-          ? { sourceCandidatePathsTruncated: selectedTestFailure.sourceCandidatePathsTruncated } : {})
-      } },
-      base_sha: baseSha,
-      max_attempts: 1
-    });
-    const result = enqueueGithubNativeTask(task);
-    if (result.created) {
-      repairFailureTriage = result;
-      break;
+          ...(batchPaths.length ? { sourceCandidatePaths: batchPaths } : {}),
+          ...(truncated ? { sourceCandidatePathsTruncated: truncated } : {})
+        } },
+        base_sha: baseSha,
+        max_attempts: 1
+      });
+      const result = enqueueGithubNativeTask(task);
+      candidateResults.push(result);
+      repairFailureTriages.push(result);
+      if (!repairFailureTriage || (result.created && !repairFailureTriage.created)) {
+        repairFailureTriage = result;
+      }
+      if (!result.created && !result.duplicate) break;
     }
-    if (!repairFailureTriage) repairFailureTriage = result;
-    if (!result.duplicate) break;
+    if (candidateResults.some(result => result.created)) break;
+    if (candidateResults.length && candidateResults.every(result => result.duplicate)) continue;
+    if (candidateResults.length) break;
   }
   const deterministicCodes = new Set([
     "standalone_debugger_statement", "single_trailing_whitespace_line",
@@ -308,10 +333,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     operational_risk_tasks_queued: riskResults.filter(result => result.created).length,
     operational_risk_task_ids: riskResults.map(result => result.taskId),
     operational_risk_statuses: riskResults.map(result => result.status),
-    repair_failure_triage_queued: Boolean(repairFailureTriage?.created),
-    repair_failure_triage_duplicate: Boolean(repairFailureTriage?.duplicate),
+    repair_failure_triage_queued: repairFailureTriages.some(result => result.created),
+    repair_failure_triage_duplicate: repairFailureTriages.length > 0 && repairFailureTriages.every(result => result.duplicate),
     repair_failure_triage_task_id: repairFailureTriage?.taskId || null,
-    repair_failure_triage_status: repairFailureTriage?.status || null
+    repair_failure_triage_status: repairFailureTriage?.status || null,
+    repair_failure_triage_task_ids: repairFailureTriages.map(result => result.taskId).filter(Boolean),
+    repair_failure_triage_statuses: repairFailureTriages.map(result => result.status)
   };
   const rawFindingCodes = [...new Set((candidate.findingCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
   const failureCodes = [...new Set((candidate.failureCodes || []).filter(code => /^[a-z0-9_:-]{1,100}$/.test(code)))];
@@ -559,10 +586,12 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       (genericAiBatches.length ? selectedGenericBatchIndex + 1 : 1),
     base_sha: baseSha, root_cause: provenance.rootCauseKey,
     inspected_paths: taskBatches.reduce((total, batch) => total + batch.length, 0),
-    repair_failure_triage_queued: Boolean(repairFailureTriage?.created),
-    repair_failure_triage_duplicate: Boolean(repairFailureTriage?.duplicate),
+    repair_failure_triage_queued: repairFailureTriages.some(result => result.created),
+    repair_failure_triage_duplicate: repairFailureTriages.length > 0 && repairFailureTriages.every(result => result.duplicate),
     repair_failure_triage_task_id: repairFailureTriage?.taskId || null,
-    repair_failure_triage_status: repairFailureTriage?.status || null
+    repair_failure_triage_status: repairFailureTriage?.status || null,
+    repair_failure_triage_task_ids: repairFailureTriages.map(result => result.taskId).filter(Boolean),
+    repair_failure_triage_statuses: repairFailureTriages.map(result => result.status)
   };
 }
 
