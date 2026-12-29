@@ -700,26 +700,35 @@ export function persistGithubNativeRootCauseReview({
       base_sha: baseSha,
       max_attempts: 1
     });
-    const queued = enqueueGithubNativeTask(task);
-    const taskIsPending = ["queued", "leased"].includes(queued.status);
+    let queued = null;
+    let enqueueError = null;
+    try { queued = enqueueGithubNativeTask(task); }
+    catch (error) {
+      enqueueError = String(error?.message || error).slice(0, 160);
+    }
+    const taskStatus = queued?.status || "enqueue_failed";
+    const taskIsPending = ["queued", "leased"].includes(taskStatus);
     record.status = taskIsPending ? "automatic_verification_pending" : "review_required";
     record.mode = taskIsPending ? "automatic_read_only_verification" : "manual_review";
     record.automatic_candidate_path = automaticCandidate.path;
     record.verification_task_id = task.id;
-    record.verification_task_enqueue_status = queued.status;
+    record.verification_task_enqueue_status = taskStatus;
     record.automatic_verification = {
       policy: "high_confidence_source_defect_v1",
       confidence: analysis.confidence,
       candidate_path: automaticCandidate.path,
       task_id: task.id,
-      status: queued.status,
+      status: taskStatus,
+      ...(enqueueError ? { reason: enqueueError } : {}),
       enqueued_at: observedAt
     };
-    verificationTask = {
-      id: task.id, status: queued.status,
-      requires_ai: false, requires_d1: false,
-      action_type: task.action_type
-    };
+    if (taskIsPending) {
+      verificationTask = {
+        id: task.id, status: taskStatus,
+        requires_ai: false, requires_d1: false,
+        action_type: task.action_type
+      };
+    }
   }
   const path = join(GITHUB_NATIVE_REVIEW_REQUIRED_DIR, id + ".json");
   writeJson(path, record);
