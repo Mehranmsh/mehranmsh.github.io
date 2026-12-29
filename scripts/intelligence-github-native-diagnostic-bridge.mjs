@@ -89,7 +89,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     group.findingTargets.some(item =>
       item?.targetKind === "test" && typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) &&
-      (/^scripts\/.+\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) ||
+      (/^scripts\/.+\.test\.(?:mjs|js|cjs|ts)$/.test(item.targetPath) ||
         /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))) &&
     (group.failureCodes.some(code => code === "repository_tests_failed" || code === "unclassified_test_failure" || code === "isolated_repair_tests_failed") ||
       group.findingTargets.some(item =>
@@ -121,7 +121,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
           (repairFailureCandidate.failureCodes.length === 1 &&
             isExactTestFailureCode(repairFailureCandidate.failureCodes[0]))))
       .filter(item => typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        (/^scripts\/.+\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) ||
+        (/^scripts\/.+\.test\.(?:mjs|js|cjs|ts)$/.test(item.targetPath) ||
           /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
     const selectedTestFailure = testFailureTargets.length
       ? [...testFailureTargets].sort((a, b) =>
@@ -408,7 +408,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
       isQueueInspectionPath(finding.targetPath) &&
-      (/\.(?:test)\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(finding.targetPath) || /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath)))
+      (/\.(?:test)\.(?:mjs|js|cjs|ts)$/.test(finding.targetPath) || /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
   const sourceTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
