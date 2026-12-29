@@ -524,7 +524,7 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     mission: { ai_request_attempt: 1, ai_correction_used: false }, evidence
   }), true, "a prior cross-SHA retry must not consume the correction budget");
   assert.equal(canAttemptBoundedTestCorrection({
-    mission: { ai_request_attempt: 1, ai_correction_used: true, ai_correction_version: "failure-evidence-v3" }, evidence
+    mission: { ai_request_attempt: 1, ai_correction_used: true, ai_correction_version: "failure-evidence-v4" }, evidence
   }), false, "a persisted correction under the current policy must not replay after interruption");
   assert.equal(canAttemptBoundedTestCorrection({
     mission: { ai_request_attempt: 1, ai_correction_used: true, ai_correction_version: "legacy-v1" }, evidence
@@ -536,7 +536,7 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     mission: {
       ai_request_attempt: 1,
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v3",
+      ai_correction_version: "failure-evidence-v4",
       ai_syntax_correction_used: true,
       ai_assertion_correction_used: false
     }, evidence
@@ -545,7 +545,7 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     mission: {
       ai_request_attempt: 2,
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v3",
+      ai_correction_version: "failure-evidence-v4",
       ai_syntax_correction_used: true,
       ai_assertion_correction_used: true
     }, evidence
