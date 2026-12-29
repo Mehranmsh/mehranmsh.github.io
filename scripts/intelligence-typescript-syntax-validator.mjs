@@ -8,7 +8,7 @@ if (process.argv.length !== 3 || typeof target !== "string" ||
     target.length > 240 || target.startsWith("/") || target.includes("\\") ||
     target.split("/").some(part => !part || part === "." || part === "..") ||
     !/\.(?:jsx|ts|tsx)$/i.test(target)) {
-  process.stderr.write("typescript_validation_target_rejected\\n");
+  process.stderr.write("typescript_validation_target_rejected\n");
   process.exit(2);
 }
 
@@ -16,12 +16,12 @@ const root = realpathSync(process.cwd());
 const absolute = resolve(root, target);
 const rel = relative(root, absolute);
 if (!rel || rel === ".." || rel.startsWith(".." + sep) || rel.startsWith("/")) {
-  process.stderr.write("typescript_validation_path_outside_workspace\\n");
+  process.stderr.write("typescript_validation_path_outside_workspace\n");
   process.exit(2);
 }
 const stat = lstatSync(absolute);
 if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 2 * 1024 * 1024) {
-  process.stderr.write("typescript_validation_target_not_regular_or_too_large\\n");
+  process.stderr.write("typescript_validation_target_not_regular_or_too_large\n");
   process.exit(2);
 }
 const bytes = readFileSync(absolute);
@@ -29,7 +29,7 @@ let source;
 try {
   source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 } catch {
-  process.stderr.write("typescript_validation_invalid_utf8\\n");
+  process.stderr.write("typescript_validation_invalid_utf8\n");
   process.exit(2);
 }
 
@@ -53,7 +53,7 @@ if (errors.length) {
     const location = diagnostic.file && Number.isInteger(diagnostic.start)
       ? diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start) : null;
     const prefix = location ? target + ":" + (location.line + 1) + ":" + (location.character + 1) + ": " : "";
-    process.stderr.write(prefix + ts.flattenDiagnosticMessageText(diagnostic.messageText, "\\n") + "\\n");
+    process.stderr.write(prefix + ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n") + "\n");
   }
   process.exit(1);
 }
@@ -63,4 +63,4 @@ process.stdout.write(JSON.stringify({
   sourceSha256: createHash("sha256").update(bytes).digest("hex"),
   syntaxDiagnostics: 0,
   semanticTypeChecking: false
-}) + "\\n");
+}) + "\n");
