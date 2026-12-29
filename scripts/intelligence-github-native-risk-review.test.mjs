@@ -341,3 +341,97 @@ test("root-cause review passes baseline failure evidence to the verifier and rec
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("automatic same-SHA verification queues an AI-only repair proposal after exact causal replay", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-automatic-root-cause-handoff-"));
+  const oldRiskRoot = process.env.MEHRAN_RISK_REVIEW_ROOT;
+  try {
+    process.chdir(root);
+    const stateRoot = join(root, "review_required");
+    mkdirSync(stateRoot, { recursive: true });
+    const id = "root-cause-" + "f".repeat(40);
+    const baseSha = "a".repeat(40);
+    const sourceSha256 = "b".repeat(64);
+    const failureEvidence = {
+      schemaVersion: 1, failureClass: "assertion", total: 2, failed: 1,
+      signatureSha256: "c".repeat(64),
+      frames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }]
+    };
+    const record = {
+      schema_version: 1, id, status: "automatic_verification_pending",
+      source: "github_native_root_cause_analysis", base_sha: baseSha,
+      failure_code: "repository_tests_failed", test_target_path: "scripts/runtime.test.mjs",
+      failure_evidence: failureEvidence,
+      automatic_candidate_path: "scripts/runtime.mjs",
+      verification_task_id: "root-cause-verify-automatic",
+      analysis: {
+        classification: "source_defect", confidence: 0.95,
+        candidate_targets: [{ path: "scripts/runtime.mjs", source_sha256: sourceSha256, evidence_lines: [42] }]
+      },
+      patch_authorized: false, scope: { allowed_actions: [] }
+    };
+    writeFileSync(join(stateRoot, id + ".json"), JSON.stringify(record));
+    const task = createGithubNativeTask({
+      id: record.verification_task_id,
+      idempotency_key: "automatic-root-cause-verification-test",
+      title: "Verify automatic root-cause candidate",
+      objective: "Verify exact source provenance and reproduce the original test failure without changing source.",
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: id, candidatePath: "scripts/runtime.mjs",
+        sourceSha256, evidenceLines: [42],
+        testTargetPath: "scripts/runtime.test.mjs",
+        failureCode: "repository_tests_failed",
+        baselineFailureEvidence: failureEvidence
+      },
+      base_sha: baseSha, max_attempts: 1
+    });
+    const evidence = {
+      verified: true, baseSha, rootCauseId: id,
+      candidatePath: "scripts/runtime.mjs", testTargetPath: "scripts/runtime.test.mjs",
+      verification: {
+        status: "candidate_provenance_verified_test_failure_reproduced",
+        sourceSha256, lineCount: 60, validUtf8: true
+      },
+      sourceProvenanceVerified: true,
+      testVerification: { status: "test_failure_reproduced", checks: [
+        { total: 2, passed: 1, failed: 1, failureClass: "assertion" }
+      ] },
+      testFailureStillReproduced: true,
+      causalVerification: {
+        status: "causal_link_supported",
+        reason: "same failure signature reproduced through candidate evidence lines",
+        signatureSha256: failureEvidence.signatureSha256,
+        baselineCandidateFrames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }],
+        replayCandidateFrames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }]
+      }
+    };
+    const result = persistRootCauseCandidateVerificationResult({
+      root: stateRoot, task, success: true, evidence
+    });
+    const saved = JSON.parse(readFileSync(join(stateRoot, id + ".json"), "utf8"));
+    assert.equal(result.repair_handoff.status, "queued");
+    assert.equal(saved.status, "automatic_repair_queued");
+    assert.equal(saved.semantic_defect_confirmed, true);
+    assert.equal(saved.patch_authorized, false);
+    assert.deepEqual(saved.scope.allowed_actions, []);
+    const mission = JSON.parse(readFileSync(saved.repair_handoff.queue_path, "utf8"));
+    assert.equal(mission.mode, "bounded_app_repair");
+    assert.equal(mission.scope.patch_target_path, "scripts/runtime.mjs");
+    assert.equal(mission.ai_required, true);
+    assert.equal(mission.d1_required, false);
+    assert.ok(mission.scope.forbidden.includes("merge"));
+    assert.ok(mission.scope.forbidden.includes("deployment"));
+    const repeated = persistRootCauseCandidateVerificationResult({
+      root: stateRoot, task, success: true, evidence
+    });
+    assert.equal(repeated.repair_handoff.mission_id, result.repair_handoff.mission_id);
+  } finally {
+    process.chdir(previous);
+    if (oldRiskRoot === undefined) delete process.env.MEHRAN_RISK_REVIEW_ROOT;
+    else process.env.MEHRAN_RISK_REVIEW_ROOT = oldRiskRoot;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
