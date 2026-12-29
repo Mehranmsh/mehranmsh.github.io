@@ -8,7 +8,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, lstatSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
 import { isTestAuthoringFailureCode, isTestTargetFailureCode } from "./intelligence-test-failure-policy.mjs";
 
@@ -26,7 +26,7 @@ export const TASK_ACTIONS = Object.freeze([
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
-const PATH = /^(?:(?:scripts|src|tests|pages|components|modules|social|nexus|ai|music-studio|studio|assets\/(?:js|css)|public\/(?:js|css))\/[A-Za-z0-9._/-]{1,180}|(?:ai-singer|engine)\/[A-Za-z0-9._/-]{1,180}\.py|(?:worker|instrument-sampler)\.js|(?:index|social|nexus|ai|services|music-studio)\.html)$/i;
+const ROOT_CAUSE_SOURCE_EXTENSION = /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i;
 
 function dir(status) { return join(TASK_ROOT, status); }
 function ensureSafeDirectory(path) {
@@ -281,14 +281,14 @@ function validatePayload(actionType, payload) {
     if (keys.some(key => key !== "paths") || !Array.isArray(payload.paths) ||
         payload.paths.length < 1 || payload.paths.length > 6 ||
         new Set(payload.paths).size !== payload.paths.length ||
-        !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes(".."))) return "invalid_inspection_paths";
+        !payload.paths.every(path => typeof path === "string" && isAllowedInspectionPath(path) && !path.split("/").includes(".."))) return "invalid_inspection_paths";
     return null;
   }
   if (actionType === "diagnostic_finding_inspection") {
     if (keys.length !== 2 || keys.some(key => !["paths", "diagnostic"].includes(key)) ||
         !Array.isArray(payload.paths) || payload.paths.length < 1 || payload.paths.length > 240 ||
         new Set(payload.paths).size !== payload.paths.length ||
-        !payload.paths.every(path => typeof path === "string" && PATH.test(path) && !path.split("/").includes("..")) ||
+        !payload.paths.every(path => typeof path === "string" && isAllowedInspectionPath(path) && !path.split("/").includes("..")) ||
         !payload.diagnostic || typeof payload.diagnostic !== "object" || Array.isArray(payload.diagnostic) ||
         Object.keys(payload.diagnostic).some(key => !["rootCauseKey", "findingCodes", "failureCodes", "severity", "digest", "targetPath", "targetPaths", "missingSpecifier", "testTargetPath", "sourceTargetPath", "referencedTargetPath", "referenceSource", "referenceKind", "referenceTag", "referenceAttribute", "referenceIndex", "inlineStyleIndex", "inlineScriptIndex", "inlineScriptSha256", "scriptModule", "controlIndex", "controlTag", "controlId", "controlSourceSha256", "sourceCandidatePaths", "sourceCandidatePathsTruncated"].includes(key)) ||
         !/^[a-z0-9_:-]{1,100}$/.test(payload.diagnostic.rootCauseKey || "") ||
@@ -304,7 +304,7 @@ function validatePayload(actionType, payload) {
           (!Array.isArray(payload.diagnostic.sourceCandidatePaths) ||
             payload.diagnostic.sourceCandidatePaths.length < 1 || payload.diagnostic.sourceCandidatePaths.length > 40 ||
             new Set(payload.diagnostic.sourceCandidatePaths).size !== payload.diagnostic.sourceCandidatePaths.length ||
-            !payload.diagnostic.sourceCandidatePaths.every(path => typeof path === "string" && PATH.test(path) &&
+            !payload.diagnostic.sourceCandidatePaths.every(path => typeof path === "string" && isAllowedInspectionPath(path) &&
               !path.split("/").some(part => !part || part === "." || part === "..") &&
               /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(path) &&
               !/\.test\.(?:mjs|js|cjs)$/i.test(path) &&
@@ -348,13 +348,13 @@ function validatePayload(actionType, payload) {
         [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
         payload.diagnostic.targetPath !== batchTargets[0] ||
         new Set(batchTargets).size !== batchTargets.length ||
-        !batchTargets.every(path => typeof path === "string" && PATH.test(path) && payload.paths.includes(path)))) {
+        !batchTargets.every(path => typeof path === "string" && isAllowedInspectionPath(path) && payload.paths.includes(path)))) {
       return "invalid_generic_diagnostic_batch_targets";
     }
     if ((syntaxFinding || jsonFinding || importFinding || deterministicFinding) && (
         batchTargets.length < 1 || batchTargets.length > (deterministicFinding ? 240 : 1) ||
         new Set(batchTargets).size !== batchTargets.length ||
-        !batchTargets.every(path => typeof path === "string" && PATH.test(path) && payload.paths.includes(path)) ||
+        !batchTargets.every(path => typeof path === "string" && isAllowedInspectionPath(path) && payload.paths.includes(path)) ||
         payload.paths.length !== batchTargets.length ||
         [...payload.paths].sort().join("\n") !== [...batchTargets].sort().join("\n") ||
         payload.diagnostic.findingCodes.length !== 1)) return "invalid_exact_diagnostic_target_path";
@@ -486,9 +486,8 @@ function validatePayload(actionType, payload) {
       : keys.length === legacyKeys.length && keys.every(key => legacyKeys.includes(key));
     if (!validKeys ||
         !/^root-cause-[a-f0-9]{40}$/.test(payload.rootCauseId || "") ||
-        typeof payload.candidatePath !== "string" || !PATH.test(payload.candidatePath) ||
-        payload.candidatePath.split("/").some(part => !part || part === "." || part === "..") ||
-        !/\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(payload.candidatePath) ||
+        typeof payload.candidatePath !== "string" || !isAllowedInspectionPath(payload.candidatePath) ||
+        !ROOT_CAUSE_SOURCE_EXTENSION.test(payload.candidatePath) ||
         !/^[a-f0-9]{64}$/.test(payload.sourceSha256 || "") ||
         !Array.isArray(payload.evidenceLines) || payload.evidenceLines.length < 1 ||
         payload.evidenceLines.length > 20 ||
