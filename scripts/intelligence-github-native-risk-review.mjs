@@ -443,6 +443,12 @@ export function persistRootCauseCandidateVerificationResult({
     typeof record.candidate_task_verifications === "object" && !Array.isArray(record.candidate_task_verifications)
     ? { ...record.candidate_task_verifications } : {};
   candidateTaskVerifications[payload.candidatePath] = verification;
+  const verificationTasks = Array.isArray(record.verification_tasks)
+    ? record.verification_tasks.map(item => item?.task_id === task.id &&
+        item?.candidate_path === payload.candidatePath
+      ? { ...item, status: success ? "completed" : "failed", completed_at: recordedAt }
+      : item)
+    : record.verification_tasks;
   const automaticRepairQueued = (automaticVerification || legacyAutomaticVerification) &&
     Object.values(candidateHandoffs).some(item => typeof item?.mission_id === "string" &&
       !["manual_review", "failed", "review_required", "not_eligible"].includes(String(item?.status || "")));
@@ -453,6 +459,7 @@ export function persistRootCauseCandidateVerificationResult({
       : record.status,
     candidate_task_verification: verification,
     candidate_task_verifications: candidateTaskVerifications,
+    ...(Array.isArray(verificationTasks) ? { verification_tasks: verificationTasks } : {}),
     candidate_causal_verification: causalVerification,
     candidate_task_verification_history: history.slice(-10),
     semantic_defect_confirmed: record.semantic_defect_confirmed === true || semanticDefectConfirmed,
