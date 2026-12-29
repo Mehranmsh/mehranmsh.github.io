@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "id": "evolution-53085187c3341d83",
+  "backlog_id": "test_coverage_eb4369678ee2",
+  "source": "github_native_self_evolution_test_authoring",
+  "created_at": "2026-12-29T00:12:06.151Z",
+  "base_sha": "a6fd37575a93ce93622d819cd413845f37acacfa",
+  "objective": "Add focused tests for the observed public contracts of scripts/intelligence-test-failure-policy.mjs.",
+  "mode": "bounded_test_authoring",
+  "ai_required": true,
+  "d1_required": false,
+  "ai_correction_version": "failure-evidence-v4",
+  "ai_correction_used": false,
+  "ai_syntax_correction_used": false,
+  "ai_assertion_correction_used": false,
+  "ai_request_attempt": 1,
+  "scope": {
+    "lane": "test_authoring",
+    "source_target_path": "scripts/intelligence-test-failure-policy.mjs",
+    "test_target_path": "scripts/intelligence-test-failure-policy.test.mjs",
+    "allowed_actions": [
+      "inspect_repository",
+      "propose_code_patch",
+      "run_repository_tests"
+    ],
+    "forbidden": [
+      "existing_source_file_changes",
+      "arbitrary_file_writes",
+      "merge",
+      "deployment",
+      "secret_access",
+      "arbitrary_shell",
+      "d1_access"
+    ]
+  },
+  "status": "awaiting_merge",
+  "outcome": {
+    "success": true,
+    "proposal_created": true,
+    "mission_id": "evolution-53085187c3341d83",
+    "backlog_id": "test_coverage_eb4369678ee2",
+    "mode": "github_native_ai_test_authoring",
+    "d1_required": false,
+    "ai_required": true,
+    "ai_quota_consumed": null,
+    "authoring_mode": "workers_ai_test_authoring",
+    "lane": "test_authoring",
+    "source_path": "scripts/intelligence-test-failure-policy.mjs",
+    "target_path": "scripts/intelligence-test-failure-policy.test.mjs",
+    "base_sha": "a6fd37575a93ce93622d819cd413845f37acacfa",
+    "pr_url": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1428",
+    "test_file_imports_added": [],
+    "test_file_assert_import_corrected": false,
+    "pr_number": 1428,
+    "isolated_tests": {
+      "passed": 5,
+      "failed": 0
+    },
+    "auto_merge_queued": false,
+    "repair_merged": false,
+    "run_id": "52414778273",
+    "started_at": "2026-12-29T00:12:59.132Z",
+    "finished_at": "2026-12-29T00:13:14.519Z"
+  }
+}
