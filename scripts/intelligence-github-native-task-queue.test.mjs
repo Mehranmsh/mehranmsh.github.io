@@ -890,6 +890,7 @@ test("root-cause candidate verification checks exact source provenance but never
     writeFileSync(join("intelligence/github-native/review_required", candidateTask.payload.rootCauseId + ".json"), JSON.stringify({
       id: candidateTask.payload.rootCauseId, status: "source_defect_confirmed",
       source: "github_native_root_cause_analysis", base_sha: baseSha,
+      reviewed_candidate_path: candidateTask.payload.candidatePath,
       failure_code: candidateTask.payload.failureCode, test_target_path: candidateTask.payload.testTargetPath,
       verification_task_id: candidateTask.id, patch_authorized: false, scope: { allowed_actions: [] },
       analysis: { classification: "source_defect", candidate_targets: [{
