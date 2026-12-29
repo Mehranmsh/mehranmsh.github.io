@@ -454,7 +454,7 @@ export function persistRootCauseCandidateVerificationResult({
     candidate_task_verification_history: history.slice(-10),
     semantic_defect_confirmed: record.semantic_defect_confirmed === true || semanticDefectConfirmed,
     candidate_repair_handoffs: candidateHandoffs,
-    ...(record.automatic_candidate_path === payload.candidatePath || !record.repair_handoff
+    ...(humanConfirmedVerification || record.automatic_candidate_path === payload.candidatePath || !record.repair_handoff
       ? { repair_handoff: repairHandoff } : {}),
     patch_authorized: false,
     scope: { ...(record.scope && typeof record.scope === "object" ? record.scope : {}), allowed_actions: [] }
