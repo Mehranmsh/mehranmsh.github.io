@@ -1360,3 +1360,92 @@ test("does not requeue unrelated Node TypeErrors as assertion API corrections", 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("requeues one v3 test-authoring correction blocked by the duplicated prompt contract", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-prompt-budget-recovery-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    const backlogId = "test_coverage_eb4369678ee2";
+    const sourcePath = "scripts/intelligence-test-failure-policy.mjs";
+    const targetPath = "scripts/intelligence-test-failure-policy.test.mjs";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "high", sourcePath, sourceHasExports: true,
+        targetPath, objective: "Add focused tests for the observed public contracts."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/prompt-budget-v3.json", JSON.stringify({
+      id: "evolution-prompt-budget-v3",
+      backlog_id: backlogId,
+      base_sha: "a".repeat(40),
+      ai_request_attempt: 2,
+      ai_correction_version: "failure-evidence-v3",
+      ai_correction_used: true,
+      ai_assertion_correction_used: true,
+      mode: "bounded_test_authoring",
+      scope: {
+        lane: "test_authoring",
+        source_target_path: sourcePath,
+        test_target_path: targetPath
+      },
+      outcome: { error: "ai_patch_request_out_of_scope" }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "a".repeat(40) }).queued, false,
+      "do not retry on the same immutable base");
+    const recovered = enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) });
+    assert.equal(recovered.queued, true);
+    assert.equal(recovered.backlog_id, backlogId);
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue",
+      readdirSync("intelligence/github-native/queue")[0]), "utf8"));
+    assert.equal(saved.base_sha, "b".repeat(40));
+    assert.equal(saved.ai_request_attempt, 1);
+    assert.equal(saved.ai_correction_version, "failure-evidence-v4");
+    assert.equal(saved.ai_correction_used, false);
+    assert.equal(saved.ai_assertion_correction_used, false);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("does not requeue unrelated out-of-scope AI failures as test-authoring prompt corrections", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-out-of-scope-guard-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    const backlogId = "test_coverage_abcdef123456";
+    const sourcePath = "scripts/sample.mjs";
+    const targetPath = "scripts/sample.test.mjs";
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      backlog: [{
+        id: backlogId, priority: "high", sourcePath, sourceHasExports: true,
+        targetPath, objective: "Add focused tests for the sample module."
+      }]
+    };
+    writeFileSync("intelligence/github-native/failed/unrelated-out-of-scope.json", JSON.stringify({
+      backlog_id: backlogId,
+      base_sha: "a".repeat(40),
+      ai_request_attempt: 2,
+      ai_correction_version: "failure-evidence-v3",
+      ai_correction_used: true,
+      ai_assertion_correction_used: true,
+      mode: "bounded_repair",
+      scope: { lane: "repair" },
+      outcome: { error: "ai_patch_request_out_of_scope" }
+    }));
+    assert.equal(enqueueNextSelfEvolutionTestMission({ assessment, baseSha: "b".repeat(40) }).queued, false);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
