@@ -300,7 +300,7 @@ function persistedBacklogState(currentBaseSha) {
           mission.base_sha !== currentBaseSha;
         if (nodeAssertApiCorrectionRecovery) {
           // A known Chai-only assertion leaked into a Node assert/strict test.
-          // Requeue once on the new immutable base with the v3 API contract and
+          // Requeue once on the new immutable base with the v4 API contract and
           // an independent one-shot assertion-correction budget.
           correctionRecoveryBacklogs.add(backlogId);
           continue;
