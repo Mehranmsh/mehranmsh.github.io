@@ -481,10 +481,15 @@ test("repair runner accepts only the selected diagnostic core targets", () => {
 
 test("selects offline syntax validators for each enabled target language", () => {
   assert.equal(buildRepairTargetValidationCommand("scripts/app.mjs"), "node --check scripts/app.mjs");
+  assert.equal(buildRepairTargetValidationCommand("scripts/app.jsx"),
+    "node scripts/intelligence-typescript-syntax-validator.mjs scripts/app.jsx");
+  assert.equal(buildRepairTargetValidationCommand("scripts/app.ts"),
+    "node scripts/intelligence-typescript-syntax-validator.mjs scripts/app.ts");
+  assert.equal(buildRepairTargetValidationCommand("scripts/app.tsx"),
+    "node scripts/intelligence-typescript-syntax-validator.mjs scripts/app.tsx");
   assert.match(buildRepairTargetValidationCommand("scripts/app.py"), /^python3 -c /);
   assert.match(buildRepairTargetValidationCommand("scripts/config.json"), /^node -e /);
   assert.equal(buildRepairTargetValidationCommand("scripts/app.html"), null);
-  assert.equal(buildRepairTargetValidationCommand("scripts/app.ts"), null);
   const inlineHtmlCode = "embedded_html_script_syntax_invalid";
   assert.equal(isAllowedGithubNativeRepairTarget("pages/app.html", inlineHtmlCode), true);
   assert.equal(buildRepairTargetValidationCommand("pages/app.html", {
