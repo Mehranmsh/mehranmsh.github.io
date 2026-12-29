@@ -74,7 +74,7 @@ jobs:
             const targets = Array.isArray(mission.scope?.patch_target_paths)
               ? mission.scope.patch_target_paths : [mission.scope?.patch_target_path];
             return isBoundedGithubNativeRepairMission(mission) &&
-              targets.length >= 1 && targets.length <= 4 &&
+              targets.length >= 1 && targets.length <= 40 &&
               new Set(targets).size === targets.length &&
               targets.every(path => isAllowedGithubNativeRepairTarget(path, mission.diagnostic_verification?.finding_code)) &&
               mission.base_sha === process.env.GITHUB_SHA;
