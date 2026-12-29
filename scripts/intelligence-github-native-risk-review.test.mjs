@@ -464,6 +464,8 @@ test("automatic same-SHA verification queues an AI-only repair proposal after ex
     assert.ok(afterSecond.candidate_repair_handoffs["scripts/secondary-runtime.ts"].mission_id);
     assert.equal(afterSecond.candidate_task_verifications["scripts/secondary-runtime.ts"].task_id,
       secondTask.id);
+    assert.equal(afterSecond.verification_tasks.find(item => item.task_id === task.id).status, "completed");
+    assert.equal(afterSecond.verification_tasks.find(item => item.task_id === secondTask.id).status, "completed");
   } finally {
     process.chdir(previous);
     if (oldRiskRoot === undefined) delete process.env.MEHRAN_RISK_REVIEW_ROOT;
