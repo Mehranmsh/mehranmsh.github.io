@@ -403,6 +403,54 @@ test("passes concrete TAP assertion failures into the bounded correction objecti
   assert.match(longObjective, /never weaken, delete, skip/);
 });
 
+
+
+test("adds a strict Node assert API contract to AI-authored JavaScript test requests", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const sourceContent = "export function example(value) { return Boolean(value); }\n";
+  const diff = [
+    "--- a/" + targetPath, "+++ b/" + targetPath, "@@ -0,0 +1,3 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+test("example contract", () => assert.ok(true));', ""
+  ].join("\n");
+  let request;
+  const outcome = await generateTestAuthoringArtifact({
+    baseSha: sha, objective: "Add focused tests for the example module.",
+    sourcePath, targetPath, sourceContent,
+    generateAIProposal: async value => {
+      request = value;
+      return { ok: true, artifact: { summary: "Add focused example tests", diff } };
+    }
+  });
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.aiRequired, true);
+  assert.match(request.objective, /built-in node:test and node:assert\/strict APIs/);
+  assert.match(request.objective, /Do not use Chai, Jest, Mocha, expect, or assert\.notOk/);
+  assert.match(request.objective, /assert\.ok\(!condition\)/);
+});
+
+
+
+test("allows one bounded correction for the exact unsupported Node assert.notOk runtime error", () => {
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "type_error",
+    stdoutTail: "TypeError: assert.notOk is not a function"
+  }), true);
+  assert.equal(shouldAttemptTestAuthoringCorrection({
+    failureClass: "type_error",
+    stdoutTail: "TypeError: unrelated runtime failure"
+  }), false);
+  const objective = buildAssertionCorrectionObjective("Add focused Node.js tests", {
+    stdoutTail: "not ok 1 - negative contract\n  error: 'assert.notOk is not a function'",
+    sourceContent: "export function isEnabled(value) { return Boolean(value); }"
+  });
+  assert.match(objective, /node:assert\/strict/);
+  assert.match(objective, /assert\.notOk/);
+  assert.match(objective, /assert\.ok\(!condition\)/);
+});
+
 test("allows one correction for the known bounded-response test fixture failure only", () => {
   assert.equal(shouldAttemptTestAuthoringCorrection({
     failureClass: "assertion",
@@ -476,7 +524,7 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     mission: { ai_request_attempt: 1, ai_correction_used: false }, evidence
   }), true, "a prior cross-SHA retry must not consume the correction budget");
   assert.equal(canAttemptBoundedTestCorrection({
-    mission: { ai_request_attempt: 1, ai_correction_used: true, ai_correction_version: "failure-evidence-v2" }, evidence
+    mission: { ai_request_attempt: 1, ai_correction_used: true, ai_correction_version: "failure-evidence-v3" }, evidence
   }), false, "a persisted correction under the current policy must not replay after interruption");
   assert.equal(canAttemptBoundedTestCorrection({
     mission: { ai_request_attempt: 1, ai_correction_used: true, ai_correction_version: "legacy-v1" }, evidence
@@ -488,7 +536,7 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     mission: {
       ai_request_attempt: 1,
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v2",
+      ai_correction_version: "failure-evidence-v3",
       ai_syntax_correction_used: true,
       ai_assertion_correction_used: false
     }, evidence
@@ -497,7 +545,7 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     mission: {
       ai_request_attempt: 2,
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v2",
+      ai_correction_version: "failure-evidence-v3",
       ai_syntax_correction_used: true,
       ai_assertion_correction_used: true
     }, evidence

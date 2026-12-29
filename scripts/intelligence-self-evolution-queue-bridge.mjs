@@ -12,7 +12,7 @@ const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, G
 
 const MAX_TRANSIENT_RETRIES = 1;
 // Bump only when the bounded correction evidence contract materially changes.
-const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v2";
+const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v3";
 const TRANSIENT_RETRY_CODES = new Set([
   "ai_model_request_failed",
   "model_request_failed",
@@ -273,6 +273,20 @@ function persistedBacklogState(currentBaseSha) {
             });
             continue;
           }
+        }
+        const nodeAssertApiCorrectionRecovery = errorCode === "isolated_new_test_not_verified_pass" &&
+          mission?.outcome?.failure_evidence?.failureClass === "type_error" &&
+          /assert\.notOk\s+is not a function/i.test(String(
+            mission?.outcome?.failure_evidence?.stderrTail || ""
+          ) + "\n" + String(mission?.outcome?.failure_evidence?.stdoutTail || "")) &&
+          mission?.ai_correction_version !== TEST_AUTHORING_CORRECTION_VERSION &&
+          mission.base_sha !== currentBaseSha;
+        if (nodeAssertApiCorrectionRecovery) {
+          // A known Chai-only assertion leaked into a Node assert/strict test.
+          // Requeue once on the new immutable base with the v3 API contract and
+          // an independent one-shot assertion-correction budget.
+          correctionRecoveryBacklogs.add(backlogId);
+          continue;
         }
         const syntaxCorrectionRecovery = ["isolated_new_test_not_verified_pass", "isolated_test_suite_failed"].includes(errorCode) &&
           mission?.outcome?.failure_evidence?.failureClass === "syntax" &&
