@@ -250,9 +250,13 @@ export function persistRootCauseCandidateVerificationResult({
   const stat = lstatSync(recordPath);
   if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("unsafe_review_state_record");
   const record = JSON.parse(readFileSync(recordPath, "utf8"));
+  const automaticVerification = record?.status === "automatic_verification_pending" &&
+    record?.automatic_candidate_path === payload.candidatePath;
+  const humanConfirmedVerification = record?.status === "source_defect_confirmed" &&
+    record?.reviewed_candidate_path === payload.candidatePath;
   if (!record || record.id !== payload.rootCauseId ||
       record.source !== "github_native_root_cause_analysis" ||
-      record.status !== "source_defect_confirmed" ||
+      (!automaticVerification && !humanConfirmedVerification) ||
       record.base_sha !== task.base_sha ||
       record.verification_task_id !== task.id) {
     throw new Error("root_cause_task_result_record_identity_mismatch");
@@ -326,7 +330,8 @@ export function persistRootCauseCandidateVerificationResult({
     causalVerification.status === "causal_link_supported" &&
     record.analysis?.classification === "source_defect" &&
     Number(record.analysis?.confidence) >= 0.8 &&
-    record.reviewed_candidate_path === payload.candidatePath &&
+    (record.reviewed_candidate_path === payload.candidatePath ||
+      record.automatic_candidate_path === payload.candidatePath) &&
     /^[a-f0-9]{64}$/.test(record.failure_evidence?.signatureSha256 || "");
   let repairHandoff = record.repair_handoff || null;
   if (repairHandoffEligible && !repairHandoff?.mission_id) {
@@ -419,8 +424,13 @@ export function persistRootCauseCandidateVerificationResult({
     };
   }
   const semanticDefectConfirmed = repairHandoffEligible;
+  const automaticRepairQueued = automaticVerification &&
+    ["queued", "already_queued"].includes(String(repairHandoff?.status || ""));
   const next = {
     ...record,
+    status: automaticVerification
+      ? (automaticRepairQueued ? "automatic_repair_queued" : "review_required")
+      : record.status,
     candidate_task_verification: verification,
     candidate_causal_verification: causalVerification,
     candidate_task_verification_history: history.slice(-10),
