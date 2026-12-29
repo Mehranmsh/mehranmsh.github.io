@@ -125,7 +125,7 @@ function qualityCheck() {
 }
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
-  const isNodeTest = typeof testTargetPath === "string" && /^scripts\/.+\.test\.(?:mjs|js|cjs)$/.test(testTargetPath);
+  const isNodeTest = typeof testTargetPath === "string" && /^scripts\/.+\.test\.(?:mjs|js|cjs|ts)$/.test(testTargetPath);
   const isPythonTest = typeof testTargetPath === "string" &&
     /^(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py$/.test(testTargetPath);
   if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
@@ -145,7 +145,7 @@ function verifyExactTestTarget(testTargetPath, paths, baseSha) {
           PYTHONDONTWRITEBYTECODE: "1", PYTHONHASHSEED: "0", PYTHONNOUSERSITE: "1"
         }
       })
-    : spawnSync(process.execPath, ["--test", fullPath], {
+    : spawnSync(process.execPath, ["--experimental-strip-types", "--test", fullPath], {
         cwd: ROOT(), encoding: "utf8", timeout: 60_000, maxBuffer: 256 * 1024,
         env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
       });
@@ -213,7 +213,7 @@ function runTests(baseSha) {
   // Discover every JavaScript test under the allowlisted roots and execute in
   // bounded batches so large repositories stay below OS argument limits.
   const testFiles = SAFE_ROOTS.flatMap(root => walk(resolve(ROOT(), root)))
-    .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/.test(path))
+    .filter(path => /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs|ts)$/.test(path))
     .sort();
   if (!testFiles.length) return { passed: false, error_code: "no_allowlisted_tests_found", test_files: [] };
   const relativeFiles = testFiles.map(path => relative(ROOT(), path));
@@ -222,7 +222,7 @@ function runTests(baseSha) {
   let stderrTail = "";
   for (let offset = 0; offset < relativeFiles.length; offset += 40) {
     const batchFiles = relativeFiles.slice(offset, offset + 40);
-    const result = spawnSync(process.execPath, ["--test", ...batchFiles], {
+    const result = spawnSync(process.execPath, ["--experimental-strip-types", "--test", ...batchFiles], {
       cwd: ROOT(), encoding: "utf8", timeout: 8 * 60 * 1000,
       maxBuffer: 2 * 1024 * 1024, env: { PATH: process.env.PATH || "", CI: "true", NODE_ENV: "test" }
     });
@@ -801,8 +801,8 @@ export function executeGithubNativeTask(task) {
               !Array.isArray(sourceCandidatePaths) || sourceCandidatePaths.length > 8 ||
               new Set(sourceCandidatePaths).size !== sourceCandidatePaths.length ||
               sourceTargets.some(path => typeof path !== "string" ||
-                !isAllowedInspectionPath(path) || !/\.(?:mjs|js|cjs|py)$/.test(path) ||
-                /\.test\.(?:mjs|js|cjs)$/.test(path) || /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path))) {
+                !isAllowedInspectionPath(path) || !/\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(path) ||
+                /\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(path) || /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path))) {
             verification = { status: "inconclusive", checks: [], reason: "repair_failure_source_candidates_disallowed" };
           } else if (sourceTargets.length) {
             const sourceSnapshot = inspect(sourceTargets, { ignoreMissing: true });
