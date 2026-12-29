@@ -59,7 +59,7 @@ function fail(code, deferred = false, advanceRequestId = false, diagnostic = nul
   };
 }
 
-export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt = 0, lane = "repair", createFileEvidence } = {}) {
+export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt = 0, lane = "repair", createFileEvidence, findingCode } = {}) {
   const safeAttempt = Number.isSafeInteger(attempt) && attempt >= 0 && attempt <= 10000 ? attempt : 0;
   const identityInput = {
     schemaVersion: 1,
@@ -68,7 +68,8 @@ export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, 
     targetPaths,
     attempt: safeAttempt,
     ...(lane !== "repair" ? { lane } : {}),
-    ...(createFileEvidence ? { createFileEvidence } : {})
+    ...(createFileEvidence ? { createFileEvidence } : {}),
+    ...(typeof findingCode === "string" ? { findingCode } : {})
   };
   const identity = JSON.stringify(identityInput);
   return createHash("sha256").update(identity, "utf8").digest("hex");
@@ -171,7 +172,9 @@ export async function generateGithubNativeAIProposal({
           (createFileEvidence?.referenceKind === "import" &&
             findingCode === "css_asset_target_missing" && /\.css$/i.test(path) && isAllowedPatchPath(path)) ||
           (["embedded_html_script_syntax_invalid", "html_control_accessible_name_missing"].includes(findingCode) &&
-            /\.html?$/i.test(path) && isAllowedUIAIPatchTarget(path))))) {
+            /\.html?$/i.test(path) && isAllowedUIAIPatchTarget(path)) ||
+          (findingCode === "css_structure_invalid" && /\.css$/i.test(path) &&
+            /^(?:assets\/css|public\/css)\//i.test(path) && isAllowedUIAIPatchTarget(path))))) {
     return fail("ai_patch_request_out_of_scope");
   }
   const rawBase = typeof env?.MEHRAN_WORKER_BASE_URL === "string" ? env.MEHRAN_WORKER_BASE_URL.trim() : "";
@@ -189,7 +192,7 @@ export async function generateGithubNativeAIProposal({
     return fail("ai_worker_url_invalid", true);
   }
 
-  const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt, lane, createFileEvidence });
+  const requestId = buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, attempt, lane, createFileEvidence, findingCode });
   const signal = AbortSignal.timeout(timeoutMs);
   let response;
   try {
@@ -200,7 +203,7 @@ export async function generateGithubNativeAIProposal({
         "Content-Type": "application/json",
         Authorization: "Bearer " + token
       },
-      body: JSON.stringify({ baseSha, ...(lane !== "repair" ? { lane } : {}), requestId, objective: objective.trim(), targetPath: targetPaths[0], ...(createFileEvidence ? { createFileEvidence } : {}) }),
+      body: JSON.stringify({ baseSha, ...(lane !== "repair" ? { lane } : {}), ...(findingCode ? { findingCode } : {}), requestId, objective: objective.trim(), targetPath: targetPaths[0], ...(createFileEvidence ? { createFileEvidence } : {}) }),
       signal
     });
   } catch (error) {

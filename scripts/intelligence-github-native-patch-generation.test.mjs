@@ -495,3 +495,86 @@ test("authenticated Worker generation path accepts only the explicit one-file co
   assert.equal(rejected.code, "ai_patch_target_not_allowed");
   assert.equal(rejectedCalls, 0);
 });
+
+
+test("Worker generation accepts only evidence-scoped HTML and CSS repair findings", async () => {
+  const cases = [
+    {
+      targetPath: "pages/home.html",
+      findingCode: "html_control_accessible_name_missing",
+      source: '<button id="save">Save</button>\n',
+      diff: [
+        "--- a/pages/home.html", "+++ b/pages/home.html", "@@ -1,1 +1,1 @@",
+        '-<button id="save">Save</button>',
+        '+<button id="save" aria-label="Save">Save</button>', ""
+      ].join("\n")
+    },
+    {
+      targetPath: "pages/home.html",
+      findingCode: "embedded_html_script_syntax_invalid",
+      source: '<script>const value = ;</script>\n',
+      diff: [
+        "--- a/pages/home.html", "+++ b/pages/home.html", "@@ -1,1 +1,1 @@",
+        "-<script>const value = ;</script>",
+        "+<script>const value = 1;</script>", ""
+      ].join("\n")
+    },
+    {
+      targetPath: "assets/css/theme.css",
+      findingCode: "css_structure_invalid",
+      source: "a { color red; }\n",
+      diff: [
+        "--- a/assets/css/theme.css", "+++ b/assets/css/theme.css", "@@ -1,1 +1,1 @@",
+        "-a { color red; }",
+        "+a { color: red; }", ""
+      ].join("\n")
+    }
+  ];
+  for (const [index, item] of cases.entries()) {
+    const memory = makeGitHub(item.source);
+    let aiCalls = 0;
+    const result = await generateGithubNativePatchProposal({
+      env: { MEHRAN_REPORTS_GITHUB_TOKEN: TOKEN, MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+      body: {
+        baseSha: BASE_SHA, findingCode: item.findingCode,
+        objective: "Repair the verified " + item.findingCode + " finding in the selected source.",
+        requestId: String(index + 1).repeat(64), targetPath: item.targetPath
+      },
+      runAI: async () => {
+        aiCalls++;
+        return { ok: true, provider: "cloudflare", model: "test-model",
+          text: JSON.stringify({ summary: "Repair the exact verified source finding", diff: item.diff }) };
+      },
+      fetchImpl: memory.fetchImpl
+    });
+    assert.equal(result.ok, true, item.findingCode + ": " + result.code);
+    assert.equal(result.mode, "generate_validate_only", item.findingCode);
+    assert.equal(aiCalls, 1, item.findingCode);
+  }
+});
+
+test("Worker HTML and CSS AI repair requests reject unrelated finding codes and unsafe roots", async () => {
+  const cases = [
+    { targetPath: "pages/home.html", findingCode: "unknown_html_finding" },
+    { targetPath: "pages/theme.css", findingCode: "css_structure_invalid" },
+    { targetPath: "assets/css/theme.css", findingCode: "html_control_accessible_name_missing" }
+  ];
+  for (const item of cases) {
+    const memory = makeGitHub("const value = 1;\n");
+    let aiCalls = 0;
+    const result = await generateGithubNativePatchProposal({
+      env: { MEHRAN_REPORTS_GITHUB_TOKEN: TOKEN, MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+      body: {
+        baseSha: BASE_SHA, findingCode: item.findingCode,
+        objective: "Repair the verified finding in the selected source file.",
+        requestId: "f".repeat(64), targetPath: item.targetPath
+      },
+      runAI: async () => { aiCalls++; throw new Error("must not run"); },
+      fetchImpl: memory.fetchImpl
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "ai_patch_target_not_allowed");
+    assert.equal(aiCalls, 0);
+    assert.equal(memory.files.size, 0);
+  }
+});

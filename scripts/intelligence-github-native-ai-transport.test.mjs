@@ -10,7 +10,7 @@ const TARGET = "scripts/example.mjs";
 const TEST_TARGET = "scripts/example.test.mjs";
 const OBJECTIVE = "Repair the confirmed syntax issue in the target source file.";
 
-async function validPayload({ lane = "repair", targetPath = TARGET, objective = OBJECTIVE } = {}) {
+async function validPayload({ lane = "repair", targetPath = TARGET, objective = OBJECTIVE, findingCode } = {}) {
   const artifact = await createPatchArtifactRecord({
     proposalId: "123e4567-e89b-42d3-a456-426614174000",
     createdAt: "2026-12-12T00:00:00.000Z",
@@ -30,7 +30,7 @@ async function validPayload({ lane = "repair", targetPath = TARGET, objective = 
   assert.equal(artifact.ok, true);
   return {
     success: true, ok: true,
-    requestId: buildGithubNativeAIRequestId({ baseSha: BASE, objective, targetPaths: [targetPath], lane }),
+    requestId: buildGithubNativeAIRequestId({ baseSha: BASE, objective, targetPaths: [targetPath], lane, findingCode }),
     artifactPath: "patch-proposals/2026/12/123e4567-e89b-42d3-a456-426614174000.json",
     artifactSha256: artifact.artifactSha256,
     artifact: artifact.artifact
@@ -313,7 +313,7 @@ test("HTML repair transport requires the exact diagnosed embedded-script finding
   assert.equal(calls, 0);
 
   const targetPath = "pages/index.html";
-  const payload = await validPayload({ targetPath });
+  const payload = await validPayload({ targetPath, findingCode: "embedded_html_script_syntax_invalid" });
   const accepted = await generateGithubNativeAIProposal({
     baseSha: BASE, objective: OBJECTIVE, targetPaths: [targetPath],
     findingCode: "embedded_html_script_syntax_invalid",
@@ -548,4 +548,39 @@ test("defers upstream source-fetch failures and advances the idempotent request 
   assert.equal(result.deferred, true);
   assert.equal(result.advanceRequestId, true);
   assert.deepEqual(result.diagnostic, { stage: "source_fetch", code: "source_fetch_upstream_failed" });
+});
+
+
+test("CSS structure repair transport forwards the exact finding identity to the Worker", async () => {
+  const targetPath = "assets/css/theme.css";
+  const objective = "Repair the verified malformed CSS declaration in this stylesheet.";
+  const payload = await validPayload({ targetPath, objective, findingCode: "css_structure_invalid" });
+  let sent;
+  const result = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective, targetPaths: [targetPath], findingCode: "css_structure_invalid",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example/", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async (_url, options) => {
+      sent = JSON.parse(options.body);
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(sent.findingCode, "css_structure_invalid");
+  assert.equal(sent.requestId, result.requestId);
+  assert.notEqual(
+    buildGithubNativeAIRequestId({ baseSha: BASE, objective, targetPaths: [targetPath], findingCode: "css_structure_invalid" }),
+    buildGithubNativeAIRequestId({ baseSha: BASE, objective, targetPaths: [targetPath], findingCode: "embedded_html_script_syntax_invalid" })
+  );
+});
+
+test("CSS structure repair requires the diagnosed CSS source root", async () => {
+  let calls = 0;
+  const denied = await generateGithubNativeAIProposal({
+    baseSha: BASE, objective: OBJECTIVE, targetPaths: ["pages/theme.css"],
+    findingCode: "css_structure_invalid",
+    env: { MEHRAN_WORKER_BASE_URL: "https://worker.example/", MEHRAN_ORCHESTRATOR_TOKEN: TOKEN },
+    fetchImpl: async () => { calls++; throw new Error("must not call"); }
+  });
+  assert.equal(denied.code, "ai_patch_request_out_of_scope");
+  assert.equal(calls, 0);
 });

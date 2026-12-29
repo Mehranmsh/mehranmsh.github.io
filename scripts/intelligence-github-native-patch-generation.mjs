@@ -23,13 +23,21 @@ async function digestText(value) {
 }
 function validBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return false;
-  const keys = Object.keys(body).sort().join(",");
-  const single = keys === "baseSha,objective,requestId,targetPath" || keys === "baseSha,lane,objective,requestId,targetPath";
-  const multi = keys === "baseSha,objective,requestId,targetPaths";
-  const createFile = keys === "baseSha,createFileEvidence,objective,requestId,targetPath";
+  const hasFindingCode = Object.hasOwn(body, "findingCode");
+  const baseKeys = Object.keys(body).filter(key => key !== "findingCode").sort().join(",");
+  const single = baseKeys === "baseSha,objective,requestId,targetPath" || baseKeys === "baseSha,lane,objective,requestId,targetPath";
+  const multi = baseKeys === "baseSha,objective,requestId,targetPaths";
+  const createFile = baseKeys === "baseSha,createFileEvidence,objective,requestId,targetPath";
   if (!single && !multi && !createFile) return false;
   const paths = single || createFile ? [body.targetPath] : body.targetPaths;
   const laneValid = body.lane === undefined || body.lane === "test_authoring" || body.lane === "control_plane_recovery";
+  const findingCodeValid = !hasFindingCode || [
+    "embedded_html_script_syntax_invalid",
+    "html_control_accessible_name_missing",
+    "css_structure_invalid",
+    "html_script_target_missing",
+    "css_asset_target_missing"
+  ].includes(body.findingCode);
   const evidence = body.createFileEvidence;
   const evidenceValid = !createFile || (
     evidence && typeof evidence === "object" && !Array.isArray(evidence) &&
@@ -48,7 +56,7 @@ function validBody(body) {
       : evidence.referenceTag === "script" && evidence.referenceAttribute === "src" &&
         evidence.referenceKind === undefined && evidence.inlineStyleIndex === undefined)
   );
-  return evidenceValid && laneValid && SHA.test(String(body.baseSha || "")) &&
+  return evidenceValid && laneValid && findingCodeValid && SHA.test(String(body.baseSha || "")) &&
     REQUEST_ID.test(String(body.requestId || "")) &&
     typeof body.objective === "string" &&
     body.objective.trim().length >= 12 && body.objective.length <= 800 &&
@@ -80,6 +88,15 @@ export async function generateGithubNativePatchProposal({
   const testAuthoring = body.lane === "test_authoring";
   const controlPlaneRecovery = body.lane === "control_plane_recovery";
   const createFileRequest = body.createFileEvidence !== undefined;
+  const uiRepair = [
+    "embedded_html_script_syntax_invalid",
+    "html_control_accessible_name_missing",
+    "css_structure_invalid"
+  ].includes(body.findingCode);
+  const isAllowedUiFindingTarget = path =>
+    isAllowedUIAIPatchTarget(path) &&
+    (body.findingCode !== "css_structure_invalid" ||
+      (/\.css$/i.test(path) && /^(?:assets\/css|public\/css)\//i.test(path)));
   const targetAllowed = createFileRequest
     ? targetPaths.length === 1 && targetPaths.every(path =>
         body.createFileEvidence?.referenceKind === "import"
@@ -89,11 +106,11 @@ export async function generateGithubNativePatchProposal({
       ? targetPaths.length === 1 && targetPaths.every(isAllowedControlPlaneRecoveryTarget)
       : testAuthoring
         ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-        : targetPaths.every(isAllowedAIPatchTarget));
+        : uiRepair
+          ? targetPaths.every(isAllowedUiFindingTarget)
+          : targetPaths.every(isAllowedAIPatchTarget));
   if (!targetAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
-  const objectiveIdentity = createFileRequest
-    ? JSON.stringify({ objective, createFileEvidence: body.createFileEvidence })
-    : objective;
+  const objectiveIdentity = JSON.stringify({ objective, ...(createFileRequest ? { createFileEvidence: body.createFileEvidence } : {}), ...(body.findingCode ? { findingCode: body.findingCode } : {}) });
   const objectiveSha256 = await digestText(`${body.lane || "repair"}\n${objectiveIdentity}`);
   const reservation = await reserveGithubNativePatchRequest({
     token, requestId: body.requestId, baseSha: body.baseSha,
@@ -127,7 +144,9 @@ export async function generateGithubNativePatchProposal({
         ? targetPaths.length === 1 && targetPaths.every(isAllowedControlPlaneRecoveryTarget)
         : testAuthoring
           ? targetPaths.length === 1 && targetPaths.every(isAllowedTestAuthoringTarget)
-          : targetPaths.every(isAllowedAIPatchTarget));
+          : uiRepair
+            ? targetPaths.every(isAllowedUiFindingTarget)
+            : targetPaths.every(isAllowedAIPatchTarget));
     if (!stillAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
     return runAI(input);
   };
