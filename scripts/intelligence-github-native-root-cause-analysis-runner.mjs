@@ -10,7 +10,7 @@ import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 const SOURCE_EXTENSION = /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i;
 
 function sha256(value) { return createHash("sha256").update(value, "utf8").digest("hex"); }
-function isTestPath(path) { return isSupportedGithubNativeRootCauseTestPath(path) || /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs)$/i.test(path); }
+function isTestPath(path) { return isSupportedGithubNativeRootCauseTestPath(path) || /(?:^|\/)[^/]+\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/i.test(path); }
 function safeAbsolutePath(root, path) {
   if (typeof path !== "string" || !isAllowedInspectionPath(path) || !SOURCE_EXTENSION.test(path) ||
       path.split("/").some(part => !part || part === "." || part === "..")) return null;
