@@ -828,15 +828,18 @@ test("marks exact-test failure output as truncated when it exceeds the root-caus
   assert.equal(result.evidence.verification.checks[0].outputTruncated, true);
   assert.ok(result.evidence.verification.checks[0].outputExcerpt.length <= 3500);
 }));
-test("reproduces isolated repair test failures when stack source candidates are ambiguous", () => isolated(() => {
+test("verifies all 40 ambiguous source candidates after reproducing an isolated repair test failure", () => isolated(() => {
   const testTargetPath = "scripts/ambiguous-source.test.mjs";
   writeFileSync(testTargetPath, [
     'import test from "node:test";',
     'import assert from "node:assert/strict";',
     'test("fails", () => assert.equal(1, 2));'
   ].join("\n"));
-  writeFileSync("scripts/first.mjs", "export const first = true;\n");
-  writeFileSync("scripts/second.mjs", "export const second = true;\n");
+  const sourceCandidatePaths = Array.from({ length: 40 }, (_, index) =>
+    "scripts/candidate-" + String(index).padStart(2, "0") + ".mjs");
+  for (let index = 0; index < sourceCandidatePaths.length; index += 1) {
+    writeFileSync(sourceCandidatePaths[index], "export const candidate" + index + " = true;\n");
+  }
   const rootCauseKey = "repair_test_verification";
   const failureCodes = ["isolated_repair_tests_failed"];
   const digest = createHash("sha256").update(JSON.stringify({
@@ -846,17 +849,17 @@ test("reproduces isolated repair test failures when stack source candidates are 
     action_type: "diagnostic_finding_inspection",
     payload: { paths: [testTargetPath], diagnostic: {
       rootCauseKey, findingCodes: ["recent_github_native_mission_failure"],
-      failureCodes, severity: "medium", digest, testTargetPath,
-      sourceCandidatePaths: ["scripts/first.mjs", "scripts/second.mjs"]
+      failureCodes, severity: "medium", digest, testTargetPath, sourceCandidatePaths
     }}
   });
   const result = executeGithubNativeTask(task);
   assert.equal(result.success, true);
   assert.equal(result.evidence.verification.status, "test_failure_reproduced");
-  assert.equal(result.evidence.verification.checks.length, 3);
-  assert.deepEqual(result.evidence.verification.checks.slice(1).map(check => check.path), [
-    "scripts/first.mjs", "scripts/second.mjs"
-  ]);
+  assert.equal(result.evidence.verification.checks.length, 41);
+  assert.deepEqual(result.evidence.verification.checks.slice(1).map(check => check.path), sourceCandidatePaths);
+  assert.equal(result.evidence.verification.checks.slice(1).every(check =>
+    check.verifier === "same_sha_source_identity" && check.passed === true &&
+    /^[a-f0-9]{64}$/.test(check.sourceSha256)), true);
 }));
 
 test("live exact-test reproduction preserves simultaneous infrastructure and source failure classes", () => isolated(() => {
