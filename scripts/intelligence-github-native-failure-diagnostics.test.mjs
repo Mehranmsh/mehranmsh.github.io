@@ -1569,3 +1569,32 @@ test("retains safe D1 failure class and recovery stage on read-only mission find
   assert.equal(finding?.failureCode, "unclassified_repair_failure");
   assert.equal(JSON.stringify(result).includes("private-detail"), false);
 });
+
+
+test("extracts TypeScript test targets from structured and truncated failure diagnostics", () => {
+  const structured = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "typescript-structured-failure",
+      created_at: "2026-12-29T20:00:00.000Z",
+      scope: { patch_target_path: "scripts/intelligence-github-native-tick.mjs" },
+      outcome: {
+        error: 'isolated_repository_tests_not_verified_pass:{"failureDetails":[{"diagnostic":"location: \'/workspace/scripts/typed-runtime.test.ts:18:2\' AssertionError"}]}'
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-29T20:30:00.000Z") });
+  assert.equal(structured.findings[0].testTargetPath, "scripts/typed-runtime.test.ts");
+  assert.equal(structured.findings[0].testTargetKind, "test");
+
+  const truncated = analyzeRecentGithubNativeFailures([{
+    mission: {
+      id: "typescript-truncated-failure",
+      created_at: "2026-12-29T20:00:00.000Z",
+      scope: { patch_target_path: "scripts/intelligence-github-native-tick.mjs" },
+      outcome: {
+        error: 'isolated_repository_tests_not_verified_pass:{"failureDetails":[{"diagnostic":"location: \'/workspace/scripts/truncated-runtime.test.ts:21:4\' AssertionError'
+      }
+    }
+  }], { nowMs: Date.parse("2026-12-29T20:30:00.000Z") });
+  assert.equal(truncated.findings[0].testTargetPath, "scripts/truncated-runtime.test.ts");
+  assert.equal(truncated.findings[0].testTargetKind, "test");
+});
