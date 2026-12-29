@@ -596,7 +596,7 @@ export function persistGithubNativeRootCauseReview({
     throw new TypeError("invalid_root_cause_review_failure_code");
   }
   if (typeof testTargetPath !== "string" ||
-      !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(testTargetPath)) {
+      !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs|ts)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(testTargetPath)) {
     throw new TypeError("invalid_root_cause_review_test_target");
   }
   if (!validateRootCauseFailureEvidence(failureEvidence)) throw new TypeError("invalid_root_cause_review_failure_evidence");
