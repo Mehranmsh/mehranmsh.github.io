@@ -1398,3 +1398,56 @@ test("preserves up to 40 TypeScript and JSX source candidates and accepts a Type
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("routes JSX and TypeScript test failures through the full repair-failure triage bridge", () => {
+  const cases = [
+    { testTargetPath: "scripts/failure.test.jsx", sourceTargetPath: "scripts/runtime.jsx" },
+    { testTargetPath: "scripts/failure.test.ts", sourceTargetPath: "scripts/runtime.ts" },
+    { testTargetPath: "scripts/failure.test.tsx", sourceTargetPath: "scripts/runtime.tsx" }
+  ];
+  for (let index = 0; index < cases.length; index += 1) {
+    const item = cases[index];
+    const previous = process.cwd();
+    const root = mkdtempSync(join(tmpdir(), "mehran-typescript-test-triage-"));
+    try {
+      process.chdir(root);
+      const baseSha = "b".repeat(40);
+      const result = buildDiagnosticInspectionTask({ runId: String(98000 + index), diagnostics: {
+        baseSha,
+        findingGroups: [{
+          rootCauseKey: "repair_test_verification",
+          maxSeverity: "medium",
+          findingCodes: ["recent_github_native_mission_failure"],
+          failureCodes: ["isolated_repair_tests_failed"],
+          affectedTargets: [item.testTargetPath, item.sourceTargetPath],
+          findingTargets: [{
+            code: "recent_github_native_mission_failure",
+            failureCode: "isolated_repair_tests_failed",
+            targetPath: item.testTargetPath,
+            targetKind: "test",
+            severity: "medium"
+          }, {
+            code: "recent_github_native_mission_failure",
+            failureCode: "isolated_repair_tests_failed",
+            targetPath: item.sourceTargetPath,
+            targetKind: "source",
+            severity: "medium"
+          }]
+        }]
+      }});
+      assert.equal(result.repair_failure_triage_queued, true, item.testTargetPath);
+      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued",
+        "repair-failure-repro-" + String(98000 + index) + ".json"), "utf8"));
+      assert.deepEqual(task.payload.paths, [item.testTargetPath]);
+      assert.equal(task.payload.diagnostic.testTargetPath, item.testTargetPath);
+      assert.equal(task.payload.diagnostic.sourceTargetPath, item.sourceTargetPath);
+      assert.equal(task.base_sha, baseSha);
+      assert.equal(task.requires_ai, false);
+      assert.equal(task.requires_d1, false);
+    } finally {
+      process.chdir(previous);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
