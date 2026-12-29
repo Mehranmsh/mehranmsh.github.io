@@ -127,8 +127,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
           (repairFailureCandidate.failureCodes.length === 1 &&
             isExactTestFailureCode(repairFailureCandidate.failureCodes[0]))))
       .filter(item => typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        (/^scripts\\/.+\\.test\\.(?:mjs|js|cjs|ts)$/.test(item.targetPath) ||
-          /^(?:ai-singer|engine|scripts)\\/test_[A-Za-z0-9_]+\\.py$/.test(item.targetPath)));
+        (/^scripts\/.+\.test\.(?:mjs|js|cjs|ts)$/.test(item.targetPath) ||
+          /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
     const selectedTestFailure = testFailureTargets.length
       ? [...testFailureTargets].sort((a, b) =>
           (Date.parse(b.failureObservedAt || "") || 0) -
@@ -141,8 +141,8 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       (repairFailureCandidate.failureCodes.length === 1 ? repairFailureCandidate.failureCodes[0] : "");
     const sourceCandidatePaths = [...new Set((Array.isArray(selectedTestFailure.sourceCandidatePaths) ? selectedTestFailure.sourceCandidatePaths : [])
       .filter(path => typeof path === "string" && isQueueInspectionPath(path) &&
-        /\\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(path) && !/\\.test\\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(path) &&
-        !/(?:^|\\/)test_[A-Za-z0-9_]+\\.py$/.test(path)))].sort().slice(0, 240);
+        /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(path) && !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(path) &&
+        !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path)))].sort().slice(0, 240);
     const sourceTargetPath = ["isolated_repair_tests_failed", "unclassified_test_failure"].includes(failureCode)
       ? repairFailureCandidate.findingTargets.find(item =>
           item?.targetKind === "source" &&
@@ -150,9 +150,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
             (repairFailureCandidate.failureCodes.length === 1 &&
               repairFailureCandidate.failureCodes[0] === failureCode)) &&
           typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-          /\\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(item.targetPath) &&
-          !/\\.test\\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) &&
-          !/(?:^|\\/)test_[A-Za-z0-9_]+\\.py$/.test(item.targetPath))?.targetPath
+          /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(item.targetPath) &&
+          !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) &&
+          !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))?.targetPath
       : undefined;
     const sourceCandidateBatches = sourceCandidatePaths.length
       ? Array.from({ length: Math.ceil(sourceCandidatePaths.length / 40) }, (_, index) =>
