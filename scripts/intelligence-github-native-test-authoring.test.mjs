@@ -599,7 +599,7 @@ test("does not append the Node assertion contract twice to a bounded correction 
     }
   });
   assert.equal(outcome.ok, true);
-  assert.equal(request.objective, correctionObjective);
+  assert.equal(request.objective, correctionObjective.trim());
   assert.ok(request.objective.length <= 800);
   assert.equal((request.objective.match(/Node's node:assert\/strict API/g) || []).length, 1);
 });
