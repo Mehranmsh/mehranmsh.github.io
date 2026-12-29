@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyOperationalRiskDisposition, applyRootCauseReviewDisposition, persistRootCauseCandidateVerificationResult, buildOperationalRiskReviewRecords, listOperationalRiskReviews, persistOperationalRiskReviewRecords } from "./intelligence-github-native-risk-review.mjs";
 import { isAllowedGithubNativeRepairTarget, isBoundedGithubNativeRepairMission, shouldUseGithubNativeRepairAI } from "./intelligence-github-native-repair-runner.mjs";
+import { createGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 
 test("builds stable human-review records with exact diagnostic SHA provenance", () => {
   const baseSha = "a".repeat(40);
