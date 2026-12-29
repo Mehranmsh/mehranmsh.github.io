@@ -89,7 +89,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     group.findingTargets.some(item =>
       item?.targetKind === "test" && typeof item.targetPath === "string" &&
       isQueueInspectionPath(item.targetPath) &&
-      (/^scripts\/.+\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) ||
+      (/^scripts\/.+\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) ||
         /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))) &&
     (group.failureCodes.some(code => code === "repository_tests_failed" || code === "unclassified_test_failure" || code === "isolated_repair_tests_failed") ||
       group.findingTargets.some(item =>
@@ -121,7 +121,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
           (repairFailureCandidate.failureCodes.length === 1 &&
             isExactTestFailureCode(repairFailureCandidate.failureCodes[0]))))
       .filter(item => typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
-        (/^scripts\/.+\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) ||
+        (/^scripts\/.+\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) ||
           /^(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py$/.test(item.targetPath)));
     const selectedTestFailure = testFailureTargets.length
       ? [...testFailureTargets].sort((a, b) =>
@@ -135,7 +135,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       (repairFailureCandidate.failureCodes.length === 1 ? repairFailureCandidate.failureCodes[0] : "");
     const sourceCandidatePaths = [...new Set((Array.isArray(selectedTestFailure.sourceCandidatePaths) ? selectedTestFailure.sourceCandidatePaths : [])
       .filter(path => typeof path === "string" && isQueueInspectionPath(path) &&
-        /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(path) && !/\.test\.(?:mjs|js|cjs)$/.test(path) &&
+        /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(path) && !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(path) &&
         !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(path)))].sort().slice(0, 40);
     const sourceTargetPath = ["isolated_repair_tests_failed", "unclassified_test_failure"].includes(failureCode)
       ? repairFailureCandidate.findingTargets.find(item =>
