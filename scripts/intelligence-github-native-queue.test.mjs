@@ -1266,11 +1266,18 @@ test("root-cause analysis is persisted once in the non-executable review queue",
       classification: "source_defect", confidence: 0.91,
       summary: "A source-level defect explains the reproduced assertion failure.",
       causalChain: ["The test imports the affected module.", "The module returns an invalid result."],
-      candidateTargets: [{
-        path: "scripts/runtime.mjs", sourceSha256: "c".repeat(64),
-        rationale: "The failing return value is produced in this function.",
-        evidenceLines: [12, 14]
-      }],
+      candidateTargets: [
+        {
+          path: "scripts/runtime.mjs", sourceSha256: "c".repeat(64),
+          rationale: "The failing return value is produced in this function.",
+          evidenceLines: [12, 14]
+        },
+        {
+          path: "scripts/secondary-runtime.ts", sourceSha256: "d".repeat(64),
+          rationale: "A second independent source path contributes to the same failure.",
+          evidenceLines: [27]
+        }
+      ],
       missingEvidence: ["Independent source-level confirmation is still required."],
       repairDisposition: "separate_source_verification_required"
     }
@@ -1282,12 +1289,19 @@ test("root-cause analysis is persisted once in the non-executable review queue",
     assert.equal(first.created, true);
     assert.equal(first.status, "automatic_verification_pending");
     assert.equal(first.verificationTask.status, "queued");
+    assert.equal(first.verificationTasks.length, 2);
+    assert.deepEqual(first.verificationTasks.map(item => item.candidate_path),
+      ["scripts/runtime.mjs", "scripts/secondary-runtime.ts"]);
+    assert.notEqual(first.verificationTasks[0].task_id, first.verificationTasks[1].task_id);
     assert.equal(first.verificationTask.requires_ai, false);
     assert.equal(first.verificationTask.requires_d1, false);
     assert.equal(second.created, false);
     assert.equal(second.status, "automatic_verification_pending");
     assert.equal(second.missionId, first.missionId);
     assert.equal(second.verificationTask.id, first.verificationTask.id);
+    assert.equal(second.verificationTasks.length, 2);
+    assert.deepEqual(second.verificationTasks.map(item => item.task_id),
+      first.verificationTasks.map(item => item.task_id));
     const records = listGithubNativeMissions("review_required")
       .filter(entry => entry.mission.id === first.missionId);
     assert.equal(records.length, 1);
@@ -1300,6 +1314,10 @@ test("root-cause analysis is persisted once in the non-executable review queue",
     assert.equal(verificationTask.requires_ai, false);
     assert.equal(verificationTask.requires_d1, false);
     assert.equal(verificationTask.payload.candidatePath, "scripts/runtime.mjs");
+    const secondVerificationTask = JSON.parse(readFileSync(join(root,
+      "intelligence/github-native/tasks/queued", first.verificationTasks[1].task_id + ".json"), "utf8"));
+    assert.equal(secondVerificationTask.payload.candidatePath, "scripts/secondary-runtime.ts");
+    assert.equal(secondVerificationTask.payload.sourceSha256, "d".repeat(64));
     assert.equal(verificationTask.payload.testTargetPath, input.testTargetPath);
     assert.deepEqual(verificationTask.payload.baselineFailureEvidence, input.failureEvidence);
     assert.equal(records[0].mission.patch_authorized, false);
