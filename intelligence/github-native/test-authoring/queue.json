@@ -1,23 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-29T00:43:55.842Z",
+  "updatedAt": "2026-12-29T14:00:29.634Z",
   "missions": [
-    {
-      "missionId": "evolution-83a163baea2f99d8",
-      "backlogId": "test_coverage_4101c31f6f56",
-      "baseSha": "a2425f4b51d236373149e92b2c897dad159562b9",
-      "targetPath": "scripts/intelligence-jsonc-parser.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-jsonc-parser.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-jsonc-parser.mjs",
-      "priority": "medium",
-      "lane": "ai_assisted",
-      "requiresAI": true,
-      "aiRequired": true,
-      "sourcePath": "scripts/intelligence-jsonc-parser.mjs",
-      "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-28T12:31:57.924Z"
-    },
     {
       "missionId": "evolution-d9751db2f536cfc6",
       "backlogId": "test_coverage_31fe40ace7b3",
@@ -34,6 +18,22 @@
       "status": "queued",
       "attempts": 0,
       "queuedAt": "2026-12-29T00:43:55.842Z"
+    },
+    {
+      "missionId": "evolution-009d636aa040fccd",
+      "backlogId": "test_coverage_4101c31f6f56",
+      "baseSha": "83f40aba0c08f6f17f36a7ba74f938cab35e1ada",
+      "targetPath": "scripts/intelligence-jsonc-parser.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-jsonc-parser.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-jsonc-parser.mjs",
+      "priority": "medium",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "aiRequired": true,
+      "sourcePath": "scripts/intelligence-jsonc-parser.mjs",
+      "status": "queued",
+      "attempts": 0,
+      "queuedAt": "2026-12-29T14:00:29.634Z"
     }
   ],
   "history": [
@@ -4826,6 +4826,28 @@
       "queuedAt": "2026-12-29T00:14:13.230Z",
       "updatedAt": "2026-12-29T00:43:55.842Z",
       "finishedAt": "2026-12-29T00:41:50.455Z",
+      "leaseToken": null,
+      "leaseRunId": null,
+      "leaseStartedAt": null,
+      "leaseExpiresAt": null
+    },
+    {
+      "missionId": "evolution-83a163baea2f99d8",
+      "backlogId": "test_coverage_4101c31f6f56",
+      "baseSha": "a2425f4b51d236373149e92b2c897dad159562b9",
+      "targetPath": "scripts/intelligence-jsonc-parser.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-jsonc-parser.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-jsonc-parser.mjs",
+      "priority": "medium",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "aiRequired": true,
+      "sourcePath": "scripts/intelligence-jsonc-parser.mjs",
+      "status": "superseded",
+      "attempts": 0,
+      "queuedAt": "2026-12-28T12:31:57.924Z",
+      "updatedAt": "2026-12-29T14:00:29.634Z",
+      "finishedAt": "2026-12-29T14:00:00.918Z",
       "leaseToken": null,
       "leaseRunId": null,
       "leaseStartedAt": null,
