@@ -1275,12 +1275,12 @@ test("isolated TypeScript and JSX validator rejects syntax errors in the pinned 
     writeFileSync(join(root, "scripts", "intelligence-typescript-syntax-validator.mjs"),
       readFileSync(new URL("./intelligence-typescript-syntax-validator.mjs", import.meta.url), "utf8"));
     const fixtures = {
-      "valid.ts": "export const count: number = 3;\\n",
-      "invalid.ts": "export const count: number = ;\\n",
-      "valid.jsx": 'export const View = () => <div data-ready="true">Ready</div>;\\n',
-      "invalid.jsx": "export const View = () => <div>;\\n",
-      "valid.tsx": "type Props = { label: string }; export const View = ({ label }: Props) => <main>{label}</main>;\\n",
-      "invalid.tsx": "type Props = { label: string }; export const View = ({ label }: Props) => <main>{label}</main>; }\\n"
+      "valid.ts": "export const count: number = 3;\n",
+      "invalid.ts": "export const count: number = ;\n",
+      "valid.jsx": 'export const View = () => <div data-ready="true">Ready</div>;\n',
+      "invalid.jsx": "export const View = () => <div>;\n",
+      "valid.tsx": "type Props = { label: string }; export const View = ({ label }: Props) => <main>{label}</main>;\n",
+      "invalid.tsx": "type Props = { label: string }; export const View = ({ label }: Props) => <main>{label}</main>; }\n"
     };
     for (const [name, source] of Object.entries(fixtures)) {
       writeFileSync(join(root, "scripts", name), source, "utf8");
