@@ -2187,6 +2187,7 @@ test("root-cause verification task rechecks exact source provenance without sema
     writeFileSync(reviewPath, JSON.stringify({
       id: payload.rootCauseId, status: "source_defect_confirmed",
       source: "github_native_root_cause_analysis", base_sha: baseSha,
+      reviewed_candidate_path: payload.candidatePath,
       failure_code: payload.failureCode, test_target_path: payload.testTargetPath,
       verification_task_id: task.id, patch_authorized: false, scope: { allowed_actions: [] },
       analysis: { classification: "source_defect", candidate_targets: [{
