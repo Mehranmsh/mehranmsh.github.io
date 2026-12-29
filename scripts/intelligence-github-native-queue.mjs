@@ -641,7 +641,8 @@ export function persistGithubNativeRootCauseReview({
       ...(Array.isArray(existing.mission?.verification_tasks) ? {
       verificationTasks: existing.mission.verification_tasks,
       verificationTask: (() => {
-        const item = existing.mission.verification_tasks.find(candidate => ["queued", "leased"].includes(candidate.status));
+        const item = existing.mission.verification_tasks.find(candidate => ["queued", "leased"].includes(candidate.status)) ||
+          existing.mission.verification_tasks[0];
         return item ? { id: item.task_id, status: item.status,
           requires_ai: false, requires_d1: false, action_type: item.action_type } : null;
       })()
