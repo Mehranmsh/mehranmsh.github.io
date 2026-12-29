@@ -417,7 +417,7 @@ test("adds a strict Node assert API contract to AI-authored JavaScript test requ
   ].join("\n");
   let request;
   const outcome = await generateTestAuthoringArtifact({
-    baseSha: sha, objective: "Add focused tests for the example module.",
+    baseSha: sha, objective: "Add focused tests for the example module. ".repeat(50),
     sourcePath, targetPath, sourceContent,
     generateAIProposal: async value => {
       request = value;
@@ -426,6 +426,7 @@ test("adds a strict Node assert API contract to AI-authored JavaScript test requ
   });
   assert.equal(outcome.ok, true);
   assert.equal(outcome.aiRequired, true);
+  assert.ok(request.objective.length <= 800);
   assert.match(request.objective, /built-in node:test and node:assert\/strict APIs/);
   assert.match(request.objective, /Do not use Chai, Jest, Mocha, expect, or assert\.notOk/);
   assert.match(request.objective, /assert\.ok\(!condition\)/);
@@ -524,7 +525,7 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     mission: { ai_request_attempt: 1, ai_correction_used: false }, evidence
   }), true, "a prior cross-SHA retry must not consume the correction budget");
   assert.equal(canAttemptBoundedTestCorrection({
-    mission: { ai_request_attempt: 1, ai_correction_used: true, ai_correction_version: "failure-evidence-v3" }, evidence
+    mission: { ai_request_attempt: 1, ai_correction_used: true, ai_correction_version: "failure-evidence-v4" }, evidence
   }), false, "a persisted correction under the current policy must not replay after interruption");
   assert.equal(canAttemptBoundedTestCorrection({
     mission: { ai_request_attempt: 1, ai_correction_used: true, ai_correction_version: "legacy-v1" }, evidence
@@ -536,7 +537,7 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     mission: {
       ai_request_attempt: 1,
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v3",
+      ai_correction_version: "failure-evidence-v4",
       ai_syntax_correction_used: true,
       ai_assertion_correction_used: false
     }, evidence
@@ -545,7 +546,7 @@ test("allows one bounded correction after a cross-SHA retry and persists its ind
     mission: {
       ai_request_attempt: 2,
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v3",
+      ai_correction_version: "failure-evidence-v4",
       ai_syntax_correction_used: true,
       ai_assertion_correction_used: true
     }, evidence
@@ -571,4 +572,34 @@ test("repairs exactly one omitted addition marker without relaxing add-only vali
   assert.equal(applyValidatedNewTestFilePatch({ baseSha: sha, expectedBaseSha: sha, targetPath: target, summary, diff: deletion }).ok, false);
   const wrongCount = malformed.replace("@@ -0,0 +1,3 @@", "@@ -0,0 +1,4 @@");
   assert.equal(applyValidatedNewTestFilePatch({ baseSha: sha, expectedBaseSha: sha, targetPath: target, summary, diff: wrongCount }).ok, false);
+});
+
+
+test("does not append the Node assertion contract twice to a bounded correction objective", async () => {
+  const targetPath = "scripts/example.test.mjs";
+  const sourcePath = "scripts/example.mjs";
+  const sourceContent = "export function example(value) { return Boolean(value); }\n";
+  const diff = [
+    "--- a/" + targetPath, "+++ b/" + targetPath, "@@ -0,0 +1,3 @@",
+    '+import test from "node:test";',
+    '+import assert from "node:assert/strict";',
+    '+test("example contract", () => assert.ok(true));', ""
+  ].join("\n");
+  const correctionObjective = buildAssertionCorrectionObjective("Add focused tests for the example module.", {
+    stdoutTail: "not ok 1 - negative contract\n  error: 'assert.notOk is not a function'",
+    sourceContent
+  });
+  let request;
+  const outcome = await generateTestAuthoringArtifact({
+    baseSha: sha, objective: correctionObjective,
+    sourcePath, targetPath, sourceContent,
+    generateAIProposal: async value => {
+      request = value;
+      return { ok: true, artifact: { summary: "Correct the Node assertion API", diff } };
+    }
+  });
+  assert.equal(outcome.ok, true);
+  assert.equal(request.objective, correctionObjective.trim());
+  assert.ok(request.objective.length <= 800);
+  assert.equal((request.objective.match(/Node's node:assert\/strict API/g) || []).length, 1);
 });
