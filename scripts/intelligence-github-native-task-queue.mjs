@@ -307,7 +307,7 @@ function validatePayload(actionType, payload) {
             !payload.diagnostic.sourceCandidatePaths.every(path => typeof path === "string" && isAllowedInspectionPath(path) &&
               !path.split("/").some(part => !part || part === "." || part === "..") &&
               /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(path) &&
-              !/\.test\.(?:mjs|js|cjs)$/i.test(path) &&
+              !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/i.test(path) &&
               !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/i.test(path)))) ||
         (payload.diagnostic.sourceCandidatePathsTruncated !== undefined &&
           (!Number.isSafeInteger(payload.diagnostic.sourceCandidatePathsTruncated) ||
@@ -447,7 +447,7 @@ function validatePayload(actionType, payload) {
     if (payload.diagnostic.testTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.some(isTestTargetFailureCode) ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
-         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js|cjs)|(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.diagnostic.testTargetPath) ||
+         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js|cjs|ts)|(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.diagnostic.testTargetPath) ||
          (payload.diagnostic.sourceTargetPath === undefined &&
           (payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.testTargetPath)))) return "invalid_exact_test_target_path";
     if (payload.diagnostic.sourceTargetPath !== undefined &&
@@ -455,7 +455,7 @@ function validatePayload(actionType, payload) {
            isTestAuthoringFailureCode(code) || code === "isolated_repair_tests_failed" || code === "unclassified_test_failure") ||
          typeof payload.diagnostic.sourceTargetPath !== "string" ||
          !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs|jsx|ts|tsx|py)|(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py)$/.test(payload.diagnostic.sourceTargetPath) ||
-         /\.test\.(?:mjs|js|cjs)$/.test(payload.diagnostic.sourceTargetPath) ||
+         /\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(payload.diagnostic.sourceTargetPath) ||
          /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(payload.diagnostic.sourceTargetPath) ||
          payload.paths.length !== 1 ||
          (payload.diagnostic.failureCodes.includes("isolated_repair_tests_failed") ||
@@ -494,7 +494,7 @@ function validatePayload(actionType, payload) {
         !payload.evidenceLines.every((line, index) => Number.isSafeInteger(line) && line > 0 &&
           (index === 0 || line > payload.evidenceLines[index - 1])) ||
         typeof payload.testTargetPath !== "string" ||
-        !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.testTargetPath) ||
+        !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs|ts)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.testTargetPath) ||
         !["isolated_repair_tests_failed", "repository_tests_failed"].includes(payload.failureCode)) {
       return "invalid_root_cause_candidate_verification_payload";
     }
