@@ -285,7 +285,7 @@ test("patch prompt binds a selected app source path to one bounded unified diff 
   assert.match(prompt.system, /may add, delete, or replace existing lines/);
   assert.match(prompt.system, /every context and deleted line must match the immutable source/);
   assert.match(prompt.system, /original file line numbers from the supplied excerpts/);
-  assert.match(prompt.system, /fully contained within one supplied original line range/);
+  assert.match(prompt.system, /fully contained within a supplied original line range/);
   assert.match(prompt.system, /160 changed lines/);
 });
 
