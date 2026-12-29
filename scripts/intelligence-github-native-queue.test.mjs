@@ -1280,12 +1280,28 @@ test("root-cause analysis is persisted once in the non-executable review queue",
     const first = persistGithubNativeRootCauseReview(input);
     const second = persistGithubNativeRootCauseReview(input);
     assert.equal(first.created, true);
-    assert.equal(first.status, "review_required");
+    assert.equal(first.status, "automatic_verification_pending");
+    assert.equal(first.verificationTask.status, "queued");
+    assert.equal(first.verificationTask.requires_ai, false);
+    assert.equal(first.verificationTask.requires_d1, false);
     assert.equal(second.created, false);
+    assert.equal(second.status, "automatic_verification_pending");
     assert.equal(second.missionId, first.missionId);
+    assert.equal(second.verificationTask.id, first.verificationTask.id);
     const records = listGithubNativeMissions("review_required")
       .filter(entry => entry.mission.id === first.missionId);
     assert.equal(records.length, 1);
+    assert.equal(records[0].mission.status, "automatic_verification_pending");
+    assert.equal(records[0].mission.verification_task_id, first.verificationTask.id);
+    assert.equal(records[0].mission.automatic_candidate_path, "scripts/runtime.mjs");
+    const verificationTask = JSON.parse(readFileSync(join(root,
+      "intelligence/github-native/tasks/queued", first.verificationTask.id + ".json"), "utf8"));
+    assert.equal(verificationTask.action_type, "verify_root_cause_candidate");
+    assert.equal(verificationTask.requires_ai, false);
+    assert.equal(verificationTask.requires_d1, false);
+    assert.equal(verificationTask.payload.candidatePath, "scripts/runtime.mjs");
+    assert.equal(verificationTask.payload.testTargetPath, input.testTargetPath);
+    assert.deepEqual(verificationTask.payload.baselineFailureEvidence, input.failureEvidence);
     assert.equal(records[0].mission.patch_authorized, false);
     assert.deepEqual(records[0].mission.scope.allowed_actions, []);
     assert.equal(records[0].mission.analysis.candidate_targets[0].path, "scripts/runtime.mjs");
