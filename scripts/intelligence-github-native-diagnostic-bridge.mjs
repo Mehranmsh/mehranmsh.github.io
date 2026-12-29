@@ -43,10 +43,10 @@ export function prioritizeCompletedTriageTask(result = {}) {
   const triageIds = Array.isArray(result.repair_failure_triage_task_ids)
     ? result.repair_failure_triage_task_ids
     : (typeof result.repair_failure_triage_task_id === "string" ? [result.repair_failure_triage_task_id] : []);
-  const completedTriageIds = triageIds.filter(id => {
-    const index = taskIds.indexOf(id);
-    return index >= 0 && statuses[index] === "completed";
-  });
+  const triageStatuses = Array.isArray(result.repair_failure_triage_statuses)
+    ? result.repair_failure_triage_statuses
+    : [result.repair_failure_triage_status];
+  const completedTriageIds = triageIds.filter((id, index) => triageStatuses[index] === "completed");
   if (!completedTriageIds.length) return result;
   const completedSet = new Set(completedTriageIds);
   const remaining = taskIds
