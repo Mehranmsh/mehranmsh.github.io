@@ -365,10 +365,18 @@ test("automatic same-SHA verification queues an AI-only repair proposal after ex
       failure_code: "repository_tests_failed", test_target_path: "scripts/runtime.test.mjs",
       failure_evidence: failureEvidence,
       automatic_candidate_path: "scripts/runtime.mjs",
+      automatic_candidate_paths: ["scripts/runtime.mjs", "scripts/secondary-runtime.ts"],
       verification_task_id: "root-cause-verify-automatic",
+      verification_tasks: [
+        { candidate_path: "scripts/runtime.mjs", task_id: "root-cause-verify-automatic", status: "queued" },
+        { candidate_path: "scripts/secondary-runtime.ts", task_id: "root-cause-verify-secondary", status: "queued" }
+      ],
       analysis: {
         classification: "source_defect", confidence: 0.95,
-        candidate_targets: [{ path: "scripts/runtime.mjs", source_sha256: sourceSha256, evidence_lines: [42] }]
+        candidate_targets: [
+          { path: "scripts/runtime.mjs", source_sha256: sourceSha256, evidence_lines: [42] },
+          { path: "scripts/secondary-runtime.ts", source_sha256: "e".repeat(64), evidence_lines: [17] }
+        ]
       },
       patch_authorized: false, scope: { allowed_actions: [] }
     };
@@ -428,6 +436,34 @@ test("automatic same-SHA verification queues an AI-only repair proposal after ex
       root: stateRoot, task, success: true, evidence
     });
     assert.equal(repeated.repair_handoff.mission_id, result.repair_handoff.mission_id);
+    const secondTask = createGithubNativeTask({
+      id: "root-cause-verify-secondary",
+      idempotency_key: "automatic-root-cause-verification-secondary",
+      title: "Verify second automatic root-cause candidate",
+      objective: "Verify the second candidate provenance and reproduce the original test failure without changing source.",
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: id, candidatePath: "scripts/secondary-runtime.ts",
+        sourceSha256: "e".repeat(64), evidenceLines: [17],
+        testTargetPath: "scripts/runtime.test.mjs",
+        failureCode: "repository_tests_failed",
+        baselineFailureEvidence: failureEvidence
+      },
+      base_sha: baseSha, max_attempts: 1
+    });
+    const secondEvidence = {
+      ...evidence, candidatePath: "scripts/secondary-runtime.ts",
+      verification: { ...evidence.verification, sourceSha256: "e".repeat(64) }
+    };
+    const secondResult = persistRootCauseCandidateVerificationResult({
+      root: stateRoot, task: secondTask, success: true, evidence: secondEvidence
+    });
+    const afterSecond = JSON.parse(readFileSync(join(stateRoot, id + ".json"), "utf8"));
+    assert.equal(secondResult.repair_handoff.status, "queued");
+    assert.ok(afterSecond.candidate_repair_handoffs["scripts/runtime.mjs"].mission_id);
+    assert.ok(afterSecond.candidate_repair_handoffs["scripts/secondary-runtime.ts"].mission_id);
+    assert.equal(afterSecond.candidate_task_verifications["scripts/secondary-runtime.ts"].task_id,
+      secondTask.id);
   } finally {
     process.chdir(previous);
     if (oldRiskRoot === undefined) delete process.env.MEHRAN_RISK_REVIEW_ROOT;
