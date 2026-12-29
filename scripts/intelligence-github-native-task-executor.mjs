@@ -798,7 +798,7 @@ export function executeGithubNativeTask(task) {
             ...(Array.isArray(sourceCandidatePaths) ? sourceCandidatePaths : [])
           ])];
           if ((sourceTargetPath !== undefined && typeof sourceTargetPath !== "string") ||
-              !Array.isArray(sourceCandidatePaths) || sourceCandidatePaths.length > 8 ||
+              !Array.isArray(sourceCandidatePaths) || sourceCandidatePaths.length > 40 ||
               new Set(sourceCandidatePaths).size !== sourceCandidatePaths.length ||
               sourceTargets.some(path => typeof path !== "string" ||
                 !isAllowedInspectionPath(path) || !/\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(path) ||
