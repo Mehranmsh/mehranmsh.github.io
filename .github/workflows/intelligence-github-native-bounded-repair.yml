@@ -284,6 +284,7 @@ jobs:
         run: >-
           node --check scripts/intelligence-github-native-root-cause-analysis.mjs &&
           node --check scripts/intelligence-github-native-root-cause-analysis-runner.mjs &&
+          node --check scripts/intelligence-typescript-syntax-validator.mjs &&
           node --check scripts/intelligence-github-native-task-executor.mjs &&
           node --check scripts/intelligence-github-native-diagnostic-bridge.mjs &&
           node --check scripts/intelligence-github-native-risk-review.mjs &&
