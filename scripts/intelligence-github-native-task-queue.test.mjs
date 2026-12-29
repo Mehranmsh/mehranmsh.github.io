@@ -1308,6 +1308,31 @@ test("root-cause candidate verification accepts JSX and TypeScript source extens
 });
 
 
+test("root-cause candidate verification accepts root-level Worker source files", () => {
+  const baselineFailureEvidence = {
+    schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1,
+    signatureSha256: "c".repeat(64),
+    frames: [{ path: "worker.js", line: 42, column: 3 }]
+  };
+  for (const candidatePath of ["worker.js", "instrument-sampler.js"]) {
+    const candidate = task({
+      id: "verify-root-" + candidatePath.replace(/[^a-z0-9]/gi, "-"),
+      idempotency_key: "verify-root-" + candidatePath.replace(/[^a-z0-9]/gi, "-"),
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: "root-cause-" + "f".repeat(40),
+        candidatePath,
+        sourceSha256: "d".repeat(64),
+        evidenceLines: [42],
+        testTargetPath: "scripts/runtime.test.mjs",
+        failureCode: "repository_tests_failed",
+        baselineFailureEvidence
+      }
+    });
+    assert.equal(validateGithubNativeTask(candidate).valid, true, candidatePath);
+  }
+});
+
 test("root-cause candidate verification retains 20 evidence lines and rejects overflow", () => {
   const baselineFailureEvidence = {
     schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1,
