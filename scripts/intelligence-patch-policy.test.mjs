@@ -284,3 +284,43 @@ test("control-plane recovery lane covers exact repair-engine and autonomy-diagno
     summary: "Attempt unknown patch lane", diff
   }, { lane: "untrusted" }).code, "invalid_patch_lane");
 });
+
+
+test("accepts multiple ordered non-overlapping hunks within the per-file change budget", () => {
+  const target = "scripts/multi-hunk.mjs";
+  const diff = \`--- a/\${target}
++++ b/\${target}
+@@ -1,1 +1,1 @@
+-const first = 1;
++const first = 2;
+@@ -3,1 +3,1 @@
+-const third = 3;
++const third = 4;
+\`;
+  const result = validatePatchProposal({
+    baseSha: "a".repeat(40), targetPaths: [target],
+    summary: "Repair two independently verified source locations", diff
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.hunkCount, 2);
+  assert.equal(result.maxHunks, 8);
+});
+
+test("rejects overlapping and excessive hunk sets", () => {
+  const target = "scripts/multi-hunk.mjs";
+  const header = \`--- a/\${target}
++++ b/\${target}
+\`;
+  const overlap = header + "@@ -1,1 +1,1 @@\\n-a\\n+b\\n@@ -1,1 +1,1 @@\\n-c\\n+d\\n";
+  const tooMany = header + Array.from({ length: 9 }, (_, i) =>
+    \`@@ -\${i * 2 + 1},1 +\${i * 2 + 1},1 @@\\n-old\${i}\\n+new\${i}\\n\`
+  ).join("");
+  assert.equal(validatePatchProposal({
+    baseSha: "a".repeat(40), targetPaths: [target],
+    summary: "Reject overlapping source edits", diff: overlap
+  }).code, "hunk_position_mismatch");
+  assert.equal(validatePatchProposal({
+    baseSha: "a".repeat(40), targetPaths: [target],
+    summary: "Reject excessive source edit fragments", diff: tooMany
+  }).code, "hunk_limit_exceeded");
+});
