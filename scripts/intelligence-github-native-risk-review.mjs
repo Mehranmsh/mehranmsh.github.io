@@ -318,9 +318,10 @@ export function persistRootCauseCandidateVerificationResult({
   if (existingIndex >= 0) history[existingIndex] = verification;
   else history.push(verification);
 
-  // Only a human-confirmed, high-confidence source diagnosis that survives
-  // same-SHA provenance and exact failing-test replay may enter the repair
-  // planner. This creates a bounded proposal mission, never a direct patch.
+  // A human-reviewed or automatically admitted high-confidence source
+  // candidate may enter the repair planner only after same-SHA provenance,
+  // exact failing-test replay, and causal-link checks pass. This creates a
+  // bounded proposal mission, never a direct patch.
   const repairHandoffEligible = success === true &&
     evidence.verified === true &&
     evidence.sourceProvenanceVerified === true &&
@@ -343,8 +344,10 @@ export function persistRootCauseCandidateVerificationResult({
   const candidateHandoffs = record.candidate_repair_handoffs &&
     typeof record.candidate_repair_handoffs === "object" && !Array.isArray(record.candidate_repair_handoffs)
     ? { ...record.candidate_repair_handoffs } : {};
-  let repairHandoff = candidateHandoffs[payload.candidatePath] ||
-    (record.automatic_candidate_path === payload.candidatePath ? record.repair_handoff : null) || null;
+  let repairHandoff = (automaticVerification || legacyAutomaticVerification)
+    ? (candidateHandoffs[payload.candidatePath] ||
+      (record.automatic_candidate_path === payload.candidatePath ? record.repair_handoff : null) || null)
+    : (record.repair_handoff || candidateHandoffs[payload.candidatePath] || null);
   if (repairHandoffEligible && !repairHandoff?.mission_id) {
     const findingCode = "root_cause_confirmed_source_defect";
     const handoffDigest = createHash("sha256").update(JSON.stringify({
