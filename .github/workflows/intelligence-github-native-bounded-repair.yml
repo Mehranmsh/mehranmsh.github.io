@@ -1,25 +1,8 @@
 name: MEHRAN INTELLIGENCE bounded GitHub repair
 
 on:
-  # Canonical durable GitHub-native route: hourly, plus relevant main-branch changes.
-  # The legacy D1-backed runner remains separate and manual-only.
-  schedule:
-    - cron: "47 * * * *"
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/intelligence-github-native-bounded-repair.yml"
-      - "wrangler.jsonc"
-      - "worker.js"
-      - "scripts/intelligence-github-native-*.mjs"
-      - "scripts/intelligence-*repair*.mjs"
-      - "scripts/intelligence-*diagnostic*.mjs"
-      - "scripts/intelligence-root-cause-*.mjs"
-      - "scripts/intelligence-patch-*.mjs"
-      - "scripts/intelligence-deterministic-repair*.mjs"
-      - "scripts/intelligence-self-evolution-*.mjs"
-      - "scripts/intelligence-ai-budget-policy*.mjs"
-      - "scripts/intelligence-test-result-summary*.mjs"
+  # Production diagnosis/repair stays paused until both subsystems are complete.
+  # Manual dispatch remains available only as an explicit, separately approved action.
   workflow_dispatch:
     inputs:
       confirm_bounded_repair:
@@ -41,7 +24,7 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
-    if: (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true)
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_bounded_repair == true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
