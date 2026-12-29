@@ -167,6 +167,7 @@ test("all safe Intelligence orchestration modules are eligible while core trust 
     "scripts/intelligence-patch-apply.mjs",
     "scripts/intelligence-patch-artifact.mjs",
     "scripts/intelligence-github-native-repair-runner.mjs",
+    "scripts/intelligence-typescript-syntax-validator.mjs",
     "scripts/intelligence-github-native-ai-transport.mjs",
     "scripts/intelligence-ai-budget-policy.mjs",
     "scripts/intelligence-recovery-supervisor.cjs"
