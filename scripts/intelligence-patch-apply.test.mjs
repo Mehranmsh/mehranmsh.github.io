@@ -201,3 +201,27 @@ test("rejects control-plane recovery lane for multi-file patch application", asy
   assert.equal(result.ok, false);
   assert.equal(result.code, "invalid_patch_lane");
 });
+
+
+test("applies multiple separated hunks against original source coordinates atomically", () => {
+  const multiSource = "const first = 1;\nconst second = 2;\nconst third = 3;\nconst fourth = 4;\n";
+  const multiDiff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -1,1 +1,2 @@",
+    "-const first = 1;",
+    "+const first = 10;",
+    "+const firstExtra = true;",
+    "@@ -3,1 +4,1 @@",
+    "-const third = 3;",
+    "+const third = 30;",
+    ""
+  ].join("\n");
+  const result = applyValidatedPatchInMemory({
+    baseSha, expectedBaseSha: baseSha, source: multiSource, targetPath,
+    summary: "Repair separated verified source statements", diff: multiDiff
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.content,
+    "const first = 10;\nconst firstExtra = true;\nconst second = 2;\nconst third = 30;\nconst fourth = 4;\n");
+});

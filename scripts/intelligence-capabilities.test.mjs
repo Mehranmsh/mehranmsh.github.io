@@ -683,6 +683,7 @@ test("patch proposal validator accepts only a bounded single-file test diff and 
     additions: 1,
     deletions: 1,
     hunkCount: 1,
+    maxHunks: 8,
     mode: "validate_only"
   });
   assert.equal(PATCH_PROPOSAL_POLICY.appliesChanges, false);
@@ -937,7 +938,7 @@ test("patch generation prompt treats source as untrusted and fixes the narrow ou
   assert.equal(prompt.ok, true);
   assert.match(prompt.system, /untrusted data/);
   assert.match(prompt.system, /single allowlisted MEHRAN MSH application source file/);
-  assert.match(prompt.system, /exactly one bounded @@ hunk/);
+  assert.match(prompt.system, /up to eight bounded @@ hunks/);
   assert.match(prompt.system, /160 changed lines/);
   assert.doesNotMatch(prompt.system, /\+NEW_LINE,1/);
   assert.ok(prompt.system.includes("scripts/intelligence-capabilities.test.mjs"));

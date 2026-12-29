@@ -23,31 +23,50 @@ export function applyValidatedPatchInMemory(input = {}) {
   if (!checked.ok) return checked;
   const patch = diff.slice(0, -1).split("\n");
   const src = hasFinalNewline ? sourceLines.slice(0, -1) : sourceLines;
-  const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(patch[2]);
-  if (!h) return { ok: false, code: "invalid_hunk_header" };
-
-  let oldPos = Number(h[1]) - (Number(h[2] ?? 1) === 0 ? 0 : 1);
   const newLines = [];
-  let cursor = 3;
-  if (oldPos < 0 || oldPos > src.length) return { ok: false, code: "hunk_position_out_of_range" };
-  newLines.push(...src.slice(0, oldPos));
-  while (cursor < patch.length) {
-    const line = patch[cursor++];
-    if (line.startsWith(" ")) {
-      const value = line.slice(1);
-      if (src[oldPos] !== value) return { ok: false, code: "context_mismatch" };
-      newLines.push(value);
-      oldPos++;
-    } else if (line.startsWith("-")) {
-      if (src[oldPos] !== line.slice(1)) return { ok: false, code: "deletion_mismatch" };
-      oldPos++;
-    } else if (line.startsWith("+")) {
-      newLines.push(line.slice(1));
-    } else {
-      return { ok: false, code: "invalid_hunk_line" };
+  let patchCursor = 2;
+  let sourceCursor = 0;
+  while (patchCursor < patch.length) {
+    const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$/.exec(patch[patchCursor++]);
+    if (!h) return { ok: false, code: "invalid_hunk_header" };
+    const oldCount = Number(h[2] ?? 1);
+    const newCount = Number(h[4] ?? 1);
+    const oldIndex = oldCount === 0 ? Number(h[1]) : Number(h[1]) - 1;
+    if (oldIndex < sourceCursor || oldIndex > src.length) {
+      return { ok: false, code: "hunk_position_out_of_range" };
+    }
+    newLines.push(...src.slice(sourceCursor, oldIndex));
+    sourceCursor = oldIndex;
+    let oldRemaining = oldCount;
+    let newRemaining = newCount;
+    while (oldRemaining > 0 || newRemaining > 0) {
+      if (patchCursor >= patch.length) return { ok: false, code: "truncated_hunk" };
+      const line = patch[patchCursor++];
+      if (line.startsWith(" ")) {
+        const value = line.slice(1);
+        if (oldRemaining <= 0 || newRemaining <= 0 || src[sourceCursor] !== value) {
+          return { ok: false, code: "context_mismatch" };
+        }
+        newLines.push(value);
+        sourceCursor++;
+        oldRemaining--;
+        newRemaining--;
+      } else if (line.startsWith("-")) {
+        if (oldRemaining <= 0 || src[sourceCursor] !== line.slice(1)) {
+          return { ok: false, code: "deletion_mismatch" };
+        }
+        sourceCursor++;
+        oldRemaining--;
+      } else if (line.startsWith("+")) {
+        if (newRemaining <= 0) return { ok: false, code: "hunk_count_mismatch" };
+        newLines.push(line.slice(1));
+        newRemaining--;
+      } else {
+        return { ok: false, code: "invalid_hunk_line" };
+      }
     }
   }
-  newLines.push(...src.slice(oldPos));
+  newLines.push(...src.slice(sourceCursor));
   return {
     ok: true,
     content: newLines.join("\n") + (hasFinalNewline ? "\n" : ""),

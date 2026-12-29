@@ -1,5 +1,6 @@
 const MAX_PATCH_BYTES = 16384;
 const MAX_CHANGED_LINES = 160;
+const MAX_HUNKS = 8;
 // Patch proposals may update application code and the Worker implementation. Credential,
 // deployment, workflow, security-policy, and protected executor paths remain excluded.
 const ALLOWED_ROOT_FILES = new Set(["index.html","social.html","nexus.html","ai.html","services.html","music-studio.html","privacy.html","terms.html","instrument-sampler.js","worker.js"]);
@@ -83,26 +84,36 @@ export function validatePatchProposal(input, options = {}) {
   const lines=diff.slice(0,-1).split("\n");
   if(lines.length<4||lines[0]!=="--- a/"+targetPath||lines[1]!=="+++ b/"+targetPath) return fail("patch_path_mismatch");
   if(lines.some(line=>/^(?:diff --git |index |GIT binary patch|Binary files |rename |copy |(?:old|new) mode |deleted file mode |new file mode |similarity index )/.test(line))) return fail("unsupported_patch_feature");
-  let i=2,hunks=0,adds=0,dels=0;
+  let i=2,hunks=0,adds=0,dels=0,delta=0,previousOldEnd=0,previousOldStart=-1,previousWasInsertion=false;
   while(i<lines.length){
     const m=/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$/.exec(lines[i++]);
-    if(!m)return fail("invalid_hunk_header"); hunks++;
+    if(!m)return fail("invalid_hunk_header");
+    hunks++;
+    if(hunks>MAX_HUNKS)return fail("hunk_limit_exceeded");
     const oldStart=Number(m[1]),newStart=Number(m[3]);
     let old=count(m[2]),neu=count(m[4]); if(old===null||neu===null||(old===0&&neu===0))return fail("invalid_hunk_counts");
     if(!Number.isSafeInteger(oldStart)||!Number.isSafeInteger(newStart)||oldStart>1000000||newStart>1000000)return fail("invalid_hunk_position");
-    if((old>0&&oldStart<1)||newStart!==(old===0?oldStart+1:oldStart))return fail("hunk_position_mismatch");
+    const oldIndex=old===0?oldStart:oldStart-1;
+    const expectedNewStart=oldStart+delta+(old===0?1:0);
+    if((old>0&&oldStart<1)||newStart!==expectedNewStart||oldIndex<previousOldEnd||
+       (previousWasInsertion&&oldIndex===previousOldStart))return fail("hunk_position_mismatch");
+    let hunkAdds=0,hunkDels=0;
     while(old>0||neu>0){
       if(i>=lines.length)return fail("truncated_hunk");
       const line=lines[i++];
       if(line.startsWith(" ")){old--;neu--;}
-      else if(line.startsWith("-")){old--;dels++;}
-      else if(line.startsWith("+")){neu--;adds++;}
+      else if(line.startsWith("-")){old--;dels++;hunkDels++;}
+      else if(line.startsWith("+")){neu--;adds++;hunkAdds++;}
       else return fail("invalid_hunk_line");
       if(old<0||neu<0)return fail("hunk_count_mismatch");
     }
+    previousOldStart=oldIndex;
+    previousOldEnd=oldIndex+Number(m[2]??1);
+    previousWasInsertion=Number(m[2]??1)===0;
+    delta+=hunkAdds-hunkDels;
   }
-  if(hunks!==1||adds+dels===0||adds+dels>MAX_CHANGED_LINES)return fail("change_limit_exceeded");
-  return {ok:true,baseSha,targetPath,bytes:new TextEncoder().encode(diff).byteLength,additions:adds,deletions:dels,hunkCount:hunks,mode:"validate_only"};
+  if(hunks<1||adds+dels===0||adds+dels>MAX_CHANGED_LINES)return fail("change_limit_exceeded");
+  return {ok:true,baseSha,targetPath,bytes:new TextEncoder().encode(diff).byteLength,additions:adds,deletions:dels,hunkCount:hunks,maxHunks:MAX_HUNKS,mode:"validate_only"};
 }
 
 export function isAllowedAIPatchTarget(path) {
@@ -187,4 +198,4 @@ export function normalizeInspectionPaths(paths) {
   return normalized.length ? normalized : ["@app-inventory"];
 }
 
-export const PATCH_PROPOSAL_POLICY=Object.freeze({maxPatchBytes:MAX_PATCH_BYTES,maxChangedLines:MAX_CHANGED_LINES,allowedPaths:Object.freeze([...ALLOWED_ROOT_FILES,...ALLOWED_PREFIXES]),allowedRootFiles:Object.freeze([...ALLOWED_ROOT_FILES]),allowedPrefixes:ALLOWED_PREFIXES,forbiddenPathPattern:FORBIDDEN_PATH.source,appliesChanges:false,createsBranches:false,createsPullRequests:false});
+export const PATCH_PROPOSAL_POLICY=Object.freeze({maxPatchBytes:MAX_PATCH_BYTES,maxChangedLines:MAX_CHANGED_LINES,maxHunks:MAX_HUNKS,allowedPaths:Object.freeze([...ALLOWED_ROOT_FILES,...ALLOWED_PREFIXES]),allowedRootFiles:Object.freeze([...ALLOWED_ROOT_FILES]),allowedPrefixes:ALLOWED_PREFIXES,forbiddenPathPattern:FORBIDDEN_PATH.source,appliesChanges:false,createsBranches:false,createsPullRequests:false});
