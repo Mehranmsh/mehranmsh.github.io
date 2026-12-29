@@ -550,7 +550,7 @@ test("test-authoring executor is paused behind explicit manual confirmation", ()
 test("one-mission repair dispatch accepts the full 40-target diagnostic batch", () => {
   const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native-repair-once.yml", import.meta.url), "utf8");
   assert.match(workflow, /targets\.length >= 1 && targets\.length <= 40/);
-  assert.doesNotMatch(workflow, /targets\.length <= 4/);
+  assert.doesNotMatch(workflow, /targets\.length <= 4(?:\s|&|$)/);
   const runner = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");
   assert.match(runner, /targetPaths\.length > 240/);
 });
