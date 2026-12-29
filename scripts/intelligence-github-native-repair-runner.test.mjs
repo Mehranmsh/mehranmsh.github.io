@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspectJavaScriptRelativeImports } from "./intelligence-github-native-tick.mjs";
+import { buildGithubNativeSelfRepairMission } from "./intelligence-github-native-queue.mjs";
 import {
   isBoundedGithubNativeRepairMission,
   isRetryableRepairInfrastructureFailure,
@@ -457,6 +458,38 @@ test("repair runner refuses test fixtures and test directories as autonomous tar
   }
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/config.json"), true);
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.py"), true);
+});
+
+test("confirmed root-cause repair missions accept verified TypeScript and JSX candidates", () => {
+  const baseSha = "a".repeat(40);
+  for (const targetPath of ["components/view.jsx", "components/view.ts", "components/view.tsx"]) {
+    const findingCode = "root_cause_confirmed_source_defect";
+    const diagnosticVerification = {
+      status: "confirmed",
+      verification_method: "same_sha_source_identity",
+      base_sha: baseSha,
+      target_path: targetPath,
+      finding_code: findingCode,
+      digest: "b".repeat(64),
+      targets: [{ target_path: targetPath, finding_code: findingCode, source_sha256: "c".repeat(64) }]
+    };
+    const built = buildGithubNativeSelfRepairMission({
+      baseSha,
+      runId: "root-cause-verification-test",
+      diagnosticVerification,
+      findings: [{
+        code: findingCode, failureCode: findingCode,
+        targetPath, severity: "high",
+        detail: "Same-SHA source provenance, exact test reproduction, and causal replay were verified."
+      }]
+    });
+    assert.equal(built.skipped, false, targetPath);
+    assert.equal(built.mission.scope.patch_target_path, targetPath);
+    assert.equal(isBoundedGithubNativeRepairMission(built.mission), true, targetPath);
+    assert.equal(shouldUseGithubNativeRepairAI({ mission: built.mission }), true, targetPath);
+    assert.equal(buildRepairTargetValidationCommand(targetPath),
+      "node scripts/intelligence-typescript-syntax-validator.mjs " + targetPath);
+  }
 });
 
 test("repair runner accepts only the selected diagnostic core targets", () => {
