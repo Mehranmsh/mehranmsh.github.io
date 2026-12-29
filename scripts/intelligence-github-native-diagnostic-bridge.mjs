@@ -97,7 +97,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         typeof item.targetPath === "string" &&
         isQueueInspectionPath(item.targetPath) &&
         /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(item.targetPath) &&
-        !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+        !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) &&
         !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))));
   const latestFailureTime = group => Math.max(0, ...(group.findingTargets || [])
     .filter(item => item?.targetKind === "test" &&
@@ -145,7 +145,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
               repairFailureCandidate.failureCodes[0] === failureCode)) &&
           typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
           /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/.test(item.targetPath) &&
-          !/\.test\.(?:mjs|js|cjs)$/.test(item.targetPath) &&
+          !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(item.targetPath) &&
           !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(item.targetPath))?.targetPath
       : undefined;
     const task = createGithubNativeTask({
@@ -361,7 +361,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       ["critical", "high", "medium", "low"].includes(item.severity) &&
       typeof item.targetPath === "string" && isQueueInspectionPath(item.targetPath) &&
       isEligibleFindingTarget(code, item.targetPath) && !isTestSourcePath(item.targetPath) &&
-      !/\.test\.(?:mjs|js|cjs)$/i.test(item.targetPath)));
+      !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/i.test(item.targetPath)));
   const importFindings = (candidate.findingTargets || []).filter(item =>
     importRepairCodes.has(diagnosticTargetCode(item)) && typeof item?.targetPath === "string" &&
     isQueueInspectionPath(item.targetPath) &&
@@ -408,13 +408,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "test" && typeof finding.targetPath === "string" &&
       isQueueInspectionPath(finding.targetPath) &&
-      (/\.(?:test)\.(?:mjs|js|cjs)$/.test(finding.targetPath) || /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath)))
+      (/\.(?:test)\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(finding.targetPath) || /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath)))
     .map(finding => finding.targetPath))].sort();
   const sourceTargets = [...new Set((candidate.findingTargets || [])
     .filter(finding => finding?.code === "recent_github_native_mission_failure" &&
       finding?.targetKind === "source" && typeof finding.targetPath === "string" &&
       isQueueInspectionPath(finding.targetPath) && /\.(?:mjs|js|cjs|py)$/.test(finding.targetPath) &&
-      !/\.test\.(?:mjs|js|cjs)$/.test(finding.targetPath) &&
+      !/\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(finding.targetPath) &&
       !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(finding.targetPath))
     .map(finding => finding.targetPath))].sort();
   // Generic path-scoped findings are verified in bounded same-code batches.
