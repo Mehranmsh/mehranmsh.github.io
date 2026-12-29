@@ -263,6 +263,20 @@ test("root-cause review passes baseline failure evidence to the verifier and rec
       replayCandidateFrames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }],
       semanticDefectConfirmed: false, patchAuthorized: false
     };
+    const unverifiedHandoff = persistRootCauseCandidateVerificationResult({
+      root: stateRoot, task, success: true,
+      evidence: {
+        verified: true, baseSha, rootCauseId: id,
+        candidatePath: "scripts/runtime.mjs", testTargetPath: "scripts/runtime.test.mjs",
+        verification: { status: "candidate_provenance_verified_test_failure_reproduced",
+          sourceSha256, lineCount: 60, validUtf8: true },
+        testVerification: { status: "test_failure_reproduced", checks: [
+          { total: 2, passed: 1, failed: 1, failureClass: "assertion" }
+        ] },
+        causalVerification, sourceProvenanceVerified: false, testFailureStillReproduced: true
+      }
+    });
+    assert.equal(unverifiedHandoff.repair_handoff.status, "not_eligible");
     const handoff = persistRootCauseCandidateVerificationResult({
       root: stateRoot, task, success: true,
       evidence: {
