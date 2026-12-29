@@ -439,17 +439,21 @@ test("repair runner refuses test fixtures and test directories as autonomous tar
   for (const path of [
     "scripts/example.test.mjs",
     "scripts/example.spec.js",
+    "scripts/example.test.tsx",
+    "scripts/example.spec.jsx",
     "scripts/test-example.mjs",
     "scripts/test_example.py",
     "scripts/tests/fixture.js",
-    "scripts/nested/test-fixtures/example.js"
+    "scripts/nested/test-fixtures/example.js",
+    "scripts/test-fixtures/component.tsx"
   ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.mjs"), true);
-  for (const path of [
-    "scripts/application.html", "assets/css/application.css",
-    "scripts/application.ts", "scripts/application.tsx",
-    "scripts/application.jsx"
-  ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
+  for (const path of ["scripts/application.ts", "scripts/application.tsx", "scripts/application.jsx"]) {
+    assert.equal(isAllowedGithubNativeRepairTarget(path), true, path);
+  }
+  for (const path of ["scripts/application.html", "assets/css/application.css"]) {
+    assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
+  }
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/config.json"), true);
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.py"), true);
 });
