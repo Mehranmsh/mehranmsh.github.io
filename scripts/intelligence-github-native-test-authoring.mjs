@@ -18,7 +18,7 @@ const FAILED = join(ROOT, "failed");
 const REPOSITORY = "Mehranmsh/mehranmsh.github.io";
 const IMAGE = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a";
 const DOCKER = process.env.MEHRAN_REPAIR_DOCKER_BIN || "docker";
-const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v3";
+const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v4";
 
 function run(command, args, { cwd, timeout = 120000, allowFailure = false } = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
@@ -181,9 +181,15 @@ export async function generateTestAuthoringArtifact({
     "Do not use Chai, Jest, Mocha, expect, or assert.notOk; assert.notOk is not part of node:assert/strict.",
     "For negative assertions use assert.ok(!condition) or assert.equal(condition, false)."
   ].join(" ");
+  const baseObjective = String(objective || "").trim();
+  const alreadyHasNodeAssertionContract = /node:assert\/strict/i.test(baseObjective) &&
+    /assert\.notOk/i.test(baseObjective) && /assert\.ok\(!condition\)/i.test(baseObjective);
+  const maxBaseObjectiveLength = Math.max(12, 800 - nodeAssertionContract.length - 1);
   const generationObjective = isPython
-    ? objective
-    : [String(objective || "").trim(), nodeAssertionContract].filter(Boolean).join(" ");
+    ? baseObjective.slice(0, 800)
+    : alreadyHasNodeAssertionContract
+      ? baseObjective.slice(0, 800)
+      : [baseObjective.slice(0, maxBaseObjectiveLength), nodeAssertionContract].filter(Boolean).join(" ");
   const result = await generateAIProposal({
     baseSha, objective: generationObjective, targetPaths: [targetPath], attempt, lane: "test_authoring"
   });
