@@ -425,7 +425,8 @@ export function persistRootCauseCandidateVerificationResult({
   }
   const semanticDefectConfirmed = repairHandoffEligible;
   const automaticRepairQueued = automaticVerification &&
-    ["queued", "already_queued"].includes(String(repairHandoff?.status || ""));
+    typeof repairHandoff?.mission_id === "string" &&
+    !["manual_review", "failed", "review_required", "not_eligible"].includes(String(repairHandoff?.status || ""));
   const next = {
     ...record,
     status: automaticVerification
