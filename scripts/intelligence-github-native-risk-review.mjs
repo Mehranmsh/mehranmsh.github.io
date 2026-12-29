@@ -250,15 +250,21 @@ export function persistRootCauseCandidateVerificationResult({
   const stat = lstatSync(recordPath);
   if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("unsafe_review_state_record");
   const record = JSON.parse(readFileSync(recordPath, "utf8"));
-  const automaticVerification = ["automatic_verification_pending", "automatic_repair_queued"].includes(record?.status) &&
-    record?.automatic_candidate_path === payload.candidatePath;
+  const automaticVerificationEntry = Array.isArray(record?.verification_tasks)
+    ? record.verification_tasks.find(item => item?.candidate_path === payload.candidatePath &&
+        item?.task_id === task.id)
+    : null;
+  const automaticVerification = !!automaticVerificationEntry &&
+    ["queued", "leased", "completed", "failed", "enqueue_failed"].includes(automaticVerificationEntry.status);
+  const legacyAutomaticVerification = ["automatic_verification_pending", "automatic_repair_queued"].includes(record?.status) &&
+    record?.automatic_candidate_path === payload.candidatePath &&
+    record?.verification_task_id === task.id;
   const humanConfirmedVerification = record?.status === "source_defect_confirmed" &&
     record?.reviewed_candidate_path === payload.candidatePath;
   if (!record || record.id !== payload.rootCauseId ||
       record.source !== "github_native_root_cause_analysis" ||
-      (!automaticVerification && !humanConfirmedVerification) ||
-      record.base_sha !== task.base_sha ||
-      record.verification_task_id !== task.id) {
+      (!automaticVerification && !legacyAutomaticVerification && !humanConfirmedVerification) ||
+      record.base_sha !== task.base_sha) {
     throw new Error("root_cause_task_result_record_identity_mismatch");
   }
   if (payload.baselineFailureEvidence &&
@@ -331,9 +337,14 @@ export function persistRootCauseCandidateVerificationResult({
     record.analysis?.classification === "source_defect" &&
     Number(record.analysis?.confidence) >= 0.8 &&
     (record.reviewed_candidate_path === payload.candidatePath ||
-      record.automatic_candidate_path === payload.candidatePath) &&
+      record.automatic_candidate_path === payload.candidatePath ||
+      (Array.isArray(record.automatic_candidate_paths) && record.automatic_candidate_paths.includes(payload.candidatePath))) &&
     /^[a-f0-9]{64}$/.test(record.failure_evidence?.signatureSha256 || "");
-  let repairHandoff = record.repair_handoff || null;
+  const candidateHandoffs = record.candidate_repair_handoffs &&
+    typeof record.candidate_repair_handoffs === "object" && !Array.isArray(record.candidate_repair_handoffs)
+    ? { ...record.candidate_repair_handoffs } : {};
+  let repairHandoff = candidateHandoffs[payload.candidatePath] ||
+    (record.automatic_candidate_path === payload.candidatePath ? record.repair_handoff : null) || null;
   if (repairHandoffEligible && !repairHandoff?.mission_id) {
     const findingCode = "root_cause_confirmed_source_defect";
     const handoffDigest = createHash("sha256").update(JSON.stringify({
@@ -424,19 +435,27 @@ export function persistRootCauseCandidateVerificationResult({
     };
   }
   const semanticDefectConfirmed = repairHandoffEligible;
-  const automaticRepairQueued = automaticVerification &&
-    typeof repairHandoff?.mission_id === "string" &&
-    !["manual_review", "failed", "review_required", "not_eligible"].includes(String(repairHandoff?.status || ""));
+  candidateHandoffs[payload.candidatePath] = repairHandoff;
+  const candidateTaskVerifications = record.candidate_task_verifications &&
+    typeof record.candidate_task_verifications === "object" && !Array.isArray(record.candidate_task_verifications)
+    ? { ...record.candidate_task_verifications } : {};
+  candidateTaskVerifications[payload.candidatePath] = verification;
+  const automaticRepairQueued = (automaticVerification || legacyAutomaticVerification) &&
+    Object.values(candidateHandoffs).some(item => typeof item?.mission_id === "string" &&
+      !["manual_review", "failed", "review_required", "not_eligible"].includes(String(item?.status || "")));
   const next = {
     ...record,
-    status: automaticVerification
-      ? (automaticRepairQueued ? "automatic_repair_queued" : "review_required")
+    status: (automaticVerification || legacyAutomaticVerification)
+      ? (automaticRepairQueued ? "automatic_repair_queued" : "automatic_verification_pending")
       : record.status,
     candidate_task_verification: verification,
+    candidate_task_verifications: candidateTaskVerifications,
     candidate_causal_verification: causalVerification,
     candidate_task_verification_history: history.slice(-10),
-    semantic_defect_confirmed: semanticDefectConfirmed,
-    repair_handoff: repairHandoff,
+    semantic_defect_confirmed: record.semantic_defect_confirmed === true || semanticDefectConfirmed,
+    candidate_repair_handoffs: candidateHandoffs,
+    ...(record.automatic_candidate_path === payload.candidatePath || !record.repair_handoff
+      ? { repair_handoff: repairHandoff } : {}),
     patch_authorized: false,
     scope: { ...(record.scope && typeof record.scope === "object" ? record.scope : {}), allowed_actions: [] }
   };
