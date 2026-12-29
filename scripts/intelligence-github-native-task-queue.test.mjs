@@ -1288,10 +1288,16 @@ test("root-cause candidate verification accepts JSX and TypeScript source extens
     signatureSha256: "c".repeat(64),
     frames: [{ path: "scripts/runtime.tsx", line: 12, column: 3 }]
   };
-  for (const candidatePath of ["scripts/runtime.jsx", "scripts/runtime.ts", "scripts/runtime.tsx"]) {
+  const candidatePaths = [
+    "scripts/runtime.jsx", "scripts/runtime.ts", "scripts/runtime.tsx",
+    "api/adapter.ts", "lib/view.tsx", "server/worker.js",
+    "services/task.mjs", "workers/edge.ts", "utils/helper.py",
+    "worker.js", "instrument-sampler.js"
+  ];
+  for (const [index, candidatePath] of candidatePaths.entries()) {
     const candidate = task({
-      id: "verify-" + candidatePath.split(".").at(-1),
-      idempotency_key: "verify-" + candidatePath.split(".").at(-1),
+      id: "verify-source-path-" + index,
+      idempotency_key: "verify-source-path-" + index,
       action_type: "verify_root_cause_candidate",
       payload: {
         rootCauseId: "root-cause-" + "e".repeat(40),
