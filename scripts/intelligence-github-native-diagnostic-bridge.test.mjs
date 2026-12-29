@@ -1400,6 +1400,66 @@ test("preserves up to 40 TypeScript and JSX source candidates and accepts a Type
 });
 
 
+test("queues every source candidate across separate exact-SHA batches when more than 40 are found", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-source-candidate-batches-"));
+  try {
+    process.chdir(root);
+    const testTargetPath = "scripts/failure.test.mjs";
+    const sourceCandidatePaths = Array.from({ length: 81 }, (_, index) =>
+      "scripts/candidate-" + String(index).padStart(3, "0") + ".ts");
+    const result = buildDiagnosticInspectionTask({ runId: "86427", diagnostics: {
+      baseSha: "c".repeat(40),
+      findingGroups: [{
+        rootCauseKey: "repair_test_verification",
+        maxSeverity: "medium",
+        findingCodes: ["recent_github_native_mission_failure"],
+        failureCodes: ["isolated_repair_tests_failed"],
+        affectedTargets: [testTargetPath],
+        findingTargets: [{
+          code: "recent_github_native_mission_failure",
+          failureCode: "isolated_repair_tests_failed",
+          targetPath: testTargetPath,
+          targetKind: "test",
+          sourceCandidatePaths,
+          severity: "medium"
+        }]
+      }]
+    }});
+    assert.equal(result.repair_failure_triage_queued, true);
+    assert.deepEqual(result.repair_failure_triage_task_ids, [
+      "repair-failure-repro-86427-b1",
+      "repair-failure-repro-86427-b2",
+      "repair-failure-repro-86427-b3"
+    ]);
+    const queued = result.repair_failure_triage_task_ids.map(id =>
+      JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", id + ".json"), "utf8")));
+    assert.deepEqual(queued.map(task => task.payload.diagnostic.sourceCandidatePaths.length), [40, 40, 1]);
+    assert.deepEqual(queued.flatMap(task => task.payload.diagnostic.sourceCandidatePaths), sourceCandidatePaths);
+    assert.equal(new Set(queued.map(task => task.idempotency_key)).size, 3);
+    assert.ok(queued.every(task => task.payload.diagnostic.sourceCandidatePathsTruncated === undefined));
+    assert.ok(queued.every(task => task.base_sha === "c".repeat(40) && task.requires_ai === false && task.requires_d1 === false));
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("prioritizes all completed triage batches before unrelated inspection tasks", () => {
+  const result = prioritizeCompletedTriageTask({
+    task_ids: ["diag-current-run", "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"],
+    statuses: ["queued", "completed", "completed"],
+    repair_failure_triage_task_ids: ["repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"],
+    repair_failure_triage_statuses: ["completed", "completed"]
+  });
+  assert.deepEqual(result.task_ids, [
+    "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2", "diag-current-run"
+  ]);
+  assert.deepEqual(result.statuses, ["completed", "completed", "queued"]);
+});
+
+
 test("routes Node-supported TypeScript test failures through the full repair-failure triage bridge", () => {
   const testTargetPath = "scripts/failure.test.ts";
   const sourceTargetPath = "scripts/runtime.ts";
