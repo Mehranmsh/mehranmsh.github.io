@@ -312,13 +312,22 @@ export function persistRootCauseCandidateVerificationResult({
   // same-SHA provenance and exact failing-test replay may enter the repair
   // planner. This creates a bounded proposal mission, never a direct patch.
   const repairHandoffEligible = success === true &&
+    evidence.verified === true &&
     evidence.sourceProvenanceVerified === true &&
+    verification.outcome === "candidate_provenance_verified_test_failure_reproduced" &&
+    verification.source_sha256 === payload.sourceSha256 &&
+    verification.expected_source_sha256 === payload.sourceSha256 &&
+    verification.line_count > 0 &&
+    verification.valid_utf8 === true &&
     testStatus === "test_failure_reproduced" &&
     evidence.testFailureStillReproduced === true &&
+    Number.isSafeInteger(check?.total) && check.total > 0 &&
+    Number.isSafeInteger(check?.failed) && check.failed > 0 &&
     causalVerification.status === "causal_link_supported" &&
     record.analysis?.classification === "source_defect" &&
     Number(record.analysis?.confidence) >= 0.8 &&
-    record.reviewed_candidate_path === payload.candidatePath;
+    record.reviewed_candidate_path === payload.candidatePath &&
+    /^[a-f0-9]{64}$/.test(record.failure_evidence?.signatureSha256 || "");
   let repairHandoff = record.repair_handoff || null;
   if (repairHandoffEligible && !repairHandoff?.mission_id) {
     const findingCode = "root_cause_confirmed_source_defect";
