@@ -638,11 +638,13 @@ export function persistGithubNativeRootCauseReview({
     if (existing) return {
       created: false, status: existing.mission?.status || status, missionId: id,
       path: existing.path,
-      ...(existing.mission?.verification_task_id ? {
+      ...(existing.mission?.verification_task_id &&
+          ["queued", "leased"].includes(existing.mission.verification_task_enqueue_status) ? {
         verificationTask: {
           id: existing.mission.verification_task_id,
-          status: existing.mission.verification_task_enqueue_status || "unknown",
-          requires_ai: false, requires_d1: false
+          status: existing.mission.verification_task_enqueue_status,
+          requires_ai: false, requires_d1: false,
+          action_type: "verify_root_cause_candidate"
         }
       } : {})
     };
