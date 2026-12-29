@@ -12,7 +12,7 @@ const STATE_DIRS = [GITHUB_NATIVE_QUEUE_DIR, GITHUB_NATIVE_AWAITING_MERGE_DIR, G
 
 const MAX_TRANSIENT_RETRIES = 1;
 // Bump only when the bounded correction evidence contract materially changes.
-const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v3";
+const TEST_AUTHORING_CORRECTION_VERSION = "failure-evidence-v4";
 const TRANSIENT_RETRY_CODES = new Set([
   "ai_model_request_failed",
   "model_request_failed",
@@ -157,7 +157,8 @@ function persistedBacklogState(currentBaseSha) {
         }
         if (mission?.ai_correction_used === true &&
             mission?.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION) correctionAlreadyUsedBacklogs.add(backlogId);
-        if (mission?.ai_assertion_correction_used === true) {
+        if (mission?.ai_assertion_correction_used === true &&
+            mission?.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION) {
           assertionCorrectionAlreadyUsedBacklogs.add(backlogId);
         }
         const error = String(mission?.outcome?.error || "");
@@ -273,6 +274,22 @@ function persistedBacklogState(currentBaseSha) {
             });
             continue;
           }
+        }
+        const testAuthoringPromptBudgetRecovery = errorCode === "ai_patch_request_out_of_scope" &&
+          mission?.mode === "bounded_test_authoring" &&
+          mission?.scope?.lane === "test_authoring" &&
+          mission?.ai_correction_used === true &&
+          mission?.ai_assertion_correction_used === true &&
+          mission?.ai_correction_version !== TEST_AUTHORING_CORRECTION_VERSION &&
+          isAllowedTestAuthoringSource(mission?.scope?.source_target_path) &&
+          isAllowedTestAuthoringTarget(mission?.scope?.test_target_path) &&
+          mission.base_sha !== currentBaseSha;
+        if (testAuthoringPromptBudgetRecovery) {
+          // A v3 correction duplicated the Node assertion contract and exceeded
+          // the AI transport's 800-character objective bound. Reopen one budget
+          // only for an allowlisted test-authoring mission on a newer SHA.
+          correctionRecoveryBacklogs.add(backlogId);
+          continue;
         }
         const nodeAssertApiCorrectionRecovery = errorCode === "isolated_new_test_not_verified_pass" &&
           mission?.outcome?.failure_evidence?.failureClass === "type_error" &&
