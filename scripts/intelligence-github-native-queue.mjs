@@ -750,6 +750,7 @@ export function persistGithubNativeRootCauseReview({
   writeJson(path, record);
   return {
     created: true, status: record.status, missionId: id, path,
+    ...(verificationTasks.length ? { verificationTasks } : {}),
     ...(verificationTask ? { verificationTask } : {})
   };
 }
