@@ -110,7 +110,11 @@ export async function generateGithubNativePatchProposal({
           ? targetPaths.every(isAllowedUiFindingTarget)
           : targetPaths.every(isAllowedAIPatchTarget));
   if (!targetAllowed) return fail(testAuthoring ? "test_authoring_target_not_allowed" : "ai_patch_target_not_allowed");
-  const objectiveIdentity = JSON.stringify({ objective, ...(createFileRequest ? { createFileEvidence: body.createFileEvidence } : {}), ...(body.findingCode ? { findingCode: body.findingCode } : {}) });
+  const objectiveIdentity = createFileRequest
+    ? JSON.stringify({ objective, createFileEvidence: body.createFileEvidence })
+    : body.findingCode
+      ? JSON.stringify({ objective, findingCode: body.findingCode })
+      : objective;
   const objectiveSha256 = await digestText(`${body.lane || "repair"}\n${objectiveIdentity}`);
   const reservation = await reserveGithubNativePatchRequest({
     token, requestId: body.requestId, baseSha: body.baseSha,

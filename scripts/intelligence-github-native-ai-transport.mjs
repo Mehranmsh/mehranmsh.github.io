@@ -69,7 +69,7 @@ export function buildGithubNativeAIRequestId({ baseSha, objective, targetPaths, 
     attempt: safeAttempt,
     ...(lane !== "repair" ? { lane } : {}),
     ...(createFileEvidence ? { createFileEvidence } : {}),
-    ...(typeof findingCode === "string" ? { findingCode } : {})
+    ...(typeof findingCode === "string" && !createFileEvidence ? { findingCode } : {})
   };
   const identity = JSON.stringify(identityInput);
   return createHash("sha256").update(identity, "utf8").digest("hex");
