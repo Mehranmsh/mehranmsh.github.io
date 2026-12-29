@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "diag-52558113073-a1",
+  "idempotency_key": "diagnostic-inspection:52558113073:attempt:1",
+  "title": "Inspect deterministic repair batch 1 of 1",
+  "objective": "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-typescript-syntax-validator.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "finding:single_standalone_console_log",
+      "findingCodes": [
+        "single_standalone_console_log"
+      ],
+      "severity": "medium",
+      "targetPath": "scripts/intelligence-typescript-syntax-validator.mjs",
+      "digest": "7b8b8ac3eed5682aebe44b39349edfbd7b3c58eb111723df3a1bd48d46916111"
+    }
+  },
+  "base_sha": "83f40aba0c08f6f17f36a7ba74f938cab35e1ada",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-29T15:58:23.937Z",
+  "status": "queued",
+  "attempts": 0,
+  "max_attempts": 2
+}
