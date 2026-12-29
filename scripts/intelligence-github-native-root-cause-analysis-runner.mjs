@@ -148,7 +148,10 @@ async function main() {
   });
   if (!failureEvidence) return skip("failure_evidence_unavailable");
   const body = {
-    baseSha, requestId: sha256(baseSha + ":" + testTargetPath + ":" + testFile.sourceSha256), failureCode, testTargetPath,
+    baseSha, requestId: sha256(JSON.stringify({
+      baseSha, testTargetPath, testSourceSha256: testFile.sourceSha256,
+      sourceFiles: files.slice(1).map(file => ({ path: file.path, sourceSha256: file.sourceSha256 }))
+    })), failureCode, testTargetPath,
     ...(sourceTargetPath ? { sourceTargetPath } : {}),
     testSourceSha256: testFile.sourceSha256,
     failureClass: String(testCheck.failureClass || "test_failure_unclassified"),
