@@ -446,10 +446,15 @@ test("repair runner refuses test fixtures and test directories as autonomous tar
   ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.mjs"), true);
   for (const path of [
-    "scripts/application.html", "assets/css/application.css",
-    "scripts/application.ts", "scripts/application.tsx",
-    "scripts/application.jsx"
+    "scripts/application.html", "assets/css/application.css"
   ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
+  for (const path of [
+    "scripts/application.ts", "scripts/application.tsx", "scripts/application.jsx"
+  ]) {
+    assert.equal(isAllowedGithubNativeRepairTarget(path), true, path);
+    assert.equal(buildRepairTargetValidationCommand(path),
+      "node scripts/intelligence-typescript-syntax-validator.mjs " + path);
+  }
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/config.json"), true);
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.py"), true);
 });
@@ -480,7 +485,12 @@ test("selects offline syntax validators for each enabled target language", () =>
   assert.match(buildRepairTargetValidationCommand("scripts/app.py"), /^python3 -c /);
   assert.match(buildRepairTargetValidationCommand("scripts/config.json"), /^node -e /);
   assert.equal(buildRepairTargetValidationCommand("scripts/app.html"), null);
-  assert.equal(buildRepairTargetValidationCommand("scripts/app.ts"), null);
+  for (const extension of ["jsx", "ts", "tsx"]) {
+    const target = "scripts/app." + extension;
+    assert.equal(isAllowedGithubNativeRepairTarget(target), true);
+    assert.equal(buildRepairTargetValidationCommand(target),
+      "node scripts/intelligence-typescript-syntax-validator.mjs " + target);
+  }
   const inlineHtmlCode = "embedded_html_script_syntax_invalid";
   assert.equal(isAllowedGithubNativeRepairTarget("pages/app.html", inlineHtmlCode), true);
   assert.equal(buildRepairTargetValidationCommand("pages/app.html", {
