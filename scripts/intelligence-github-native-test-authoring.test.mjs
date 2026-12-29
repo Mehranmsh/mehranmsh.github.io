@@ -578,15 +578,15 @@ test("repairs exactly one omitted addition marker without relaxing add-only vali
 test("does not append the Node assertion contract twice to a bounded correction objective", async () => {
   const targetPath = "scripts/example.test.mjs";
   const sourcePath = "scripts/example.mjs";
-  const sourceContent = "export function example(value) { return Boolean(value); }\\n";
+  const sourceContent = "export function example(value) { return Boolean(value); }\n";
   const diff = [
     "--- a/" + targetPath, "+++ b/" + targetPath, "@@ -0,0 +1,3 @@",
     '+import test from "node:test";',
     '+import assert from "node:assert/strict";',
     '+test("example contract", () => assert.ok(true));', ""
-  ].join("\\n");
+  ].join("\n");
   const correctionObjective = buildAssertionCorrectionObjective("Add focused tests for the example module.", {
-    stdoutTail: "not ok 1 - negative contract\\n  error: 'assert.notOk is not a function'",
+    stdoutTail: "not ok 1 - negative contract\n  error: 'assert.notOk is not a function'",
     sourceContent
   });
   let request;
@@ -601,5 +601,5 @@ test("does not append the Node assertion contract twice to a bounded correction 
   assert.equal(outcome.ok, true);
   assert.equal(request.objective, correctionObjective);
   assert.ok(request.objective.length <= 800);
-  assert.equal((request.objective.match(/Node's node:assert\\/strict API/g) || []).length, 1);
+  assert.equal((request.objective.match(/Node's node:assert\/strict API/g) || []).length, 1);
 });
