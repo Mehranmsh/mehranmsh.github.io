@@ -638,15 +638,18 @@ export function persistGithubNativeRootCauseReview({
     if (existing) return {
       created: false, status: existing.mission?.status || status, missionId: id,
       path: existing.path,
-      ...(existing.mission?.verification_task_id &&
+      ...(Array.isArray(existing.mission?.verification_tasks) ? {
+      verificationTasks: existing.mission.verification_tasks,
+      verificationTask: existing.mission.verification_tasks.find(item => ["queued", "leased"].includes(item.status)) || null
+    } : existing.mission?.verification_task_id &&
           ["queued", "leased"].includes(existing.mission.verification_task_enqueue_status) ? {
-        verificationTask: {
-          id: existing.mission.verification_task_id,
-          status: existing.mission.verification_task_enqueue_status,
-          requires_ai: false, requires_d1: false,
-          action_type: "verify_root_cause_candidate"
-        }
-      } : {})
+      verificationTask: {
+        id: existing.mission.verification_task_id,
+        status: existing.mission.verification_task_enqueue_status,
+        requires_ai: false, requires_d1: false,
+        action_type: "verify_root_cause_candidate"
+      }
+    } : {})
     };
   }
   ensureDirs();
@@ -674,13 +677,14 @@ export function persistGithubNativeRootCauseReview({
     d1_required: false, ai_required: false
   };
   let verificationTask = null;
-  const automaticCandidate = analysis.classification === "source_defect" &&
+  const verificationTasks = [];
+  const automaticCandidates = analysis.classification === "source_defect" &&
     analysis.confidence >= 0.8 &&
     analysis.repairDisposition === "separate_source_verification_required"
-    ? candidates.find(candidate => /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(candidate.path) &&
+    ? candidates.filter(candidate => /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(candidate.path) &&
         candidate.evidence_lines.length > 0)
-    : null;
-  if (automaticCandidate) {
+    : [];
+  for (const automaticCandidate of automaticCandidates) {
     const taskDigest = createHash("sha256").update(
       baseSha + "\n" + requestId + "\n" + automaticCandidate.path
     ).digest("hex");
@@ -710,27 +714,37 @@ export function persistGithubNativeRootCauseReview({
     }
     const taskStatus = queued?.status || "enqueue_failed";
     const taskIsPending = ["queued", "leased"].includes(taskStatus);
-    record.status = taskIsPending ? "automatic_verification_pending" : "review_required";
-    record.mode = taskIsPending ? "automatic_read_only_verification" : "manual_review";
-    record.automatic_candidate_path = automaticCandidate.path;
-    record.verification_task_id = task.id;
-    record.verification_task_enqueue_status = taskStatus;
-    record.automatic_verification = {
-      policy: "high_confidence_source_defect_v1",
-      confidence: analysis.confidence,
+    verificationTasks.push({
       candidate_path: automaticCandidate.path,
       task_id: task.id,
       status: taskStatus,
       ...(enqueueError ? { reason: enqueueError } : {}),
+      requires_ai: false, requires_d1: false,
+      action_type: task.action_type
+    });
+    if (!verificationTask && taskIsPending) {
+      verificationTask = { id: task.id, status: taskStatus,
+        requires_ai: false, requires_d1: false, action_type: task.action_type };
+    }
+  }
+  if (verificationTasks.length) {
+    const pending = verificationTasks.filter(item => ["queued", "leased"].includes(item.status));
+    record.status = pending.length ? "automatic_verification_pending" : "review_required";
+    record.mode = pending.length ? "automatic_read_only_verification" : "manual_review";
+    record.automatic_candidate_paths = verificationTasks.map(item => item.candidate_path);
+    record.verification_tasks = verificationTasks;
+    // Keep the first task fields for older readers; new consumers use the
+    // candidate-scoped verification_tasks collection.
+    record.automatic_candidate_path = verificationTasks[0].candidate_path;
+    record.verification_task_id = verificationTasks[0].task_id;
+    record.verification_task_enqueue_status = verificationTasks[0].status;
+    record.automatic_verification = {
+      policy: "high_confidence_source_defect_v1",
+      confidence: analysis.confidence,
+      candidates: verificationTasks.map(item => ({ ...item })),
+      status: pending.length ? "queued" : "enqueue_failed",
       enqueued_at: observedAt
     };
-    if (taskIsPending) {
-      verificationTask = {
-        id: task.id, status: taskStatus,
-        requires_ai: false, requires_d1: false,
-        action_type: task.action_type
-      };
-    }
   }
   const path = join(GITHUB_NATIVE_REVIEW_REQUIRED_DIR, id + ".json");
   writeJson(path, record);
