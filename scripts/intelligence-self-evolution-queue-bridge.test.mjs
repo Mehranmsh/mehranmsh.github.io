@@ -230,7 +230,7 @@ test("retries a generated test contract failure once after the immutable base ad
     assert.equal(retry.queued, true);
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.ai_request_attempt, 1);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v4");
     assert.equal(saved.base_sha, "b".repeat(40));
     writeFileSync("intelligence/github-native/failed/contract-retry.json", JSON.stringify({
       backlog_id: "test_coverage_abcdef123456", base_sha: "b".repeat(40),
@@ -631,7 +631,7 @@ test("does not use bounded-response correction recovery for unrelated or already
     };
     writeFileSync("intelligence/github-native/failed/already-corrected.json", JSON.stringify({
       backlog_id: "test_coverage_b5fda36150df", base_sha: "a".repeat(40), ai_request_attempt: 1,
-      ai_correction_used: true, ai_correction_version: "failure-evidence-v3",
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v4",
       scope: {
         source_target_path: "scripts/intelligence-bounded-response.mjs",
         test_target_path: "scripts/intelligence-bounded-response.test.mjs"
@@ -805,11 +805,11 @@ test("requeues an uncorrected syntax failure once after the immutable base advan
     assert.equal(retry.queued, true);
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.ai_request_attempt, 1);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v4");
     assert.equal(saved.base_sha, "b".repeat(40));
     writeFileSync("intelligence/github-native/failed/syntax-corrected.json", JSON.stringify({
       backlog_id: backlogId, base_sha: "b".repeat(40), ai_request_attempt: 2,
-      ai_correction_used: true, ai_correction_version: "failure-evidence-v3",
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v4",
       outcome: {
         error: "isolated_new_test_not_verified_pass:syntax",
         failure_evidence: { failureClass: "syntax" }
@@ -854,7 +854,7 @@ test("recovers a bounded-response mission once when the correction evidence poli
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.base_sha, currentBase);
     assert.equal(saved.ai_request_attempt, 1);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v4");
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -877,7 +877,7 @@ test("does not repeat a bounded-response correction already used under the curre
     };
     writeFileSync("intelligence/github-native/failed/current-correction.json", JSON.stringify({
       backlog_id: backlogId, base_sha: "a".repeat(40), ai_request_attempt: 2,
-      ai_correction_used: true, ai_correction_version: "failure-evidence-v3",
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v4",
       mode: "bounded_test_authoring",
       scope: {
         source_target_path: "scripts/intelligence-bounded-response.mjs",
@@ -919,7 +919,7 @@ test("recovers syntax failures from the reconciled mission ledger exactly once",
     assert.equal(retry.queued, true);
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.ai_correction_used, false);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v4");
     assert.equal(saved.ai_syntax_correction_used, false);
     assert.equal(saved.ai_assertion_correction_used, false);
     assert.equal(saved.base_sha, "b".repeat(40));
@@ -965,7 +965,7 @@ test("reopens only the assertion correction budget after a syntax-corrected miss
       base_sha: "b".repeat(40),
       ai_request_attempt: 1,
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v3",
+      ai_correction_version: "failure-evidence-v4",
       mode: "bounded_test_authoring",
       scope: {
         source_target_path: "scripts/intelligence-css-create-file-validator.mjs",
@@ -991,7 +991,7 @@ test("reopens only the assertion correction budget after a syntax-corrected miss
       backlog_id: backlogId,
       base_sha: "c".repeat(40),
       ai_correction_used: true,
-      ai_correction_version: "failure-evidence-v3",
+      ai_correction_version: "failure-evidence-v4",
       ai_syntax_correction_used: true,
       ai_assertion_correction_used: true,
       outcome: {
@@ -1038,7 +1038,7 @@ test("prioritizes the one-shot syntax correction over exhausted generic model-ou
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.backlog_id, backlogId);
     assert.equal(saved.ai_correction_used, false);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v4");
     assert.equal(saved.ai_syntax_correction_used, false);
     assert.equal(saved.ai_assertion_correction_used, false);
     assert.equal(saved.base_sha, "c".repeat(40));
@@ -1064,7 +1064,7 @@ test("recovers one invalid Node.js test-import contract on a newer base and neve
     };
     writeFileSync("intelligence/github-native/failed/invalid-import.json", JSON.stringify({
       backlog_id: backlogId, base_sha: "a".repeat(40), ai_request_attempt: 1,
-      ai_correction_used: true, ai_correction_version: "failure-evidence-v3",
+      ai_correction_used: true, ai_correction_version: "failure-evidence-v4",
       outcome: {
         error: "generated_test_contract_invalid",
         provider_diagnostic: { reason: "node_test_import_missing_or_invalid" }
@@ -1315,7 +1315,7 @@ test("requeues one failed assert.notOk test-authoring mission after the correcti
       readdirSync("intelligence/github-native/queue")[0]), "utf8"));
     assert.equal(saved.base_sha, "b".repeat(40));
     assert.equal(saved.ai_request_attempt, 1);
-    assert.equal(saved.ai_correction_version, "failure-evidence-v3");
+    assert.equal(saved.ai_correction_version, "failure-evidence-v4");
     assert.equal(saved.ai_correction_used, false);
   } finally {
     process.chdir(previous);
