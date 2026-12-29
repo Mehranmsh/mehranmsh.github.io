@@ -110,4 +110,6 @@ test("root-cause runner uses the safe JavaScript resolver for every graph depth"
   assert.match(runner, /resolveDependencies: path =>/);
   assert.ok(runner.includes("isAllowedInspectionPath(path)"));
   assert.ok(runner.includes("SOURCE_EXTENSION.test(path)"));
+  assert.ok(runner.includes("unsupported_source_candidate_format"));
+  assert.ok(runner.includes("unsupported_source_target_format"));
 });
