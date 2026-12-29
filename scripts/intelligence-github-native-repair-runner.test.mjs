@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspectJavaScriptRelativeImports } from "./intelligence-github-native-tick.mjs";
+import { buildGithubNativeSelfRepairMission } from "./intelligence-github-native-queue.mjs";
 import {
   isBoundedGithubNativeRepairMission,
   isRetryableRepairInfrastructureFailure,
@@ -446,12 +447,49 @@ test("repair runner refuses test fixtures and test directories as autonomous tar
   ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.mjs"), true);
   for (const path of [
-    "scripts/application.html", "assets/css/application.css",
-    "scripts/application.ts", "scripts/application.tsx",
-    "scripts/application.jsx"
+    "scripts/application.html", "assets/css/application.css"
   ]) assert.equal(isAllowedGithubNativeRepairTarget(path), false, path);
+  for (const path of [
+    "scripts/application.ts", "scripts/application.tsx", "scripts/application.jsx"
+  ]) {
+    assert.equal(isAllowedGithubNativeRepairTarget(path), true, path);
+    assert.equal(buildRepairTargetValidationCommand(path),
+      "node scripts/intelligence-typescript-syntax-validator.mjs " + path);
+  }
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/config.json"), true);
   assert.equal(isAllowedGithubNativeRepairTarget("scripts/application.py"), true);
+});
+
+test("confirmed root-cause repair missions accept verified TypeScript and JSX candidates", () => {
+  const baseSha = "a".repeat(40);
+  for (const targetPath of ["components/view.jsx", "components/view.ts", "components/view.tsx"]) {
+    const findingCode = "root_cause_confirmed_source_defect";
+    const diagnosticVerification = {
+      status: "confirmed",
+      verification_method: "same_sha_source_identity",
+      base_sha: baseSha,
+      target_path: targetPath,
+      finding_code: findingCode,
+      digest: "b".repeat(64),
+      targets: [{ target_path: targetPath, finding_code: findingCode, source_sha256: "c".repeat(64) }]
+    };
+    const built = buildGithubNativeSelfRepairMission({
+      baseSha,
+      runId: "root-cause-verification-test",
+      diagnosticVerification,
+      findings: [{
+        code: findingCode, failureCode: findingCode,
+        targetPath, severity: "high",
+        detail: "Same-SHA source provenance, exact test reproduction, and causal replay were verified."
+      }]
+    });
+    assert.equal(built.skipped, false, targetPath);
+    assert.equal(built.mission.scope.patch_target_path, targetPath);
+    assert.equal(isBoundedGithubNativeRepairMission(built.mission), true, targetPath);
+    assert.equal(shouldUseGithubNativeRepairAI({ mission: built.mission }), true, targetPath);
+    assert.equal(buildRepairTargetValidationCommand(targetPath),
+      "node scripts/intelligence-typescript-syntax-validator.mjs " + targetPath);
+  }
 });
 
 test("repair runner accepts only the selected diagnostic core targets", () => {
@@ -480,7 +518,12 @@ test("selects offline syntax validators for each enabled target language", () =>
   assert.match(buildRepairTargetValidationCommand("scripts/app.py"), /^python3 -c /);
   assert.match(buildRepairTargetValidationCommand("scripts/config.json"), /^node -e /);
   assert.equal(buildRepairTargetValidationCommand("scripts/app.html"), null);
-  assert.equal(buildRepairTargetValidationCommand("scripts/app.ts"), null);
+  for (const extension of ["jsx", "ts", "tsx"]) {
+    const target = "scripts/app." + extension;
+    assert.equal(isAllowedGithubNativeRepairTarget(target), true);
+    assert.equal(buildRepairTargetValidationCommand(target),
+      "node scripts/intelligence-typescript-syntax-validator.mjs " + target);
+  }
   const inlineHtmlCode = "embedded_html_script_syntax_invalid";
   assert.equal(isAllowedGithubNativeRepairTarget("pages/app.html", inlineHtmlCode), true);
   assert.equal(buildRepairTargetValidationCommand("pages/app.html", {
@@ -1250,6 +1293,50 @@ test("executes Python and JSON validators against valid and invalid files", t =>
 
 
 
+
+test("isolated TypeScript and JSX validator rejects syntax errors in the pinned repair image", t => {
+  const image = process.env.MEHRAN_REPAIR_DOCKER_IMAGE || "";
+  const realDocker = process.env.MEHRAN_REPAIR_CERTIFICATION_REAL_DOCKER === "true";
+  if (!image) {
+    if (realDocker) throw new Error("TypeScript validator certification image is required");
+    t.skip("repair Docker image is unavailable outside certification mode");
+    return;
+  }
+  const root = mkdtempSync(join(tmpdir(), "mehran-typescript-validator-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    writeFileSync(join(root, "scripts", "intelligence-typescript-syntax-validator.mjs"),
+      readFileSync(new URL("./intelligence-typescript-syntax-validator.mjs", import.meta.url), "utf8"));
+    const fixtures = {
+      "valid.ts": "export const count: number = 3;\n",
+      "invalid.ts": "export const count: number = ;\n",
+      "valid.jsx": 'export const View = () => <div data-ready="true">Ready</div>;\n',
+      "invalid.jsx": "export const View = () => <div>;\n",
+      "valid.tsx": "type Props = { label: string }; export const View = ({ label }: Props) => <main>{label}</main>;\n",
+      "invalid.tsx": "type Props = { label: string }; export const View = ({ label }: Props) => <main>{label}</main>; }\n"
+    };
+    for (const [name, source] of Object.entries(fixtures)) {
+      writeFileSync(join(root, "scripts", name), source, "utf8");
+    }
+    const runValidator = target => execFileSync("docker", [
+      "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+      "--security-opt", "no-new-privileges",
+      "--mount", "type=bind,src=" + root + ",dst=/workspace,readonly",
+      "--workdir", "/workspace", image,
+      "node", "scripts/intelligence-typescript-syntax-validator.mjs", "scripts/" + target
+    ], { encoding: "utf8", stdio: "pipe", timeout: 30000 });
+    for (const target of ["valid.ts", "valid.jsx", "valid.tsx"]) {
+      const result = JSON.parse(runValidator(target));
+      assert.equal(result.success, true, target);
+      assert.equal(result.semanticTypeChecking, false);
+    }
+    for (const target of ["invalid.ts", "invalid.jsx", "invalid.tsx"]) {
+      assert.throws(() => runValidator(target), undefined, target);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("GitHub-native AI repair composes independently verified Worker patches for multi-file missions", () => {
   const source = readFileSync(new URL("./intelligence-github-native-repair-runner.mjs", import.meta.url), "utf8");

@@ -248,6 +248,9 @@ export function buildRepairTargetValidationCommand(targetPath, {
       targetPath + " " + inlineScriptIndex + " " + (scriptModule ? "1" : "0");
   }
   if ([".mjs", ".js", ".cjs"].includes(extension)) return "node --check " + targetPath;
+  if ([".jsx", ".ts", ".tsx"].includes(extension)) {
+    return "node scripts/intelligence-typescript-syntax-validator.mjs " + targetPath;
+  }
   if (extension === ".py") {
     return "python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); compile(p.read_text(encoding=\"utf-8\"), str(p), \"exec\")' " + targetPath;
   }

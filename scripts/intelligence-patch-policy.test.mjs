@@ -121,6 +121,8 @@ test("AI repair covers Intelligence modules while retaining test and trust-bound
     "nexus/runtime.mjs", "ai/agent.js", "music-studio/player.js",
     "studio/editor.js", "assets/js/app.js", "public/js/app.js",
     "ai-singer/server.py", "engine/preflight.py", "intelligence/runtime.mjs",
+    "components/card.jsx", "modules/core.ts", "src/view.tsx",
+    "scripts/nested/tool.jsx", "lib/adapter.tsx",
   ]) {
     assert.equal(isAllowedAIPatchTarget(path), true, path);
   }
@@ -165,6 +167,7 @@ test("all safe Intelligence orchestration modules are eligible while core trust 
     "scripts/intelligence-patch-apply.mjs",
     "scripts/intelligence-patch-artifact.mjs",
     "scripts/intelligence-github-native-repair-runner.mjs",
+    "scripts/intelligence-typescript-syntax-validator.mjs",
     "scripts/intelligence-github-native-ai-transport.mjs",
     "scripts/intelligence-ai-budget-policy.mjs",
     "scripts/intelligence-recovery-supervisor.cjs"
