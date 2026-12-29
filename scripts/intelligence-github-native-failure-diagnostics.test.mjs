@@ -890,11 +890,11 @@ test("retains 40 source candidates and explicitly marks overflow beyond that bou
       }
     }
   }], { nowMs: Date.parse("2026-12-28T11:00:00.000Z") });
-  const complete = analyze(40).failures[0];
-  assert.equal(complete.sourceCandidatePaths.length, 40);
+  const complete = analyze(240).failures[0];
+  assert.equal(complete.sourceCandidatePaths.length, 240);
   assert.equal(complete.sourceCandidatePathsTruncated, undefined);
-  const overflow = analyze(41).failures[0];
-  assert.equal(overflow.sourceCandidatePaths.length, 40);
+  const overflow = analyze(241).failures[0];
+  assert.equal(overflow.sourceCandidatePaths.length, 240);
   assert.equal(overflow.sourceCandidatePathsTruncated, 1);
 });
 

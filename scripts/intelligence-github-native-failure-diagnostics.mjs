@@ -266,7 +266,7 @@ function safeFailureEvidence(mission) {
     return [...explicit, ...stackPaths];
   }).filter(path => typeof path === "string" && !isTestSourcePath(path) &&
     isAllowedInspectionPath(path)))].sort();
-  const sourceCandidatePaths = allSourceCandidatePaths.slice(0, 40);
+  const sourceCandidatePaths = allSourceCandidatePaths.slice(0, 240);
   const sourceCandidatePathsTruncated = Math.max(0, allSourceCandidatePaths.length - sourceCandidatePaths.length);
   // Diagnosis may inspect protected control-plane source, but only the separate
   // patch policy may promote a candidate into a repair target.
