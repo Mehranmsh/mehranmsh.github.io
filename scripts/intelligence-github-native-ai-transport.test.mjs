@@ -353,7 +353,7 @@ test("allows an explicitly allowlisted JSON application target through the AI tr
 
 test("allows an explicitly allowlisted HTML page through the quota-gated repair transport", async () => {
   const targetPath = "pages/home.html";
-  const payload = await validPayload({ targetPath, objective: "Repair the confirmed embedded JavaScript syntax error in this HTML page." });
+  const payload = await validPayload({ targetPath, objective: "Repair the confirmed embedded JavaScript syntax error in this HTML page.", findingCode: "embedded_html_script_syntax_invalid" });
   let request;
   const result = await generateGithubNativeAIProposal({
     baseSha: BASE,
