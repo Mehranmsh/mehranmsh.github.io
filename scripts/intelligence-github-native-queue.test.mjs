@@ -1280,12 +1280,28 @@ test("root-cause analysis is persisted once in the non-executable review queue",
     const first = persistGithubNativeRootCauseReview(input);
     const second = persistGithubNativeRootCauseReview(input);
     assert.equal(first.created, true);
-    assert.equal(first.status, "review_required");
+    assert.equal(first.status, "automatic_verification_pending");
+    assert.equal(first.verificationTask.status, "queued");
+    assert.equal(first.verificationTask.requires_ai, false);
+    assert.equal(first.verificationTask.requires_d1, false);
     assert.equal(second.created, false);
+    assert.equal(second.status, "automatic_verification_pending");
     assert.equal(second.missionId, first.missionId);
+    assert.equal(second.verificationTask.id, first.verificationTask.id);
     const records = listGithubNativeMissions("review_required")
       .filter(entry => entry.mission.id === first.missionId);
     assert.equal(records.length, 1);
+    assert.equal(records[0].mission.status, "automatic_verification_pending");
+    assert.equal(records[0].mission.verification_task_id, first.verificationTask.id);
+    assert.equal(records[0].mission.automatic_candidate_path, "scripts/runtime.mjs");
+    const verificationTask = JSON.parse(readFileSync(join(root,
+      "intelligence/github-native/tasks/queued", first.verificationTask.id + ".json"), "utf8"));
+    assert.equal(verificationTask.action_type, "verify_root_cause_candidate");
+    assert.equal(verificationTask.requires_ai, false);
+    assert.equal(verificationTask.requires_d1, false);
+    assert.equal(verificationTask.payload.candidatePath, "scripts/runtime.mjs");
+    assert.equal(verificationTask.payload.testTargetPath, input.testTargetPath);
+    assert.deepEqual(verificationTask.payload.baselineFailureEvidence, input.failureEvidence);
     assert.equal(records[0].mission.patch_authorized, false);
     assert.deepEqual(records[0].mission.scope.allowed_actions, []);
     assert.equal(records[0].mission.analysis.candidate_targets[0].path, "scripts/runtime.mjs");
@@ -1295,6 +1311,43 @@ test("root-cause analysis is persisted once in the non-executable review queue",
         ...input.analysis.candidateTargets[0], path: "../outside.mjs"
       }] }
     }), /invalid_root_cause_review_candidate/);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("low-confidence and non-source root-cause analyses remain manual-review only", async () => {
+  const { persistGithubNativeRootCauseReview } = await import("./intelligence-github-native-queue.mjs");
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-manual-review-"));
+  const base = {
+    baseSha: "a".repeat(40), requestId: "e".repeat(64),
+    failureCode: "repository_tests_failed",
+    testTargetPath: "scripts/failure.test.mjs",
+    failureEvidence: { schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1,
+      signatureSha256: "f".repeat(64), frames: [] },
+    analysis: {
+      classification: "source_defect", confidence: 0.79,
+      summary: "The candidate may explain the reproduced assertion failure.",
+      causalChain: ["The test reaches the candidate module.", "The candidate may produce the invalid result."],
+      candidateTargets: [{ path: "scripts/runtime.mjs", sourceSha256: "c".repeat(64),
+        rationale: "The candidate is mentioned by the reproduced stack trace.", evidenceLines: [12] }],
+      missingEvidence: ["Independent causal evidence remains incomplete."],
+      repairDisposition: "separate_source_verification_required"
+    }
+  };
+  try {
+    process.chdir(root);
+    const lowConfidence = persistGithubNativeRootCauseReview(base);
+    assert.equal(lowConfidence.status, "review_required");
+    assert.equal(lowConfidence.verificationTask, undefined);
+    const environmental = persistGithubNativeRootCauseReview({
+      ...base, requestId: "d".repeat(64),
+      analysis: { ...base.analysis, classification: "environmental", confidence: 0.99 }
+    });
+    assert.equal(environmental.status, "review_required");
+    assert.equal(environmental.verificationTask, undefined);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });

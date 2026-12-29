@@ -1836,14 +1836,17 @@ test("the GitHub-native root-cause endpoint is D1-exempt and uses the complex an
 });
 
 
-test("reproduced repository test failures persist root-cause candidates for independent review without authorizing a patch", () => {
+test("reproduced source defects enqueue read-only root-cause verification without authorizing a patch", () => {
   const source = readFileSync("scripts/intelligence-github-native-tick.mjs", "utf8");
   const queue = readFileSync("scripts/intelligence-github-native-queue.mjs", "utf8");
-  assert.match(source, /root_cause_candidate_recorded_for_independent_source_review/);
+  assert.match(source, /root_cause_candidate_queued_for_read_only_verification/);
+  assert.match(source, /root_cause_candidate_recorded_for_manual_review/);
   assert.match(source, /persistGithubNativeRootCauseReview/);
   assert.match(source, /rootCause\.result\?\.patchAuthorized === false/);
   assert.match(source, /rootCauseAnalysis: options\.diagnosticRootCauseAnalysis/);
-  assert.match(queue, /status: "review_required"/);
+  assert.match(queue, /createGithubNativeTask/);
+  assert.match(queue, /enqueueGithubNativeTask/);
+  assert.match(queue, /automatic_verification_pending/);
   assert.match(queue, /patch_authorized: false/);
   assert.match(queue, /allowed_actions: \[\]/);
 });
@@ -2184,6 +2187,7 @@ test("root-cause verification task rechecks exact source provenance without sema
     writeFileSync(reviewPath, JSON.stringify({
       id: payload.rootCauseId, status: "source_defect_confirmed",
       source: "github_native_root_cause_analysis", base_sha: baseSha,
+      reviewed_candidate_path: payload.candidatePath,
       failure_code: payload.failureCode, test_target_path: payload.testTargetPath,
       verification_task_id: task.id, patch_authorized: false, scope: { allowed_actions: [] },
       analysis: { classification: "source_defect", candidate_targets: [{

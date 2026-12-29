@@ -15,7 +15,7 @@ import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-caus
 
 const SHA = /^[a-f0-9]{40}$/;
 const CODE = /^[a-z0-9_:-]{1,100}$/;
-const REVIEW_STATUSES = new Set(["review_required", "acknowledged", "accepted_risk", "mitigated", "dismissed", "resolved", "source_defect_confirmed", "candidate_rejected", "needs_more_evidence"]);
+const REVIEW_STATUSES = new Set(["review_required", "automatic_verification_pending", "automatic_repair_queued", "acknowledged", "accepted_risk", "mitigated", "dismissed", "resolved", "source_defect_confirmed", "candidate_rejected", "needs_more_evidence"]);
 
 function stableRiskId(code, path) {
   return "risk-" + createHash("sha256").update(code + "\n" + path).digest("hex").slice(0, 32);
@@ -250,9 +250,13 @@ export function persistRootCauseCandidateVerificationResult({
   const stat = lstatSync(recordPath);
   if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("unsafe_review_state_record");
   const record = JSON.parse(readFileSync(recordPath, "utf8"));
+  const automaticVerification = ["automatic_verification_pending", "automatic_repair_queued"].includes(record?.status) &&
+    record?.automatic_candidate_path === payload.candidatePath;
+  const humanConfirmedVerification = record?.status === "source_defect_confirmed" &&
+    record?.reviewed_candidate_path === payload.candidatePath;
   if (!record || record.id !== payload.rootCauseId ||
       record.source !== "github_native_root_cause_analysis" ||
-      record.status !== "source_defect_confirmed" ||
+      (!automaticVerification && !humanConfirmedVerification) ||
       record.base_sha !== task.base_sha ||
       record.verification_task_id !== task.id) {
     throw new Error("root_cause_task_result_record_identity_mismatch");
@@ -312,13 +316,23 @@ export function persistRootCauseCandidateVerificationResult({
   // same-SHA provenance and exact failing-test replay may enter the repair
   // planner. This creates a bounded proposal mission, never a direct patch.
   const repairHandoffEligible = success === true &&
+    evidence.verified === true &&
     evidence.sourceProvenanceVerified === true &&
+    verification.outcome === "candidate_provenance_verified_test_failure_reproduced" &&
+    verification.source_sha256 === payload.sourceSha256 &&
+    verification.expected_source_sha256 === payload.sourceSha256 &&
+    verification.line_count > 0 &&
+    verification.valid_utf8 === true &&
     testStatus === "test_failure_reproduced" &&
     evidence.testFailureStillReproduced === true &&
+    Number.isSafeInteger(check?.total) && check.total > 0 &&
+    Number.isSafeInteger(check?.failed) && check.failed > 0 &&
     causalVerification.status === "causal_link_supported" &&
     record.analysis?.classification === "source_defect" &&
     Number(record.analysis?.confidence) >= 0.8 &&
-    record.reviewed_candidate_path === payload.candidatePath;
+    (record.reviewed_candidate_path === payload.candidatePath ||
+      record.automatic_candidate_path === payload.candidatePath) &&
+    /^[a-f0-9]{64}$/.test(record.failure_evidence?.signatureSha256 || "");
   let repairHandoff = record.repair_handoff || null;
   if (repairHandoffEligible && !repairHandoff?.mission_id) {
     const findingCode = "root_cause_confirmed_source_defect";
@@ -410,8 +424,14 @@ export function persistRootCauseCandidateVerificationResult({
     };
   }
   const semanticDefectConfirmed = repairHandoffEligible;
+  const automaticRepairQueued = automaticVerification &&
+    typeof repairHandoff?.mission_id === "string" &&
+    !["manual_review", "failed", "review_required", "not_eligible"].includes(String(repairHandoff?.status || ""));
   const next = {
     ...record,
+    status: automaticVerification
+      ? (automaticRepairQueued ? "automatic_repair_queued" : "review_required")
+      : record.status,
     candidate_task_verification: verification,
     candidate_causal_verification: causalVerification,
     candidate_task_verification_history: history.slice(-10),

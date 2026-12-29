@@ -3198,8 +3198,11 @@ export function runGithubNativeIntelligenceTick(options = {}) {
           });
           enqueueResult = {
             skipped: true,
-            reason: "root_cause_candidate_recorded_for_independent_source_review",
+            reason: reviewRecord.verificationTask
+              ? "root_cause_candidate_queued_for_read_only_verification"
+              : "root_cause_candidate_recorded_for_manual_review",
             reviewRecord,
+            ...(reviewRecord.verificationTask ? { verificationTask: reviewRecord.verificationTask } : {}),
             testTargetPath: resolvedDiagnostic.test_target_path,
             failureClass: resolvedDiagnostic.failure_class,
             rootCauseAnalysis: rootCauseSummary

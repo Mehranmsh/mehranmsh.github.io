@@ -890,6 +890,7 @@ test("root-cause candidate verification checks exact source provenance but never
     writeFileSync(join("intelligence/github-native/review_required", candidateTask.payload.rootCauseId + ".json"), JSON.stringify({
       id: candidateTask.payload.rootCauseId, status: "source_defect_confirmed",
       source: "github_native_root_cause_analysis", base_sha: baseSha,
+      reviewed_candidate_path: candidateTask.payload.candidatePath,
       failure_code: candidateTask.payload.failureCode, test_target_path: candidateTask.payload.testTargetPath,
       verification_task_id: candidateTask.id, patch_authorized: false, scope: { allowed_actions: [] },
       analysis: { classification: "source_defect", candidate_targets: [{
@@ -1288,10 +1289,16 @@ test("root-cause candidate verification accepts JSX and TypeScript source extens
     signatureSha256: "c".repeat(64),
     frames: [{ path: "scripts/runtime.tsx", line: 12, column: 3 }]
   };
-  for (const candidatePath of ["scripts/runtime.jsx", "scripts/runtime.ts", "scripts/runtime.tsx"]) {
+  const candidatePaths = [
+    "scripts/runtime.jsx", "scripts/runtime.ts", "scripts/runtime.tsx",
+    "api/adapter.ts", "lib/view.tsx", "server/worker.js",
+    "services/task.mjs", "workers/edge.ts", "utils/helper.py",
+    "worker.js", "instrument-sampler.js"
+  ];
+  for (const [index, candidatePath] of candidatePaths.entries()) {
     const candidate = task({
-      id: "verify-" + candidatePath.split(".").at(-1),
-      idempotency_key: "verify-" + candidatePath.split(".").at(-1),
+      id: "verify-source-path-" + index,
+      idempotency_key: "verify-source-path-" + index,
       action_type: "verify_root_cause_candidate",
       payload: {
         rootCauseId: "root-cause-" + "e".repeat(40),
@@ -1307,6 +1314,31 @@ test("root-cause candidate verification accepts JSX and TypeScript source extens
   }
 });
 
+
+test("root-cause candidate verification accepts root-level Worker source files", () => {
+  const baselineFailureEvidence = {
+    schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1,
+    signatureSha256: "c".repeat(64),
+    frames: [{ path: "worker.js", line: 42, column: 3 }]
+  };
+  for (const candidatePath of ["worker.js", "instrument-sampler.js"]) {
+    const candidate = task({
+      id: "verify-root-" + candidatePath.replace(/[^a-z0-9]/gi, "-"),
+      idempotency_key: "verify-root-" + candidatePath.replace(/[^a-z0-9]/gi, "-"),
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: "root-cause-" + "f".repeat(40),
+        candidatePath,
+        sourceSha256: "d".repeat(64),
+        evidenceLines: [42],
+        testTargetPath: "scripts/runtime.test.mjs",
+        failureCode: "repository_tests_failed",
+        baselineFailureEvidence
+      }
+    });
+    assert.equal(validateGithubNativeTask(candidate).valid, true, candidatePath);
+  }
+});
 
 test("root-cause candidate verification retains 20 evidence lines and rejects overflow", () => {
   const baselineFailureEvidence = {

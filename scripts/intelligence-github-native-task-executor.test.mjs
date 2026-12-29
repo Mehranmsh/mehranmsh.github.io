@@ -954,6 +954,7 @@ test("root-cause candidate executor supports causality only when the same failur
   writeFileSync(join("intelligence/github-native/review_required", rootCauseId + ".json"), JSON.stringify({
     id: rootCauseId, source: "github_native_root_cause_analysis",
     status: "source_defect_confirmed", base_sha: sha,
+    reviewed_candidate_path: candidatePath,
     verification_task_id: task.id, failure_code: "repository_tests_failed",
     test_target_path: testTargetPath, failure_evidence: baselineFailureEvidence,
     analysis: { candidate_targets: [{

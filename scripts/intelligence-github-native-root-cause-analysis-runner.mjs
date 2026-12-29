@@ -78,11 +78,22 @@ async function main() {
   if (Number.isSafeInteger(diagnostic?.sourceCandidatePathsTruncated) && diagnostic.sourceCandidatePathsTruncated > 0) {
     return skip("source_candidate_paths_truncated");
   }
+  // HTML/CSS/JSONC are valid inspection evidence but are not yet supported by
+  // the JS/Python dependency resolver. Report that boundary explicitly rather
+  // than collapsing it into a generic invalid-path result or claiming coverage.
+  if (sourceCandidatePaths.some(path => typeof path === "string" &&
+      isAllowedInspectionPath(path) && !SOURCE_EXTENSION.test(path))) {
+    return skip("unsupported_source_candidate_format");
+  }
   if (sourceCandidatePaths.length > 40 || new Set(sourceCandidatePaths).size !== sourceCandidatePaths.length ||
       sourceCandidatePaths.some(path => typeof path !== "string" || path === testTargetPath || isTestPath(path) || !safeAbsolutePath(root, path))) {
     return skip("source_candidate_paths_invalid");
   }
   if (sourceTargetPath !== undefined) {
+    if (typeof sourceTargetPath === "string" && isAllowedInspectionPath(sourceTargetPath) &&
+        !SOURCE_EXTENSION.test(sourceTargetPath)) {
+      return skip("unsupported_source_target_format");
+    }
     const sourceFile = typeof sourceTargetPath === "string" && sourceTargetPath !== testTargetPath &&
       !isTestPath(sourceTargetPath) ? makeEvidenceFile(root, sourceTargetPath, 3000) : null;
     if (!sourceFile) return skip("exact_source_target_identity_unavailable");
