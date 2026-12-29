@@ -573,7 +573,8 @@ test("Worker HTML and CSS AI repair requests reject unrelated finding codes and 
       fetchImpl: memory.fetchImpl
     });
     assert.equal(result.ok, false);
-    assert.equal(result.code, "ai_patch_target_not_allowed");
+    assert.equal(result.code, item.findingCode === "unknown_html_finding"
+      ? "invalid_patch_request" : "ai_patch_target_not_allowed");
     assert.equal(aiCalls, 0);
     assert.equal(memory.files.size, 0);
   }

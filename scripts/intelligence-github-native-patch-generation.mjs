@@ -1,5 +1,5 @@
 import { generateCreateFileArtifact, generatePatchArtifact } from "./intelligence-patch-generation-service.mjs";
-import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedControlPlaneRecoveryTarget } from "./intelligence-patch-policy.mjs";
+import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedTestAuthoringTarget, isAllowedControlPlaneRecoveryTarget } from "./intelligence-patch-policy.mjs";
 import {
   getPrivatePatchArtifactPath,
   getVerifiedPrivatePatchArtifactAtPath,
