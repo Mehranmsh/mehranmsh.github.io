@@ -93,10 +93,14 @@ export async function generateGithubNativePatchProposal({
     "html_control_accessible_name_missing",
     "css_structure_invalid"
   ].includes(body.findingCode);
-  const isAllowedUiFindingTarget = path =>
-    isAllowedUIAIPatchTarget(path) &&
-    (body.findingCode !== "css_structure_invalid" ||
-      (/\.css$/i.test(path) && /^(?:assets\/css|public\/css)\//i.test(path)));
+  const isAllowedUiFindingTarget = path => {
+    if (body.findingCode === "css_structure_invalid") {
+      return /\.css$/i.test(path) &&
+        /^(?:assets\/css|public\/css)\//i.test(path) &&
+        isAllowedUIAIPatchTarget(path);
+    }
+    return /\.html?$/i.test(path) && isAllowedUIAIPatchTarget(path);
+  };
   const targetAllowed = createFileRequest
     ? targetPaths.length === 1 && targetPaths.every(path =>
         body.createFileEvidence?.referenceKind === "import"
