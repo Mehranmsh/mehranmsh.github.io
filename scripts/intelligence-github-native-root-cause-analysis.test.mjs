@@ -7,9 +7,8 @@ test("supports JavaScript and TypeScript root-cause test targets", () => {
     "scripts/runtime.test.mjs",
     "scripts/runtime.test.js",
     "scripts/runtime.test.cjs",
-    "scripts/runtime.test.jsx",
     "scripts/runtime.test.ts",
-    "scripts/runtime.test.tsx"
+    "scripts/runtime.test.ts"
   ]) assert.equal(isSupportedGithubNativeRootCauseTestPath(path), true, path);
 });
 
@@ -19,6 +18,8 @@ test("continues to reject unsafe and unsupported root-cause test targets", () =>
     "/scripts/runtime.test.ts",
     "scripts/runtime.ts",
     "src/runtime.test.ts",
-    "scripts/runtime.spec.ts"
+    "scripts/runtime.spec.ts",
+    "scripts/runtime.test.jsx",
+    "scripts/runtime.test.tsx"
   ]) assert.equal(isSupportedGithubNativeRootCauseTestPath(path), false, path);
 });
