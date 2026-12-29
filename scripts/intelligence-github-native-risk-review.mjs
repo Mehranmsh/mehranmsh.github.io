@@ -250,7 +250,7 @@ export function persistRootCauseCandidateVerificationResult({
   const stat = lstatSync(recordPath);
   if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("unsafe_review_state_record");
   const record = JSON.parse(readFileSync(recordPath, "utf8"));
-  const automaticVerification = record?.status === "automatic_verification_pending" &&
+  const automaticVerification = ["automatic_verification_pending", "automatic_repair_queued"].includes(record?.status) &&
     record?.automatic_candidate_path === payload.candidatePath;
   const humanConfirmedVerification = record?.status === "source_defect_confirmed" &&
     record?.reviewed_candidate_path === payload.candidatePath;
