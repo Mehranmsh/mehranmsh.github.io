@@ -20,7 +20,7 @@ import {
 import { join, relative, sep } from "node:path";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
-import { MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } from "./intelligence-github-native-task-queue.mjs";
+import { MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE, createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
 export const GITHUB_NATIVE_QUEUE_DIR = join(GITHUB_NATIVE_ROOT, "queue");
@@ -635,7 +635,17 @@ export function persistGithubNativeRootCauseReview({
     .update(baseSha + "\n" + requestId).digest("hex").slice(0, 40);
   for (const status of ["queued", "awaiting_merge", "completed", "failed", "review_required"]) {
     const existing = listGithubNativeMissions(status).find(entry => entry.mission?.id === id);
-    if (existing) return { created: false, status, missionId: id, path: existing.path };
+    if (existing) return {
+      created: false, status: existing.mission?.status || status, missionId: id,
+      path: existing.path,
+      ...(existing.mission?.verification_task_id ? {
+        verificationTask: {
+          id: existing.mission.verification_task_id,
+          status: existing.mission.verification_task_enqueue_status || "unknown",
+          requires_ai: false, requires_d1: false
+        }
+      } : {})
+    };
   }
   ensureDirs();
   const record = {
@@ -661,9 +671,62 @@ export function persistGithubNativeRootCauseReview({
     },
     d1_required: false, ai_required: false
   };
+  let verificationTask = null;
+  const automaticCandidate = analysis.classification === "source_defect" &&
+    analysis.confidence >= 0.8 &&
+    analysis.repairDisposition === "separate_source_verification_required"
+    ? candidates.find(candidate => /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(candidate.path) &&
+        candidate.evidence_lines.length > 0)
+    : null;
+  if (automaticCandidate) {
+    const taskDigest = createHash("sha256").update(
+      baseSha + "\n" + requestId + "\n" + automaticCandidate.path
+    ).digest("hex");
+    const task = createGithubNativeTask({
+      id: "root-cause-verify-" + taskDigest.slice(0, 40),
+      idempotency_key: "root-cause-verification-auto:" + taskDigest,
+      title: "Automatically verify high-confidence root-cause candidate",
+      objective: "Verify exact source hash and evidence lines, rerun the original failing test, and compare the reproduced failure signature. This task is read-only and cannot authorize a patch.",
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: id,
+        candidatePath: automaticCandidate.path,
+        sourceSha256: automaticCandidate.source_sha256,
+        evidenceLines: [...automaticCandidate.evidence_lines],
+        testTargetPath,
+        failureCode,
+        baselineFailureEvidence: failureEvidence
+      },
+      base_sha: baseSha,
+      max_attempts: 1
+    });
+    const queued = enqueueGithubNativeTask(task);
+    const taskIsPending = ["queued", "leased"].includes(queued.status);
+    record.status = taskIsPending ? "automatic_verification_pending" : "review_required";
+    record.mode = taskIsPending ? "automatic_read_only_verification" : "manual_review";
+    record.automatic_candidate_path = automaticCandidate.path;
+    record.verification_task_id = task.id;
+    record.verification_task_enqueue_status = queued.status;
+    record.automatic_verification = {
+      policy: "high_confidence_source_defect_v1",
+      confidence: analysis.confidence,
+      candidate_path: automaticCandidate.path,
+      task_id: task.id,
+      status: queued.status,
+      enqueued_at: observedAt
+    };
+    verificationTask = {
+      id: task.id, status: queued.status,
+      requires_ai: false, requires_d1: false,
+      action_type: task.action_type
+    };
+  }
   const path = join(GITHUB_NATIVE_REVIEW_REQUIRED_DIR, id + ".json");
   writeJson(path, record);
-  return { created: true, status: "review_required", missionId: id, path };
+  return {
+    created: true, status: record.status, missionId: id, path,
+    ...(verificationTask ? { verificationTask } : {})
+  };
 }
 
 export function claimNextGithubNativeMission() {
