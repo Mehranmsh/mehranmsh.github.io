@@ -1,8 +1,8 @@
-import { isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
 const SHA40 = /^[a-f0-9]{40}$/;
 const SHA64 = /^[a-f0-9]{64}$/;
-const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs|jsx|ts|tsx)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py|ai-singer\/tests\/test_[A-Za-z0-9_]+\.py)$/;
+const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs|ts)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py|ai-singer\/tests\/test_[A-Za-z0-9_]+\.py)$/;
 const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "d1_internal_error", "d1_json1_unsupported", "d1_schema_mismatch", "d1_quota_exceeded", "d1_binding_missing", "d1_query_timeout", "d1_transaction_conflict", "environment_network", "environment_dns", "environment_tls", "environment_proxy", "environment_rate_limit", "environment_quota", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "dependency_integrity", "configuration", "migration", "data_integrity", "serialization", "concurrency_conflict", "race_condition", "cache_consistency", "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "database", "process_crash", "validation_failure", "test_discovery", "test_framework", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
 
 async function sha256(value) {
@@ -51,7 +51,7 @@ function validateBody(body) {
       !SHA64.test(String(body.requestId || "")) ||
       !["repository_tests_failed", "isolated_repair_tests_failed", "unclassified_test_failure"].includes(body.failureCode) ||
       !TEST_PATH.test(String(body.testTargetPath || "")) ||
-      (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || TEST_PATH.test(body.sourceTargetPath) || !isAllowedInspectionPath(body.sourceTargetPath))) ||
+      (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || isTestSourcePath(body.sourceTargetPath) || !isAllowedInspectionPath(body.sourceTargetPath))) ||
       !SHA64.test(String(body.testSourceSha256 || "")) ||
       !FAILURE_CLASSES.has(body.failureClass) ||
       (body.failureClasses !== undefined && (!Array.isArray(body.failureClasses) || body.failureClasses.length < 1 || body.failureClasses.length > 32 || body.failureClasses[0] !== body.failureClass || new Set(body.failureClasses).size !== body.failureClasses.length || !body.failureClasses.every(item => FAILURE_CLASSES.has(item)))) ||
@@ -138,7 +138,7 @@ function validateAnalysis(value, body, fileMap) {
     if (!target || typeof target !== "object" || Array.isArray(target) ||
         Object.keys(target).sort().join(",") !== "evidenceLines,path,rationale,sourceSha256" ||
         typeof target.path !== "string" || target.path === body.testTargetPath ||
-        TEST_PATH.test(target.path) || !isAllowedInspectionPath(target.path) ||
+        isTestSourcePath(target.path) || !isAllowedInspectionPath(target.path) ||
         typeof target.rationale !== "string" || target.rationale.length < 8 || target.rationale.length > 300 ||
         !Array.isArray(target.evidenceLines) || target.evidenceLines.length > 20 ||
         !target.evidenceLines.every(line => Number.isSafeInteger(line) && line >= 1) ||

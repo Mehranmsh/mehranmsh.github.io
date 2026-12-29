@@ -1023,3 +1023,24 @@ test("verifies all targets in a generic diagnostic batch at the shared 40-file c
   assert.equal(result.evidence.verification.checks.length, 40);
   assert.deepEqual(result.evidence.verification.checks.map(check => check.path), targetPaths);
 }));
+
+
+test("exact-SHA repair-test triage executes TypeScript tests with type stripping", () => isolated(() => {
+  const testTargetPath = "scripts/runtime-failure.test.ts";
+  writeFileSync(testTargetPath, [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'const expected: number = 1;',
+    'test("reproduces typed assertion failure", () => assert.equal(expected, 2));',
+    ''
+  ].join("\n"));
+  const task = makeTask({ action_type: "diagnostic_finding_inspection", payload: { paths: [testTargetPath], diagnostic: {
+    rootCauseKey: "repair_test_verification", findingCodes: ["recent_github_native_mission_failure"],
+    failureCodes: ["isolated_repair_tests_failed"], severity: "medium", testTargetPath, digest: "a".repeat(64)
+  }}});
+  const result = executeGithubNativeTask(task);
+  assert.equal(result.success, true);
+  assert.equal(result.evidence.verification.status, "test_failure_reproduced");
+  assert.equal(result.evidence.verification.checks[0].path, testTargetPath);
+  assert.equal(result.evidence.verification.checks[0].failureClass, "assertion");
+}));
