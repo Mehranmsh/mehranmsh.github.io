@@ -96,6 +96,29 @@ jobs:
       - name: Build isolated repair image with required language runtimes
         run: docker build --file scripts/intelligence-github-native-repair-runner.Dockerfile --tag "mehran-repair-runner:${GITHUB_SHA}" .
 
+      - name: Verify offline TypeScript and JSX syntax validation
+        env:
+          MEHRAN_REPAIR_DOCKER_IMAGE: mehran-repair-runner:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 32 --memory 512m --cpus 1 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=16m \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/workspace,readonly" \
+            --workdir /workspace "$MEHRAN_REPAIR_DOCKER_IMAGE" sh -c '
+              printf "%s\\n" "export const answer: number = 42;" > /tmp/valid.ts
+              printf "%s\\n" "const App = () => <div />;" > /tmp/valid.jsx
+              printf "%s\\n" "type Props = { label: string }; const App = (props: Props) => <div>{props.label}</div>;" > /tmp/valid.tsx
+              node scripts/intelligence-typescript-syntax-validator.mjs /tmp/valid.ts
+              node scripts/intelligence-typescript-syntax-validator.mjs /tmp/valid.jsx
+              node scripts/intelligence-typescript-syntax-validator.mjs /tmp/valid.tsx
+              printf "%s\\n" "const Broken: = ;" > /tmp/invalid.tsx
+              if node scripts/intelligence-typescript-syntax-validator.mjs /tmp/invalid.tsx; then
+                echo "invalid TSX unexpectedly passed syntax validation"
+                exit 1
+              fi
+            '
+
       - name: Run GitHub-native quota isolation diagnostics tests
         timeout-minutes: 10
         env:
