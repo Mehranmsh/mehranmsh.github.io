@@ -15,7 +15,7 @@ import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-caus
 
 const SHA = /^[a-f0-9]{40}$/;
 const CODE = /^[a-z0-9_:-]{1,100}$/;
-const REVIEW_STATUSES = new Set(["review_required", "acknowledged", "accepted_risk", "mitigated", "dismissed", "resolved", "source_defect_confirmed", "candidate_rejected", "needs_more_evidence"]);
+const REVIEW_STATUSES = new Set(["review_required", "automatic_verification_pending", "automatic_repair_queued", "acknowledged", "accepted_risk", "mitigated", "dismissed", "resolved", "source_defect_confirmed", "candidate_rejected", "needs_more_evidence"]);
 
 function stableRiskId(code, path) {
   return "risk-" + createHash("sha256").update(code + "\n" + path).digest("hex").slice(0, 32);
