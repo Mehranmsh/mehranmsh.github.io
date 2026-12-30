@@ -274,6 +274,24 @@ function scanTaskFiles(status) {
 function taskFiles(status) {
   return scanTaskFiles(status).paths;
 }
+
+/** Find one valid queued task of an exact action type on the immutable base SHA. */
+export function findNextQueuedGithubNativeTask({ actionType, baseSha } = {}) {
+  if (!TASK_ACTIONS.includes(actionType) || !SHA.test(String(baseSha || ""))) return null;
+  ensureDirs();
+  quarantineMalformedQueuedTaskRecords();
+  recoverExpiredGithubNativeTaskLeases();
+  for (const path of taskFiles("queued").slice().sort()) {
+    let task;
+    try { task = readJson(path); } catch { continue; }
+    const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\\.json$/, "");
+    if (!ID.test(task?.id || "") || task.id !== fileTaskId || task.status !== "queued" ||
+        task.base_sha !== baseSha || task.action_type !== actionType ||
+        !validateGithubNativeTask(task).valid) continue;
+    return { id: task.id, action_type: task.action_type, base_sha: task.base_sha };
+  }
+  return null;
+}
 function validatePayload(actionType, payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "payload_must_be_object";
   const keys = Object.keys(payload);
