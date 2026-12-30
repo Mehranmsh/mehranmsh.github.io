@@ -179,7 +179,6 @@ jobs:
           const riskStatuses = result.operational_risk_statuses || [];
           const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
           const leasedRiskIndex = riskStatuses.findIndex(status => status === "leased");
-          const completedRiskIndex = riskStatuses.findIndex(status => status === "completed");
           const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex : leasedRiskIndex;
           const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
           const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
@@ -321,6 +320,7 @@ jobs:
         run: node scripts/intelligence-dockerfile-buildkit-validation.mjs
 
       - name: Drain all eligible repair missions and open verified PRs
+        id: drain_repair_missions
         env:
           GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
@@ -343,6 +343,7 @@ jobs:
           NODE
 
       - name: Execute one bounded test-authoring mission
+        id: execute_test_authoring
         if: always() && steps.checkout_main.outcome == 'success' && steps.self_evolution.outcome == 'success' && steps.restore_queue_state.outcome == 'success' && steps.enqueue_self_evolution.outcome == 'success' && steps.build_repair_image.outcome == 'success' && steps.certify_lanes.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
@@ -570,7 +571,7 @@ jobs:
           exit 1
 
       - name: Continue remaining durable GitHub-native work
-        if: always() && steps.persist_durable_state.outcome == 'success'
+        if: always() && steps.persist_durable_state.outcome == 'success' && steps.enqueue_diagnostic_task.outcome == 'success' && steps.certify_lanes.outcome == 'success' && steps.build_repair_image.outcome == 'success' && steps.root_cause_candidate_verification.outcome == 'success' && steps.drain_repair_missions.outcome == 'success' && steps.execute_test_authoring.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           REPAIR_RESULT_PATH: ${{ runner.temp }}/github-native-repair.json
