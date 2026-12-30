@@ -59,7 +59,7 @@ export function isAllowedPatchPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") || !/^[A-Za-z0-9_./-]+$/.test(path) ||
       path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..") ||
       FORBIDDEN_PATH.test(path) || FORBIDDEN_PATCH_PATH.test(path) || PROTECTED_CONTROL_PLANE.test(path) || PROTECTED_RECOVERY_SUPERVISOR.test(path) || PROTECTED_QUALITY_GATE.test(path) || PROTECTED_DURABLE_STATE.test(path) ||
-      !/\.(?:mjs|js|cjs|jsx|ts|tsx|mts|cts|html|css|jsonc?|py)$/i.test(path)) return false;
+      !/\.(?:mjs|js|cjs|jsx|ts|tsx|html|css|jsonc?|py)$/i.test(path)) return false;
   return ALLOWED_ROOT_FILES.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix));
 }
 function count(value) {
