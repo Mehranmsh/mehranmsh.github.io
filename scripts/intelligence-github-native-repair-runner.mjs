@@ -226,6 +226,10 @@ export function buildRepairTargetValidationCommand(targetPath, {
   if (!isAllowedGithubNativeRepairTarget(targetPath, findingCode, lane)) return null;
   const extension = targetPath.slice(targetPath.lastIndexOf(".")).toLowerCase();
   if (extension === ".css") {
+    if (findingCode === "css_structure_invalid") {
+      const quote = value => "'" + String(value).replace(/'/g, "'\\''") + "'";
+      return "node scripts/intelligence-css-structure-validator.mjs " + quote(targetPath);
+    }
     const htmlOwner = typeof createFileOwnerPath === "string" && /\.html?$/i.test(createFileOwnerPath);
     if (findingCode !== "css_asset_target_missing" ||
         typeof createFileOwnerPath !== "string" ||

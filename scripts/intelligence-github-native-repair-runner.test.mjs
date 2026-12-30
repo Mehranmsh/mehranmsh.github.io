@@ -1898,11 +1898,19 @@ test("due deterministic repair candidates are prioritized ahead of AI-dependent 
 });
 
 
-test("CSS structural repair is limited to explicitly allowlisted stylesheet targets", () => {
+test("CSS structural repair is limited to explicitly allowlisted stylesheet targets and receives a syntax validator", () => {
   assert.equal(isAllowedGithubNativeRepairTarget("assets/css/site.css", "css_structure_invalid"), true);
   assert.equal(isAllowedGithubNativeRepairTarget("public/css/theme.css", "css_structure_invalid"), true);
   assert.equal(isAllowedGithubNativeRepairTarget("styles/site.css", "css_structure_invalid"), false);
   assert.equal(isAllowedGithubNativeRepairTarget("assets/js/site.js", "css_structure_invalid"), false);
+  assert.equal(
+    buildRepairTargetValidationCommand("assets/css/site.css", { findingCode: "css_structure_invalid" }),
+    "node scripts/intelligence-css-structure-validator.mjs 'assets/css/site.css'"
+  );
+  assert.equal(
+    buildRepairTargetValidationCommand("public/css/theme.css", { findingCode: "css_structure_invalid" }),
+    "node scripts/intelligence-css-structure-validator.mjs 'public/css/theme.css'"
+  );
 });
 
 
