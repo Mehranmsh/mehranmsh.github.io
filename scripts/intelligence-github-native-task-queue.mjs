@@ -284,7 +284,7 @@ export function findNextQueuedGithubNativeTask({ actionType, baseSha } = {}) {
   for (const path of taskFiles("queued").slice().sort()) {
     let task;
     try { task = readJson(path); } catch { continue; }
-    const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\\.json$/, "");
+    const fileTaskId = path.slice(path.lastIndexOf("/") + 1).replace(/\.json$/, "");
     if (!ID.test(task?.id || "") || task.id !== fileTaskId || task.status !== "queued" ||
         task.base_sha !== baseSha || task.action_type !== actionType ||
         !validateGithubNativeTask(task).valid) continue;
