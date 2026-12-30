@@ -1013,6 +1013,26 @@ test("workflow security exposure does not flag event data passed through an envi
   assert.deepEqual(findings, []);
 });
 
+test("workflow security exposure flags job-scoped write-all token permissions", () => {
+  const files = [
+    { path: ".github/workflows/job-write-all.yml", source: "job-write-all" }
+  ];
+  const findings = inspectWorkflowSecurityExposure(files, {
+    extractPosture: () => ({
+      available: true,
+      security: {
+        events: ["push"],
+        workflow_permissions: { contents: "read" },
+        job_permissions: [["publish", "write-all"]]
+      }
+    })
+  });
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, "workflow_job_write_all_permissions");
+  assert.equal(findings[0].job, "publish");
+  assert.equal(findings[0].manualReviewRequired, true);
+});
+
 test("workflow security exposure reports parser unavailability instead of treating it as clean", () => {
   const findings = inspectWorkflowSecurityExposure(
     [{ path: ".github/workflows/unreadable.yml", source: "fixture" }],
