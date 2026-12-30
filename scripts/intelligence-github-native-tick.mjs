@@ -1464,6 +1464,67 @@ export function inspectWorkflowActionReferences(workflowFiles, {
   return findings;
 }
 
+/**
+ * Inspect workflow triggers and token permissions without assuming repository
+ * default-token settings. Risky combinations are surfaced for manual review;
+ * this audit never edits workflows or authorizes repair targets.
+ */
+export function inspectWorkflowSecurityExposure(workflowFiles, {
+  extractPosture = extractWorkflowRunScripts
+} = {}) {
+  const findings = [];
+  const hasWritePermission = permissions => {
+    if (permissions === "write-all") return true;
+    if (!permissions || typeof permissions !== "object" || Array.isArray(permissions)) return false;
+    return Object.entries(permissions).some(([scope, access]) =>
+      (scope === "*" || /^[a-z][a-z-]*$/.test(scope)) && String(access).toLowerCase() === "write");
+  };
+  const hasWriteAll = permissions => permissions === "write-all";
+  for (const { path, source } of Array.isArray(workflowFiles) ? workflowFiles : []) {
+    let extracted;
+    try { extracted = extractPosture(source, path); }
+    catch (error) {
+      extracted = { available: false, detail: String(error?.message || "workflow_security_extraction_failed") };
+    }
+    const posture = extracted?.security;
+    if (extracted?.available !== true || !posture || !Array.isArray(posture.events)) {
+      findings.push({
+        path, unavailable: true,
+        detail: String(extracted?.detail || "workflow_security_posture_unavailable").slice(0, 180)
+      });
+      continue;
+    }
+    const events = posture.events.map(value => String(value).toLowerCase());
+    const workflowPermissions = posture.workflow_permissions;
+    const jobPermissions = Array.isArray(posture.job_permissions) ? posture.job_permissions : [];
+    if (events.includes("pull_request_target")) {
+      findings.push({
+        path, code: "workflow_pull_request_target_requires_review",
+        events, manualReviewRequired: true,
+        detail: "pull_request_target runs with base-repository trust; review checkout refs, expressions, and all executed pull-request content."
+      });
+    }
+    if (events.includes("workflow_run") &&
+        (hasWritePermission(workflowPermissions) ||
+         jobPermissions.some(([, permissions]) => hasWritePermission(permissions)))) {
+      findings.push({
+        path, code: "workflow_run_write_permissions_requires_review",
+        events, manualReviewRequired: true,
+        detail: "workflow_run combined with explicit write permissions requires review of artifact and cross-workflow trust boundaries."
+      });
+    }
+    if (hasWriteAll(workflowPermissions) ||
+        jobPermissions.some(([, permissions]) => hasWriteAll(permissions))) {
+      findings.push({
+        path, code: "workflow_write_all_permissions",
+        manualReviewRequired: true,
+        detail: "Workflow or job grants write-all permissions instead of enumerating the minimum required scopes."
+      });
+    }
+  }
+  return findings;
+}
+
 export function collectWorkflowFiles(
   onReadError,
   dir = ".github/workflows",
@@ -2457,6 +2518,19 @@ export function observeGithubNativeFindings(options = {}) {
         { evidencePath: check.path, manualReviewRequired: true });
     }
   }
+  const workflowSecurityExposure = inspectWorkflowSecurityExposure(workflowFiles);
+  for (const check of workflowSecurityExposure) {
+    if (check.unavailable) {
+      addFinding(findings, "high", "workflow_security_scan_unavailable",
+        check.path + ": " + check.detail,
+        { evidencePath: check.path, manualReviewRequired: true });
+    } else {
+      addFinding(findings, check.code === "workflow_run_write_permissions_requires_review" ||
+        check.code === "workflow_write_all_permissions" ? "high" : "medium",
+        check.code, check.path + ": " + check.detail,
+        { evidencePath: check.path, manualReviewRequired: true });
+    }
+  }
   const repairRunnerForWorkerGuard = existsSync("scripts/intelligence-github-native-repair-runner.mjs")
     ? readFileSync("scripts/intelligence-github-native-repair-runner.mjs", "utf8") : "";
   const workflowInventory = workflowFiles.map(({ path, source }) => {
@@ -2707,7 +2781,7 @@ export function observeGithubNativeFindings(options = {}) {
   };
   return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, scanUnsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length - syntaxValidationUnavailableFiles.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: scanUnsupportedSourceFiles.length, unsupportedSourceFileSamples: scanUnsupportedSourceFiles.slice(0, 20), syntaxValidationUnavailable: syntaxValidationUnavailableFiles.length, truncated: sourceScanTruncated }, dockerfileInventory: { filesDiscovered: dockerfiles.length, paths: dockerfiles.slice(0, 20), truncated: Math.max(0, dockerfiles.length - 20) }, repositoryYamlScan: { filesDiscovered: repositoryYamlFiles.length, filesChecked: repositoryYamlChecks.length, invalidFiles: repositoryYamlChecks.filter(item => !item.passed).length }, repositoryYamlChecks, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: sourceFiles.filter(isTestSourcePath).length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, workerScheduledD1Usage, workerTaskClaimD1Usage, workflowRouting, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: sourceFiles.filter(isTestSourcePath).length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, workflowSecurityExposure, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, workerScheduledD1Usage, workerTaskClaimD1Usage, workflowRouting, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
 /**
@@ -3614,7 +3688,7 @@ export function runGithubNativeIntelligenceTick(options = {}) {
     startedAt, finishedAt: new Date().toISOString(),
     independence: observed.independence, inventory: observed.inventory,
     diagnostics: {
-      scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
+      scanCompleteness: observed.scanCompleteness, sourceScan: observed.sourceScan, embeddedScriptScan: observed.embeddedScriptScan, externalHtmlScriptScan: observed.externalHtmlScriptScan, htmlMediaScan: observed.htmlMediaScan, htmlSemanticInventory: observed.htmlSemanticInventory, cssAssetScan: observed.cssAssetScan, syntaxChecks: observed.syntaxChecks, importScan: observed.importScan, importChecks: observed.importChecks, workflowInventory: observed.workflowInventory, workflowYamlChecks: observed.workflowYamlChecks, workflowSecurityExposure: observed.workflowSecurityExposure, jsonScan: observed.jsonScan, jsonChecks: observed.jsonChecks, operationalRisks: observed.operationalRisks, workflowChecks: observed.workflowChecks,
       isolationChecks: observed.isolationChecks, aiBudgetChecks: observed.aiBudgetChecks, queueIntegrity: observed.queueIntegrity, taskQueueIntegrity: observed.taskQueueIntegrity, recentMissionFailures: observed.recentMissionFailures,
       workerD1Inventory: observed.workerD1Inventory, workerScheduledD1Usage: observed.workerScheduledD1Usage, workerTaskClaimD1Usage: observed.workerTaskClaimD1Usage, workflowRouting: observed.workflowRouting, securityAudit: observed.securityAudit, sourceReadCache: observed.sourceReadCache,
       findingGroups: findingGroups(),
