@@ -35,9 +35,19 @@ function classifyCandidate(item) {
       return { lane: "deterministic_python_static_contract", requiresAI: false, executable: false,
         reason: "bounded_deterministic_python_static_contract_test_authoring_lane_available_no_ai_or_d1" };
     }
+    if (item.sourcePath.endsWith(".mjs") && item.sourceHasExports === false &&
+        item.deterministicStaticSourceContract === true) {
+      // The executor already has a deterministic static-source generator for
+      // non-exporting JavaScript modules. Route these test-only missions there
+      // so they do not consume Workers AI quota.
+      return {
+        lane: "deterministic_static_source_contract",
+        requiresAI: false,
+        executable: false,
+        reason: "bounded_deterministic_javascript_static_source_contract_test_authoring_lane_available_no_ai_or_d1"
+      };
+    }
     if (item.sourceHasExports === false) {
-      // The test-authoring generator has a separate static-contract mode for
-      // non-exporting modules: it reads source text but never imports or runs it.
       return {
         lane: "ai_assisted",
         requiresAI: true,
@@ -180,6 +190,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
       ...(isAllowedTestAuthoringSource(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
       ...(item.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
+      ...(item.deterministicStaticSourceContract === true ? { deterministicStaticSourceContract: true } : {}),
       lane: routing.lane,
       requiresAI: routing.requiresAI,
       executable: routing.executable,

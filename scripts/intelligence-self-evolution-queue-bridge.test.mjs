@@ -83,6 +83,7 @@ test("queues static source-contract tests for allowlisted modules without export
         id: "test_coverage_aaaaaaaaaaaa", priority: "medium", capability: "orchestration",
         sourcePath: "scripts/intelligence-css-create-file-validator.mjs",
         sourceHasExports: false,
+        deterministicStaticSourceContract: true,
         targetPath: "scripts/intelligence-css-create-file-validator.test.mjs",
         evidence: "CLI module has no paired test",
         objective: "Add focused static source-contract tests for the CLI module."
@@ -93,7 +94,9 @@ test("queues static source-contract tests for allowlisted modules without export
     assert.equal(result.target_path, "scripts/intelligence-css-create-file-validator.test.mjs");
     const name = readdirSync("intelligence/github-native/queue")[0];
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", name), "utf8"));
-    assert.equal(saved.ai_required, true);
+    assert.equal(saved.ai_required, false);
+    assert.equal(saved.d1_required, false);
+    assert.equal(saved.authoring_mode, "deterministic_no_ai_static_source_contract");
     assert.equal(saved.mode, "bounded_test_authoring");
     assert.equal(saved.scope.source_target_path, "scripts/intelligence-css-create-file-validator.mjs");
     assert.equal(saved.scope.test_target_path, "scripts/intelligence-css-create-file-validator.test.mjs");
@@ -511,7 +514,7 @@ test("queues static source-contract tests for protected non-exporting modules wi
     const result = enqueueNextSelfEvolutionTestMission({
       assessment: { mode: "read_only_self_evolution_assessment", backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/intelligence-agent.mjs", sourceHasExports: false,
+        sourcePath: "scripts/intelligence-agent.mjs", sourceHasExports: true,
         targetPath: "scripts/intelligence-agent.test.mjs",
         objective: "Add static source-contract tests without importing or executing the protected source module."
       }] },

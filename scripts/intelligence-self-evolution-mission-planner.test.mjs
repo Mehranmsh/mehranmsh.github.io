@@ -121,12 +121,13 @@ test("planner permits test-only authoring for protected sources that are safe to
   const plan = planNextSelfEvolutionMission([
     {
       id: "test_coverage_aaaaaaaaaaaa",
-      priority: "medium",
+      priority: "high",
       evidence: "protected agent source has no paired test",
       objective: "Review agent tests.",
       sourcePath: "scripts/intelligence-agent.mjs",
       targetPath: "scripts/intelligence-agent.test.mjs",
-      sourceHasExports: false
+      sourceHasExports: false,
+      deterministicStaticSourceContract: true
     },
     {
       id: "test_coverage_bbbbbbbbbbbb",
@@ -139,22 +140,23 @@ test("planner permits test-only authoring for protected sources that are safe to
     }
   ]);
   assert.equal(plan.selected.backlogId, "test_coverage_aaaaaaaaaaaa");
-  assert.equal(plan.selected.lane, "ai_assisted");
+  assert.equal(plan.selected.lane, "deterministic_static_source_contract");
+  assert.equal(plan.selected.requiresAI, false);
   assert.equal(plan.selected.sourcePath, "scripts/intelligence-agent.mjs");
   assert.equal(plan.selected.targetPath, "scripts/intelligence-agent.test.mjs");
   assert.equal(plan.selected.executable, false);
-  assert.match(plan.selected.reason, /static_source_contract_test_authoring_lane/);
+  assert.match(plan.selected.reason, /no_ai_or_d1/);
 });
 
 
 test("non-exporting modules use static source-contract tests without importing or executing the module", () => {
   const plan = planNextSelfEvolutionMission([
-    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "CLI entrypoint has no exports", objective: "Add static source-contract tests.", sourcePath: "scripts/intelligence-agent.mjs", targetPath: "scripts/intelligence-agent.test.mjs", sourceHasExports: false }
+    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "CLI entrypoint has no exports", objective: "Add static source-contract tests.", sourcePath: "scripts/intelligence-agent.mjs", targetPath: "scripts/intelligence-agent.test.mjs", sourceHasExports: false, deterministicStaticSourceContract: true }
   ]);
-  assert.equal(plan.selected.lane, "ai_assisted");
-  assert.equal(plan.selected.requiresAI, true);
+  assert.equal(plan.selected.lane, "deterministic_static_source_contract");
+  assert.equal(plan.selected.requiresAI, false);
   assert.equal(plan.selected.executable, false);
-  assert.match(plan.selected.reason, /static_source_contract_test_authoring_lane/);
+  assert.match(plan.selected.reason, /no_ai_or_d1/);
 });
 
 test("test-authoring candidates with missing export metadata remain manual review", () => {

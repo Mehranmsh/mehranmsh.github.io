@@ -51,7 +51,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
     assert.ok(report.capabilities.orchestration >= 1);
     assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
     assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.test.mjs" && item.sourceHasExports === true));
-    assert.ok(report.backlog.some(item => item.sourcePath === "scripts/intelligence-agent.mjs" && item.sourceHasExports === false));
+    assert.ok(report.backlog.some(item => item.sourcePath === "scripts/intelligence-agent.mjs" && item.sourceHasExports === false && item.deterministicStaticSourceContract === true));
     assert.equal(report.backlog.some(item => item.sourcePath === "scripts/intelligence-covered.mjs"), false);
     assert.equal(report.backlog.some(item => item.sourcePath === "scripts/example-module.py"), false);
     assert.equal(report.backlog.some(item => item.sourcePath.startsWith("scripts/test-")), false);
