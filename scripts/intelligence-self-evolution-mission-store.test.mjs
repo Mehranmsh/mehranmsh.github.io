@@ -262,6 +262,73 @@ test("supersedes a queued mission when its backlog item is replanned for a new b
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+
+test("preserves all nonterminal missions when compacting a full mission history", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-preserve-active-"));
+  try {
+    const path = join(root, "missions.json");
+    const activeStatuses = ["awaiting_ai_quota", "awaiting_execution", "manual_review", "queued"];
+    const active = activeStatuses.map((status, index) => ({
+      id: "active-" + index, backlogId: "pending-" + index, baseSha: "a".repeat(40), status
+    }));
+    const terminal = Array.from({ length: 246 }, (_, index) => ({
+      id: "history-" + index, backlogId: "history-backlog-" + index,
+      baseSha: "a".repeat(40), status: ["completed", "failed", "superseded"][index % 3]
+    }));
+    writeFileSync(path, JSON.stringify({ schemaVersion: 1, missions: [...active, ...terminal] }, null, 2) + "\n");
+    const result = recordSelfEvolutionMissionPlan({
+      assessment: fixture("ai_assisted", "evolution-5555555555555555"),
+      statePath: path
+    });
+    const saved = readSelfEvolutionMissionState(path);
+    assert.equal(result.recorded, true);
+    assert.equal(saved.missions.length, 250);
+    for (const item of active) {
+      assert.ok(saved.missions.some(mission => mission.id === item.id && mission.status === item.status),
+        "nonterminal mission must survive history compaction: " + item.status);
+    }
+    assert.ok(saved.missions.some(mission => mission.id === "evolution-5555555555555555"));
+    assert.equal(saved.missions.some(mission => mission.id === "history-0"), false,
+      "oldest terminal history should be compacted before active work");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("rejects a new mission rather than evicting work when all history slots are active", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-active-cap-"));
+  try {
+    const path = join(root, "missions.json");
+    const active = Array.from({ length: 250 }, (_, index) => ({
+      id: "active-" + index, backlogId: "pending-" + index,
+      baseSha: "a".repeat(40), status: "awaiting_execution"
+    }));
+    writeFileSync(path, JSON.stringify({ schemaVersion: 1, missions: active }, null, 2) + "\n");
+    assert.throws(() => recordSelfEvolutionMissionPlan({
+      assessment: fixture("ai_assisted", "evolution-6666666666666666"),
+      statePath: path
+    }), /active_mission_limit_exceeded/);
+    assert.equal(readSelfEvolutionMissionState(path).missions.length, 250);
+    assert.equal(readSelfEvolutionMissionState(path).missions[0].id, "active-0");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("supersedes an awaiting-execution mission when its backlog item is replanned for a new base SHA", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-execution-supersede-"));
+  try {
+    const path = join(root, "missions.json");
+    recordSelfEvolutionMissionPlan({ assessment: fixture("ai_assisted", "evolution-7777777777777777"), statePath: path });
+    const state = readSelfEvolutionMissionState(path);
+    state.missions[0].status = "awaiting_execution";
+    writeFileSync(path, JSON.stringify(state, null, 2) + "\n");
+    const next = fixture("ai_assisted", "evolution-8888888888888888");
+    next.missionPlan.selected.baseSha = "c".repeat(40);
+    recordSelfEvolutionMissionPlan({ assessment: next, statePath: path, recordedAt: "2026-12-12T03:00:00.000Z" });
+    const missions = readSelfEvolutionMissionState(path).missions;
+    assert.equal(missions[0].status, "superseded");
+    assert.equal(missions[0].supersededAt, "2026-12-12T03:00:00.000Z");
+    assert.equal(missions[1].status, "awaiting_ai_quota");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("cleans its unique atomic temporary directory after persisting a mission", () => {
   const root = mkdtempSync(join(tmpdir(), "evolution-store-temp-"));
   try {
