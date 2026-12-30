@@ -1207,7 +1207,7 @@ export function checkTypeScriptSourceBatch(sources = [], {
     if (!batch.length) return;
     try {
       const output = execFileSync("docker", [
-        "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+        "run", "--rm", "-i", "--network", "none", "--read-only", "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges", "--pids-limit", "32", "--memory", "512m",
         "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=16m",
         image, "node", "--input-type=module", "-e", parser
