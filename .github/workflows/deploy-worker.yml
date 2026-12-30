@@ -1,32 +1,8 @@
 name: Deploy Cloudflare Worker
 
 on:
-  # Automatically deploy only merged main revisions that change the configured
-  # Worker runtime paths. The production environment and Cloudflare credentials
-  # remain the deployment boundary; arbitrary PRs and non-runtime paths do not deploy.
-  # Owner-approved deployment: publish bounded owner-only mission-generator blocker diagnostics.
-  # This comment-only revision deploys the already-tested Worker source merged in PR #413.
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/deploy-worker.yml"
-      - "worker.js"
-      # Worker statically imports the intelligence runtime modules below; keep all of them deploy-triggering.
-      - "scripts/intelligence-*.mjs"
-      # Test-only modules do not change the Worker bundle.
-      - "!scripts/intelligence-*.test.mjs"
-      - "!scripts/intelligence-*.spec.mjs"
-      - "scripts/intelligence-patch-generation.mjs"
-      - "scripts/intelligence-patch-generation-service.mjs"
-      - "scripts/intelligence-repair-routing.mjs"
-      - "scripts/intelligence-ai-budget-policy.mjs"
-      - "scripts/intelligence-safe-provider-diagnostics.mjs"
-      - "scripts/intelligence-d1-readonly-diagnostic.mjs"
-      - "scripts/intelligence-d1-retry.mjs"
-      - "scripts/intelligence-task-next-error-classifier.mjs"
-      - "scripts/intelligence-scheduler-diagnostics.mjs"
-      - "scripts/intelligence-self-improvement.mjs"
-      - "wrangler.jsonc"
+  # Production deployment is intentionally manual while diagnosis and repair
+  # expansion is under development. Never deploy from a main-branch push.
   workflow_dispatch:
 
 concurrency:
