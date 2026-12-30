@@ -2,7 +2,6 @@ import { isAllowedInspectionPath, isTestSourcePath } from "./intelligence-patch-
 
 const SHA40 = /^[a-f0-9]{40}$/;
 const SHA64 = /^[a-f0-9]{64}$/;
-const TEST_PATH = /^(?:scripts\/.+\.test\.(?:mjs|js|cjs|ts)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py|ai-singer\/tests\/test_[A-Za-z0-9_]+\.py)$/;
 const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "d1_internal_error", "d1_json1_unsupported", "d1_schema_mismatch", "d1_quota_exceeded", "d1_binding_missing", "d1_query_timeout", "d1_transaction_conflict", "environment_network", "environment_dns", "environment_tls", "environment_proxy", "environment_rate_limit", "environment_quota", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "dependency_integrity", "configuration", "migration", "data_integrity", "serialization", "concurrency_conflict", "race_condition", "cache_consistency", "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "database", "process_crash", "validation_failure", "test_discovery", "test_framework", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
 
 async function sha256(value) {
@@ -13,9 +12,10 @@ async function sha256(value) {
 function fail(code) { return { ok: false, code }; }
 
 export function isSupportedGithubNativeRootCauseTestPath(value) {
-  return typeof value === "string" && TEST_PATH.test(value);
+  return typeof value === "string" &&
+    isAllowedInspectionPath(value) && isTestSourcePath(value) &&
+    /\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|py)$/i.test(value);
 }
-
 export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
   type: "object",
   additionalProperties: false,
@@ -50,7 +50,7 @@ function validateBody(body) {
       !SHA40.test(String(body.baseSha || "")) ||
       !SHA64.test(String(body.requestId || "")) ||
       !["repository_tests_failed", "isolated_repair_tests_failed", "unclassified_test_failure"].includes(body.failureCode) ||
-      !TEST_PATH.test(String(body.testTargetPath || "")) ||
+      !isSupportedGithubNativeRootCauseTestPath(body.testTargetPath) ||
       (body.sourceTargetPath !== undefined && (typeof body.sourceTargetPath !== "string" || body.sourceTargetPath === body.testTargetPath || isTestSourcePath(body.sourceTargetPath) || !isAllowedInspectionPath(body.sourceTargetPath))) ||
       !SHA64.test(String(body.testSourceSha256 || "")) ||
       !FAILURE_CLASSES.has(body.failureClass) ||
@@ -172,7 +172,7 @@ export async function analyzeGithubNativeRootCause({ body, runAI } = {}) {
     fileMap.set(file.path, file);
   }
   const testFile = fileMap.get(body.testTargetPath);
-  if (!testFile || !TEST_PATH.test(testFile.path)) return fail("exact_test_evidence_missing");
+  if (!testFile || !isSupportedGithubNativeRootCauseTestPath(testFile.path)) return fail("exact_test_evidence_missing");
   const prompt = [
     "Perform a cross-file root-cause analysis of a test failure reproduced on one immutable repository SHA.",
     "Classify the cause as source_defect, test_defect, environmental, or inconclusive.",
