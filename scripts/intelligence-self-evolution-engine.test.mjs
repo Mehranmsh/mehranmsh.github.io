@@ -31,7 +31,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       writeFileSync(absolute, path.endsWith(".yml")
         ? 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "47 * * * *" : "20 * * * *") + '"\n'
         : path.endsWith("aggregate-contract.test.mjs")
-          ? 'import { covered } from "./intelligence-covered.mjs";\n'
+          ? 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { covered } from "./intelligence-covered.mjs";\ntest("covers imported module", () => assert.ok(covered));\n'
           : path.endsWith("intelligence-agent.mjs")
             ? "async function main() {}\nmain();\n"
             : "export const ready = true;\n");
@@ -66,7 +66,7 @@ test("self-evolution assessment scans ai-singer and engine and plans paired test
     writeFileSync(join(root, "ai-singer/voice-model.py"), "def transcribe(audio):\n    return audio\n");
     writeFileSync(join(root, "engine/audio-core.py"), "def mix(samples):\n    return samples\n");
     writeFileSync(join(root, "ai-singer/covered.py"), "def ready():\n    return True\n");
-    writeFileSync(join(root, "ai-singer/test_covered.py"), "from .covered import ready\n");
+    writeFileSync(join(root, "ai-singer/test_covered.py"), "from .covered import ready\ndef test_covered():\n    assert ready() is True\n");
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.ok(report.summary.sourceFiles >= 3);
     assert.ok(report.backlog.some(item => item.sourcePath === "ai-singer/voice-model.py" && item.targetPath === "ai-singer/test_voice_model.py"));
@@ -87,6 +87,44 @@ test("self-evolution assessment reports missing schedules and required component
     assert.ok(report.backlog.some(item => item.id === "hourly_repair_schedule"));
     assert.equal(report.missionPlan.status, "planned_not_executed");
     assert.equal(report.missionPlan.selected.executable, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("empty and import-only test files do not count as substantive coverage", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-empty-tests-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    for (const path of [
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      "scripts/empty-paired.mjs",
+      "scripts/import-only-covered.mjs",
+      "scripts/valid-covered.mjs",
+      "scripts/empty-paired.test.mjs",
+      "scripts/import-only-aggregate.test.mjs",
+      "scripts/valid-covered.test.mjs",
+      ".github/workflows/intelligence-github-native-pr-verifier.yml",
+      ".github/workflows/intelligence-github-native-bounded-repair.yml",
+      ".github/workflows/intelligence-github-native.yml"
+    ]) {
+      const absolute = join(root, path);
+      mkdirSync(join(absolute, ".."), { recursive: true });
+      let content = "export const ready = true;\\n";
+      if (path.endsWith(".yml")) content = 'on:\\n  schedule:\\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "47 * * * *" : "20 * * * *") + '"\\n';
+      if (path.endsWith("empty-paired.test.mjs")) content = "";
+      if (path.endsWith("import-only-aggregate.test.mjs")) content = 'import { ready } from "./import-only-covered.mjs";\\n';
+      if (path.endsWith("valid-covered.test.mjs")) content = 'import test from "node:test";\\nimport assert from "node:assert/strict";\\nimport { ready } from "./valid-covered.mjs";\\ntest("checks ready", () => assert.equal(ready, true));\\n';
+      writeFileSync(absolute, content);
+    }
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    const uncovered = new Set(report.backlog.map(item => item.sourcePath));
+    assert.ok(uncovered.has("scripts/empty-paired.mjs"));
+    assert.ok(uncovered.has("scripts/import-only-covered.mjs"));
+    assert.equal(uncovered.has("scripts/valid-covered.mjs"), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
