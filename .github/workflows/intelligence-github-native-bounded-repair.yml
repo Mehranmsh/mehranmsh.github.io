@@ -304,6 +304,10 @@ jobs:
           }
           NODE
 
+      - name: Validate discovered Dockerfiles with BuildKit without running build steps
+        id: validate_dockerfiles
+        run: node scripts/intelligence-dockerfile-buildkit-validation.mjs
+
       - name: Drain all eligible repair missions and open verified PRs
         env:
           GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
