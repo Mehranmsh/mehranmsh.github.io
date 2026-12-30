@@ -399,9 +399,7 @@ test("TypeScript syntax fails closed when the isolated parser image is unavailab
   assert.equal(checks[0].detail, "typescript_syntax_validator_image_missing");
 });
 
-test("TypeScript and JSX syntax is parsed in the isolated repair image when available", {
-  skip: !process.env.MEHRAN_REPAIR_DOCKER_IMAGE
-}, () => {
+test("TypeScript and JSX syntax is parsed in the isolated repair image when available", () => {
   const sources = new Map([
     ["fixture-valid.ts", "export const answer: number = 42;"],
     ["fixture-valid.tsx", "const App = () => <div />;"],
@@ -409,6 +407,13 @@ test("TypeScript and JSX syntax is parsed in the isolated repair image when avai
     ["fixture-invalid.tsx", "const Broken: = ;"]
   ]);
   const checks = checkRepositorySourceSyntax([...sources.keys()], path => sources.get(path));
+  if (!process.env.MEHRAN_REPAIR_DOCKER_IMAGE) {
+    assert.equal(checks.length, 4);
+    assert.ok(checks.every(item =>
+      item.passed === false && item.detail === "typescript_syntax_validator_image_missing"
+    ), JSON.stringify(checks));
+    return;
+  }
   assert.deepEqual(checks.map(item => [item.language, item.passed]), [
     ["typescript", true], ["tsx", true], ["jsx", true], ["tsx", false]
   ], JSON.stringify(checks));
