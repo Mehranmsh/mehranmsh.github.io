@@ -15,6 +15,7 @@ import {
   inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
   checkRepositorySourceSyntax,
+  checkTypeScriptSourceBatch,
   collectWorkflowFiles,
   inspectPythonRelativeImports,
   inspectJavaScriptRelativeImports,
@@ -363,6 +364,13 @@ test("repository source syntax is parsed in bounded JavaScript, Python, and Type
   assert.match(checks.find(item => item.path === "pkg/broken.py").detail, /invalid syntax/);
   assert.equal(readErrors.length, 1);
   assert.equal(readErrors[0].operation, "read_source_syntax");
+});
+
+test("TypeScript syntax fails closed when the isolated parser image is unavailable", () => {
+  const checks = checkTypeScriptSourceBatch([{ path: "missing.ts", source: "const x: number = 1;" }], { image: "" });
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].passed, false);
+  assert.equal(checks[0].detail, "typescript_syntax_validator_image_missing");
 });
 
 test("TypeScript and JSX syntax is parsed in the isolated repair image when available", {
