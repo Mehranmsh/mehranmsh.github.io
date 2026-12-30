@@ -1394,3 +1394,16 @@ test("root-cause candidate verification tasks can be selected by action and exac
   }), null);
   assert.equal(findNextQueuedGithubNativeTask({ actionType: "untrusted_action", baseSha: sha }), null);
 }));
+
+
+test("bounded workflow drains one exact-SHA root-cause candidate verification before repair execution", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native-bounded-repair.yml", import.meta.url), "utf8");
+  const verify = workflow.indexOf("Execute one queued root-cause candidate verification");
+  const repair = workflow.indexOf("Drain all eligible repair missions and open verified PRs");
+  assert.ok(verify >= 0 && repair > verify);
+  const step = workflow.slice(verify, repair);
+  assert.match(step, /findNextQueuedGithubNativeTask/);
+  assert.match(step, /actionType: "verify_root_cause_candidate"/);
+  assert.match(step, /baseSha: String\(process\.env\.GITHUB_SHA/);
+  assert.match(step, /runOneGithubNativeTask\(\{ taskId: task\.id \}\)/);
+});
