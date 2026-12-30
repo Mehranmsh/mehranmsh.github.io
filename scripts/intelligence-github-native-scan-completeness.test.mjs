@@ -386,7 +386,7 @@ test("TypeScript and JSX syntax is parsed in the isolated repair image when avai
   const checks = checkRepositorySourceSyntax([...sources.keys()], path => sources.get(path));
   assert.deepEqual(checks.map(item => [item.language, item.passed]), [
     ["typescript", true], ["tsx", true], ["jsx", true], ["tsx", false]
-  ]);
+  ], JSON.stringify(checks));
   assert.match(checks[3].detail, /:/);
 });
 
