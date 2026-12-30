@@ -32,6 +32,25 @@ function diagnosticTargetCode(item) {
     ? failureCode : code;
 }
 
+function buildDiagnosticReferenceEvidence(referenceFinding) {
+  return referenceFinding ? {
+    ...(typeof referenceFinding.referencedTargetPath === "string" ? { referencedTargetPath: referenceFinding.referencedTargetPath } : {}),
+    ...(typeof referenceFinding.referenceSource === "string" ? { referenceSource: referenceFinding.referenceSource } : {}),
+    ...(referenceFinding.referenceKind === "import" || referenceFinding.referenceKind === "url" ? { referenceKind: referenceFinding.referenceKind } : {}),
+    ...(typeof referenceFinding.referenceTag === "string" ? { referenceTag: referenceFinding.referenceTag } : {}),
+    ...(typeof referenceFinding.referenceAttribute === "string" ? { referenceAttribute: referenceFinding.referenceAttribute } : {}),
+    ...(Number.isSafeInteger(referenceFinding.referenceIndex) ? { referenceIndex: referenceFinding.referenceIndex } : {}),
+    ...(Number.isSafeInteger(referenceFinding.inlineStyleIndex) ? { inlineStyleIndex: referenceFinding.inlineStyleIndex } : {}),
+    ...(Number.isSafeInteger(referenceFinding.inlineScriptIndex) ? { inlineScriptIndex: referenceFinding.inlineScriptIndex } : {}),
+    ...(typeof referenceFinding.inlineScriptSha256 === "string" ? { inlineScriptSha256: referenceFinding.inlineScriptSha256 } : {}),
+    ...(typeof referenceFinding.scriptModule === "boolean" ? { scriptModule: referenceFinding.scriptModule } : {}),
+    ...(Number.isSafeInteger(referenceFinding.controlIndex) ? { controlIndex: referenceFinding.controlIndex } : {}),
+    ...(typeof referenceFinding.controlTag === "string" ? { controlTag: referenceFinding.controlTag } : {}),
+    ...(referenceFinding.controlId === null || typeof referenceFinding.controlId === "string" ? { controlId: referenceFinding.controlId } : {}),
+    ...(typeof referenceFinding.controlSourceSha256 === "string" ? { controlSourceSha256: referenceFinding.controlSourceSha256 } : {})
+  } : {};
+}
+
 /**
  * Replays a completed idempotent triage task through the workflow's existing
  * generic-result recovery slot. The persisted task remains completed; only
@@ -453,9 +472,9 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
         exactTargets.slice(index * MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE,
           index * MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE + MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE))
     : [];
-  const selectedGenericBatchIndex = genericAiBatches.length
-    ? Number(BigInt(runId) % BigInt(genericAiBatches.length)) : 0;
-  const selectedGenericBatch = genericAiBatches[selectedGenericBatchIndex] || [];
+  // Batch progression is driven by durable task status, not a run-ID modulus.
+  const selectedGenericBatchIndex = 0;
+  const selectedGenericBatch = genericAiBatches[0] || [];
   const targetPath = exactCode
     ? (selectedGenericBatch.length ? selectedGenericBatch[0] : selectedExactTarget)
     : undefined;
@@ -467,22 +486,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const referenceFinding = selectedHtmlControlFinding ? selectedControlFinding : (candidate.findingTargets || []).find(item =>
     diagnosticTargetCode(item) === exactCode && item?.targetPath === targetPath
   );
-  const referenceEvidence = referenceFinding ? {
-    ...(typeof referenceFinding.referencedTargetPath === "string" ? { referencedTargetPath: referenceFinding.referencedTargetPath } : {}),
-    ...(typeof referenceFinding.referenceSource === "string" ? { referenceSource: referenceFinding.referenceSource } : {}),
-    ...(referenceFinding.referenceKind === "import" || referenceFinding.referenceKind === "url" ? { referenceKind: referenceFinding.referenceKind } : {}),
-    ...(typeof referenceFinding.referenceTag === "string" ? { referenceTag: referenceFinding.referenceTag } : {}),
-    ...(typeof referenceFinding.referenceAttribute === "string" ? { referenceAttribute: referenceFinding.referenceAttribute } : {}),
-    ...(Number.isSafeInteger(referenceFinding.referenceIndex) ? { referenceIndex: referenceFinding.referenceIndex } : {}),
-    ...(Number.isSafeInteger(referenceFinding.inlineStyleIndex) ? { inlineStyleIndex: referenceFinding.inlineStyleIndex } : {}),
-    ...(Number.isSafeInteger(referenceFinding.inlineScriptIndex) ? { inlineScriptIndex: referenceFinding.inlineScriptIndex } : {}),
-    ...(typeof referenceFinding.inlineScriptSha256 === "string" ? { inlineScriptSha256: referenceFinding.inlineScriptSha256 } : {}),
-    ...(typeof referenceFinding.scriptModule === "boolean" ? { scriptModule: referenceFinding.scriptModule } : {}),
-    ...(Number.isSafeInteger(referenceFinding.controlIndex) ? { controlIndex: referenceFinding.controlIndex } : {}),
-    ...(typeof referenceFinding.controlTag === "string" ? { controlTag: referenceFinding.controlTag } : {}),
-    ...(referenceFinding.controlId === null || typeof referenceFinding.controlId === "string" ? { controlId: referenceFinding.controlId } : {}),
-    ...(typeof referenceFinding.controlSourceSha256 === "string" ? { controlSourceSha256: referenceFinding.controlSourceSha256 } : {})
-  } : {};
+  const referenceEvidence = buildDiagnosticReferenceEvidence(referenceFinding);
   // Exact repair verifiers accept one finding code only. A clustered group may
   // contain unrelated codes, so preserve only the selected, path-scoped code.
   // Failure-lane metadata belongs only to test-authoring inspection tasks.
@@ -520,56 +524,80 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     ...referenceEvidence,
     digest: createHash("sha256").update(JSON.stringify({ baseSha, rootCauseKey: candidate.rootCauseKey, findingCodes: provenanceFindingCodes, ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}), paths, ...(targetPath ? { targetPath } : {}), ...(paths.length > 1 ? { targetPaths: paths } : {}), ...(testTargetPath ? { testTargetPath } : {}), ...(sourceTargetPath ? { sourceTargetPath } : {}), ...(missingSpecifier ? { missingSpecifier } : {}), ...referenceEvidence })).digest("hex")
   };
-  // The workflow executor intentionally claims one task per run. Enqueue
-  // only one deterministic batch for this run; round-robin by the unique
-  // GitHub run ID so batches progress without building an unbounded backlog.
-  const selectedBatchIndex = deterministicBatches.length
-    ? Number(BigInt(runId) % BigInt(deterministicBatches.length))
-    : 0;
+  // One batch is selected per workflow run. Stable content identities make
+  // completed batches skippable across different GitHub run IDs and retries.
   const taskBatches = deterministicBatches.length
-    ? [deterministicBatches[selectedBatchIndex]]
-    : [paths];
+    ? deterministicBatches
+    : genericAiBatches.length ? genericAiBatches : [paths];
   const results = [];
+  const failedBatchIds = [];
+  let selectedBatchIndex = 0;
+  let completedFallback = null;
   for (let index = 0; index < taskBatches.length; index += 1) {
     const batch = taskBatches[index];
     const batchTargetPath = exactCode ? batch[0] : targetPath;
-    const batchProvenance = {
-      ...provenance,
-      ...(exactCode ? { targetPath: batchTargetPath } : {}),
-      ...(batch.length > 1 ? { targetPaths: batch } : { targetPaths: undefined }),
-      digest: createHash("sha256").update(JSON.stringify({
-        baseSha, rootCauseKey: candidate.rootCauseKey,
-        findingCodes: provenanceFindingCodes,
-        ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}),
-        paths: batch,
-        ...(batchTargetPath ? { targetPath: batchTargetPath } : {}),
-        ...(batch.length > 1 ? { targetPaths: batch } : {}),
-        ...(testTargetPath ? { testTargetPath } : {}),
-        ...(sourceTargetPath ? { sourceTargetPath } : {}),
-        ...(missingSpecifier ? { missingSpecifier } : {}),
-        ...referenceEvidence
-      })).digest("hex")
+    const batchReferenceFinding = selectedHtmlControlFinding
+      ? selectedControlFinding
+      : (candidate.findingTargets || []).find(item =>
+          diagnosticTargetCode(item) === exactCode && item?.targetPath === batchTargetPath);
+    const batchReferenceEvidence = buildDiagnosticReferenceEvidence(batchReferenceFinding);
+    const batchMissingSpecifier = importFindings.find(item =>
+      diagnosticTargetCode(item) === exactCode && item.targetPath === batchTargetPath)?.missingSpecifier;
+    const batchDigestInput = {
+      baseSha,
+      rootCauseKey: candidate.rootCauseKey,
+      findingCodes: provenanceFindingCodes,
+      ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}),
+      paths: batch,
+      ...(batchTargetPath ? { targetPath: batchTargetPath } : {}),
+      ...(testTargetPath ? { testTargetPath } : {}),
+      ...(sourceTargetPath ? { sourceTargetPath } : {}),
+      ...(batchMissingSpecifier ? { missingSpecifier: batchMissingSpecifier } : {}),
+      ...batchReferenceEvidence
     };
-    if (batch.length > 1) batchProvenance.targetPaths = batch;
-    else delete batchProvenance.targetPaths;
-    const runAttempt = /^[1-9][0-9]{0,5}$/.test(String(process.env.GITHUB_RUN_ATTEMPT || "1"))
-    ? String(process.env.GITHUB_RUN_ATTEMPT || "1") : "1";
-    const taskIdentity = "diag-" + runId + "-a" + runAttempt;
+    const batchIdentity = createHash("sha256")
+      .update(JSON.stringify(batchDigestInput)).digest("hex");
+    const batchProvenance = {
+      rootCauseKey: candidate.rootCauseKey,
+      findingCodes: provenanceFindingCodes,
+      ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}),
+      severity: exactCode && batchReferenceFinding?.severity
+        ? batchReferenceFinding.severity : candidate.maxSeverity,
+      ...(batchTargetPath ? { targetPath: batchTargetPath } : {}),
+      ...(batch.length > 1 ? { targetPaths: batch } : {}),
+      ...(testTargetPath ? { testTargetPath } : {}),
+      ...(sourceTargetPath ? { sourceTargetPath } : {}),
+      ...(batchMissingSpecifier ? { missingSpecifier: batchMissingSpecifier } : {}),
+      ...batchReferenceEvidence,
+      digest: batchIdentity,
+      batchId: batchIdentity
+    };
     const task = createGithubNativeTask({
-      id: taskIdentity,
-      idempotency_key: "diagnostic-inspection:" + runId + ":attempt:" + runAttempt,
-      title: deterministicBatches.length
-        ? "Inspect deterministic repair batch " + (selectedBatchIndex + 1) + " of " + deterministicBatches.length
-        : (genericAiBatches.length > 1
-            ? "Inspect generic repair batch " + (selectedGenericBatchIndex + 1) + " of " + genericAiBatches.length
-            : (batch.length > 1 ? "Inspect a bounded batch of matching deterministic findings" : "Inspect one diagnosed repository finding")),
+      id: "diag-" + batchIdentity.slice(0, 48),
+      idempotency_key: "diagnostic-inspection:" + batchIdentity,
+      title: "Inspect diagnostic batch " + batchIdentity.slice(0, 12),
       objective: "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
       action_type: "diagnostic_finding_inspection",
       payload: { paths: batch, diagnostic: batchProvenance },
       base_sha: baseSha,
       max_attempts: 2
     });
-    results.push(enqueueGithubNativeTask(task));
+    const result = enqueueGithubNativeTask(task);
+    if (result.status === "completed") {
+      completedFallback = { result, index };
+      continue;
+    }
+    if (result.status === "failed") {
+      failedBatchIds.push(task.id);
+      continue;
+    }
+    results.push(result);
+    selectedBatchIndex = index;
+    break;
+  }
+  if (!results.length && completedFallback) {
+    results.push(completedFallback.result);
+    selectedBatchIndex = completedFallback.index;
   }
   return {
     operational_risks_considered: operationalRisks.length,
@@ -577,15 +605,17 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
     operational_risk_task_ids: riskResults.map(result => result.taskId),
     operational_risk_statuses: riskResults.map(result => result.status),
     queued: results.some(result => result.created) || riskResults.some(result => result.created),
-    duplicate: results.every(result => result.duplicate),
+    duplicate: results.length > 0 && results.every(result => result.duplicate),
     task_ids: results.map(result => result.taskId),
     statuses: results.map(result => result.status),
     queued_batches: results.filter(result => result.created).length,
-    total_batches: deterministicBatches.length || genericAiBatches.length || 1,
-    selected_batch: deterministicBatches.length ? selectedBatchIndex + 1 :
-      (genericAiBatches.length ? selectedGenericBatchIndex + 1 : 1),
+    total_batches: taskBatches.length,
+    selected_batch: results.length ? selectedBatchIndex + 1 : null,
+    failed_batches: failedBatchIds.length,
+    failed_batch_ids: failedBatchIds,
+    ...(results.length ? {} : { reason: "all_diagnostic_batches_terminal" }),
     base_sha: baseSha, root_cause: provenance.rootCauseKey,
-    inspected_paths: taskBatches.reduce((total, batch) => total + batch.length, 0),
+    inspected_paths: results.length ? taskBatches[selectedBatchIndex].length : 0,
     repair_failure_triage_queued: repairFailureTriages.some(result => result.created),
     repair_failure_triage_duplicate: repairFailureTriages.length > 0 && repairFailureTriages.every(result => result.duplicate),
     repair_failure_triage_task_id: repairFailureTriage?.taskId || null,
