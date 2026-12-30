@@ -93,7 +93,9 @@ test("queues static source-contract tests for allowlisted modules without export
     assert.equal(result.target_path, "scripts/intelligence-css-create-file-validator.test.mjs");
     const name = readdirSync("intelligence/github-native/queue")[0];
     const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", name), "utf8"));
-    assert.equal(saved.ai_required, true);
+    assert.equal(saved.ai_required, false);
+    assert.equal(saved.d1_required, false);
+    assert.equal(saved.authoring_mode, "deterministic_no_ai_static_source_contract");
     assert.equal(saved.mode, "bounded_test_authoring");
     assert.equal(saved.scope.source_target_path, "scripts/intelligence-css-create-file-validator.mjs");
     assert.equal(saved.scope.test_target_path, "scripts/intelligence-css-create-file-validator.test.mjs");
