@@ -167,6 +167,7 @@ jobs:
           cat "$RUNNER_TEMP/github-native-diagnostic-bridge.json" >> "$GITHUB_STEP_SUMMARY"
           TASK_METADATA="$(node --input-type=module - "$RUNNER_TEMP/github-native-diagnostic-bridge.json" <<'NODE'
           import { readFileSync } from "node:fs";
+          import { findNextQueuedGithubNativeTask } from "./scripts/intelligence-github-native-task-queue.mjs";
           const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
           const genericId = result.task_ids?.[0];
           const genericStatus = result.statuses?.[0];
@@ -178,21 +179,30 @@ jobs:
           const riskStatuses = result.operational_risk_statuses || [];
           const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
           const leasedRiskIndex = riskStatuses.findIndex(status => status === "leased");
-          const completedRiskIndex = riskStatuses.findIndex(status => status === "completed");
-          const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex
-            : leasedRiskIndex >= 0 ? leasedRiskIndex : completedRiskIndex;
+          const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex : leasedRiskIndex;
           const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
           const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
           // Exact failed-test reproduction takes priority so read-only risk
           // inspections cannot consume the one task execution slot and starve triage.
           const genericPending = typeof genericId === "string" &&
             ["queued", "leased", "completed"].includes(genericStatus);
-          const useRiskTask = !triagePending && !genericPending && (
-            queuedRiskIndex >= 0 || leasedRiskIndex >= 0 ||
-            (typeof genericId !== "string" && completedRiskIndex >= 0)
-          );
-          const id = triagePending ? triageId : useRiskTask ? riskId : genericId;
-          const status = triagePending ? triageStatus : useRiskTask ? riskStatus : genericStatus;
+          const useRiskTask = !triagePending && !genericPending &&
+            (queuedRiskIndex >= 0 || leasedRiskIndex >= 0);
+          // If this run has no new diagnostic or risk task, drain one remaining
+          // supported queue action instead of repeatedly dispatching an idle run.
+          const fallbackActionTypes = [
+            "repository_quality_check", "source_security_audit", "inspect_repository",
+            "run_repository_tests", "diagnostic_finding_inspection"
+          ];
+          const fallbackTask = !triagePending && !genericPending && !useRiskTask &&
+            typeof genericId !== "string"
+            ? fallbackActionTypes.map(actionType => findNextQueuedGithubNativeTask({
+                actionType, baseSha: process.env.GITHUB_SHA
+              })).find(Boolean)
+            : null;
+          const id = triagePending ? triageId : useRiskTask ? riskId : genericId || fallbackTask?.id;
+          const status = triagePending ? triageStatus : useRiskTask ? riskStatus
+            : typeof genericId === "string" ? genericStatus : fallbackTask?.status;
           if (typeof id === "string" && ["queued", "leased", "completed"].includes(status)) {
             process.stdout.write(JSON.stringify({ id, status }));
           }
@@ -310,6 +320,7 @@ jobs:
         run: node scripts/intelligence-dockerfile-buildkit-validation.mjs
 
       - name: Drain all eligible repair missions and open verified PRs
+        id: drain_repair_missions
         env:
           GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           MEHRAN_WORKER_BASE_URL: https://mehran-msh-auth.mehran79mehran.workers.dev
@@ -332,6 +343,7 @@ jobs:
           NODE
 
       - name: Execute one bounded test-authoring mission
+        id: execute_test_authoring
         if: always() && steps.checkout_main.outcome == 'success' && steps.self_evolution.outcome == 'success' && steps.restore_queue_state.outcome == 'success' && steps.enqueue_self_evolution.outcome == 'success' && steps.build_repair_image.outcome == 'success' && steps.certify_lanes.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
@@ -558,31 +570,33 @@ jobs:
           echo "Unable to persist mission state after 3 optimistic retries." >&2
           exit 1
 
-      - name: Continue remaining queued repair missions
-        if: always() && steps.persist_durable_state.outcome == 'success'
+      - name: Continue remaining durable GitHub-native work
+        if: always() && steps.persist_durable_state.outcome == 'success' && steps.enqueue_diagnostic_task.outcome == 'success' && steps.certify_lanes.outcome == 'success' && steps.build_repair_image.outcome == 'success' && steps.root_cause_candidate_verification.outcome == 'success' && steps.drain_repair_missions.outcome == 'success' && steps.execute_test_authoring.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
           REPAIR_RESULT_PATH: ${{ runner.temp }}/github-native-repair.json
         run: |
           set -euo pipefail
-          if [ ! -s "$REPAIR_RESULT_PATH" ]; then
-            echo "No repair result; continuation is not applicable."
-            exit 0
+          CONTINUE_REPAIR="no"
+          if [ -s "$REPAIR_RESULT_PATH" ]; then
+            CONTINUE_REPAIR="$(node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              const result = JSON.parse(readFileSync(process.env.REPAIR_RESULT_PATH, "utf8"));
+              process.stdout.write(result.continuation_required === true ? "yes" : "no");
+            ')"
           fi
-          CONTINUE="$(node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            const result = JSON.parse(readFileSync(process.env.REPAIR_RESULT_PATH, "utf8"));
-            process.stdout.write(result.continuation_required === true ? "yes" : "no");
+          QUEUED_TASKS="$(node --input-type=module -e '
+            import { githubNativeTaskQueueSummary } from "./scripts/intelligence-github-native-task-queue.mjs";
+            process.stdout.write(String(githubNativeTaskQueueSummary().queued));
           ')"
-          if [ "$CONTINUE" != "yes" ]; then
-            echo "No remaining eligible repair mission; no continuation dispatched."
+          if [ "$CONTINUE_REPAIR" != "yes" ] && [ "$QUEUED_TASKS" = "0" ]; then
+            echo "No queued native task or remaining repair mission; continuation is complete."
             exit 0
           fi
           gh workflow run intelligence-github-native-bounded-repair.yml \
             --repo "$GITHUB_REPOSITORY" --ref main \
             -f "confirm_bounded_repair=true"
-          echo "A serialized continuation run was queued for the remaining durable repair missions."
-
+          echo "Serialized continuation queued: $QUEUED_TASKS native tasks; repair continuation=$CONTINUE_REPAIR."
       - name: Upload bounded repair evidence
         if: always()
         uses: actions/upload-artifact@v4

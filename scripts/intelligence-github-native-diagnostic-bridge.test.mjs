@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildDiagnosticInspectionTask, buildDiagnosticInspectionTaskFromReport, prioritizeCompletedTriageTask } from "./intelligence-github-native-diagnostic-bridge.mjs";
@@ -244,10 +244,64 @@ test("splits 241 deterministic findings into two bounded batches without droppin
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
     assert.equal(result.total_batches, 2);
-    assert.equal(result.selected_batch, 2);
-    assert.deepEqual(task.payload.paths, ["scripts/batch-240.js"]);
-    assert.equal(task.payload.diagnostic.targetPath, "scripts/batch-240.js");
+    assert.equal(result.selected_batch, 1);
+    assert.deepEqual(task.payload.paths, targets.slice(0, 240));
+    assert.equal(task.payload.diagnostic.targetPath, targets[0]);
+    assert.match(task.idempotency_key, /^diagnostic-inspection:[a-f0-9]{64}$/);
+    assert.equal(task.id, "diag-" + task.payload.diagnostic.digest.slice(0, 48));
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+
+test("advances to the first non-terminal deterministic batch across different workflow run IDs", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-diagnostic-batch-lifecycle-"));
+  try {
+    process.chdir(root);
+    const baseSha = "a".repeat(40);
+    const targets = Array.from({ length: 241 }, (_, index) =>
+      "scripts/lifecycle-" + String(index).padStart(3, "0") + ".js");
+    const diagnostics = {
+      baseSha,
+      findingGroups: [{
+        rootCauseKey: "finding:standalone_debugger_statement",
+        maxSeverity: "medium",
+        findingCodes: ["standalone_debugger_statement"],
+        affectedTargets: targets,
+        findingTargets: targets.map(targetPath => ({
+          code: "standalone_debugger_statement", targetPath, severity: "medium"
+        }))
+      }]
+    };
+    const first = buildDiagnosticInspectionTask({ runId: "71001", diagnostics });
+    assert.equal(first.selected_batch, 1);
+    const firstQueuedPath = join("intelligence/github-native/tasks/queued", first.task_ids[0] + ".json");
+    const firstTask = JSON.parse(readFileSync(firstQueuedPath, "utf8"));
+    const completedDir = "intelligence/github-native/tasks/completed";
+    mkdirSync(completedDir, { recursive: true });
+    writeFileSync(join(completedDir, firstTask.id + ".json"), JSON.stringify({
+      ...firstTask, status: "completed",
+      result: { success: true, evidence: { verified: true, baseSha } }
+    }));
+    rmSync(firstQueuedPath);
+
+    const second = buildDiagnosticInspectionTask({ runId: "71002", diagnostics });
+    assert.equal(second.selected_batch, 2);
+    assert.equal(second.total_batches, 2);
+    assert.equal(second.statuses[0], "queued");
+    const secondTask = JSON.parse(readFileSync(
+      join("intelligence/github-native/tasks/queued", second.task_ids[0] + ".json"), "utf8"));
+    assert.deepEqual(secondTask.payload.paths, [targets[240]]);
+    assert.notEqual(secondTask.id, firstTask.id);
+
+    const retry = buildDiagnosticInspectionTask({ runId: "71003", diagnostics });
+    assert.equal(retry.task_ids[0], secondTask.id);
+    assert.equal(retry.statuses[0], "queued");
+    assert.equal(retry.duplicate, true);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("keeps a rotated import target paired with its own missing specifier", () => {
@@ -448,8 +502,10 @@ test("round-robins every actionable group instead of repeatedly choosing the fir
     for (const runId of ["12345", "12346"]) {
       const result = buildDiagnosticInspectionTask({ runId, diagnostics: { baseSha, findingGroups: groups } });
       assert.equal(result.queued, true);
-      const file = readdirSync("intelligence/github-native/tasks/queued").find(name => name.includes(runId));
-      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+      const taskId = result.task_ids[0];
+      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", taskId + ".json"), "utf8"));
+      assert.equal(task.id, taskId);
+      assert.equal(task.id.includes(runId), false);
       paths.push(task.payload.paths[0]);
     }
     assert.deepEqual(new Set(paths), new Set(["scripts/alpha.mjs", "scripts/beta.mjs"]));
@@ -966,18 +1022,32 @@ test("routes wrapped mission findings by their exact target failure code", () =>
 });
 
 
-test("prioritizes an idempotently completed triage result through the existing generic replay slot", () => {
-  const result = prioritizeCompletedTriageTask({
+test("does not let completed triage replay starve queued diagnostic and risk tasks", () => {
+  const input = {
     task_ids: ["diag-current-run"],
     statuses: ["queued"],
     repair_failure_triage_task_id: "repair-failure-repro-prior-run",
     repair_failure_triage_status: "completed",
     operational_risk_task_ids: ["risk-current-run"],
     operational_risk_statuses: ["queued"]
-  });
-  assert.deepEqual(result.task_ids, ["repair-failure-repro-prior-run", "diag-current-run"]);
-  assert.deepEqual(result.statuses, ["completed", "queued"]);
+  };
+  const result = prioritizeCompletedTriageTask(input);
+  assert.deepEqual(result.task_ids, ["diag-current-run"]);
+  assert.deepEqual(result.statuses, ["queued"]);
   assert.equal(result.repair_failure_triage_status, "completed");
+});
+
+
+test("does not replay completed triage ahead of queued operational-risk tasks", () => {
+  const input = {
+    task_ids: ["diag-prior-run"],
+    statuses: ["completed"],
+    repair_failure_triage_task_id: "repair-failure-repro-prior-run",
+    repair_failure_triage_status: "completed",
+    operational_risk_task_ids: ["risk-current-run"],
+    operational_risk_statuses: ["queued"]
+  };
+  assert.equal(prioritizeCompletedTriageTask(input), input);
 });
 
 test("does not rewrite task ordering for failed or pending triage tasks", () => {
@@ -1153,13 +1223,13 @@ test("rotates complete generic same-code groups through bounded 40-file inspecti
     }});
     assert.equal(result.queued, true);
     assert.equal(result.total_batches, 2);
-    assert.equal(result.selected_batch, 2);
+    assert.equal(result.selected_batch, 1);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
     assert.equal(task.payload.paths.length, 40);
-    assert.deepEqual(task.payload.paths, targetPaths.slice(40));
-    assert.deepEqual(task.payload.diagnostic.targetPaths, targetPaths.slice(40));
-    assert.equal(task.payload.diagnostic.targetPath, targetPaths[40]);
+    assert.deepEqual(task.payload.paths, targetPaths.slice(0, 40));
+    assert.deepEqual(task.payload.diagnostic.targetPaths, targetPaths.slice(0, 40));
+    assert.equal(task.payload.diagnostic.targetPath, targetPaths[0]);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -1446,7 +1516,7 @@ test("queues every source candidate across separate exact-SHA batches when more 
 });
 
 
-test("prioritizes all completed triage batches before unrelated inspection tasks", () => {
+test("does not let completed triage replays starve a pending diagnostic batch", () => {
   const result = prioritizeCompletedTriageTask({
     task_ids: ["diag-current-run", "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"],
     statuses: ["queued", "completed", "completed"],
@@ -1454,9 +1524,22 @@ test("prioritizes all completed triage batches before unrelated inspection tasks
     repair_failure_triage_statuses: ["completed", "completed"]
   });
   assert.deepEqual(result.task_ids, [
-    "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2", "diag-current-run"
+    "diag-current-run", "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"
   ]);
-  assert.deepEqual(result.statuses, ["completed", "completed", "queued"]);
+  assert.deepEqual(result.statuses, ["queued", "completed", "completed"]);
+});
+
+test("prioritizes all completed triage batches once no queued or leased inspection remains", () => {
+  const result = prioritizeCompletedTriageTask({
+    task_ids: ["diag-prior-run", "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"],
+    statuses: ["completed", "completed", "completed"],
+    repair_failure_triage_task_ids: ["repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"],
+    repair_failure_triage_statuses: ["completed", "completed"]
+  });
+  assert.deepEqual(result.task_ids, [
+    "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2", "diag-prior-run"
+  ]);
+  assert.deepEqual(result.statuses, ["completed", "completed", "completed"]);
 });
 
 
