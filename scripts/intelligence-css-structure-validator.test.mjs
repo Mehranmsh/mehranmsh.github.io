@@ -43,7 +43,7 @@ test("rejects unterminated CSS comments and strings", () => {
   assert.equal(comment.status, 1);
   assert.match(comment.stderr, /unterminated_comment/);
   assert.equal(string.status, 1);
-  assert.match(string.stderr, /unterminated_string/);
+  assert.match(string.stderr, /newline_in_string/);
 });
 
 test("rejects paths outside the explicitly supported CSS roots", () => {
