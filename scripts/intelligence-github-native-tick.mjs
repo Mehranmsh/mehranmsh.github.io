@@ -1175,6 +1175,7 @@ export function checkTypeScriptSourceBatch(sources = [], {
   const languageFor = path => /\.tsx$/i.test(path) ? "tsx" : (/\.jsx$/i.test(path) ? "jsx" : "typescript");
   const failed = (items, detail) => items.map(item => ({
     path: item.path, language: languageFor(item.path), passed: false,
+    validationUnavailable: true,
     detail: String(detail).replace(/\s+/g, " ").slice(0, 180)
   }));
   if (typeof image !== "string" || !image.trim()) {
@@ -2142,10 +2143,22 @@ export function observeGithubNativeFindings(options = {}) {
   const embeddedScriptTargets = sourceScanPlan.embeddedScriptTargets;
   const syntaxChecks = checkRepositorySourceSyntax(syntaxTargets, readSourceCached, onScanReadError);
   for (const check of syntaxChecks) {
-    if (!check.passed) findings.push(buildSourceSyntaxFinding(check.path, check.detail));
+    if (check.validationUnavailable) {
+      addFinding(findings, "high", "source_syntax_validation_unavailable",
+        check.path + ": " + check.detail, {
+          evidencePath: check.path, language: check.language, manualReviewRequired: true
+        });
+    } else if (!check.passed) {
+      findings.push(buildSourceSyntaxFinding(check.path, check.detail));
+    }
   }
   const embeddedScriptSyntaxChecks = checkInlineHtmlScriptSyntax(embeddedScriptTargets, findings);
   syntaxChecks.push(...embeddedScriptSyntaxChecks);
+  const syntaxValidationUnavailableFiles = syntaxChecks
+    .filter(check => check.validationUnavailable).map(check => check.path);
+  const scanUnsupportedSourceFiles = [...new Set([
+    ...unsupportedSourceFiles, ...syntaxValidationUnavailableFiles
+  ])].sort();
 
   // Detect only one standalone debugger statement in an allowlisted source file.
   // Keep this scanner independently testable; paths remain structured data.
@@ -2526,7 +2539,7 @@ export function observeGithubNativeFindings(options = {}) {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, unsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: unsupportedSourceFiles.length, unsupportedSourceFileSamples: unsupportedSourceFiles.slice(0, 20), truncated: sourceScanTruncated }, dockerfileInventory: { filesDiscovered: dockerfiles.length, paths: dockerfiles.slice(0, 20), truncated: Math.max(0, dockerfiles.length - 20) }, repositoryYamlScan: { filesDiscovered: repositoryYamlFiles.length, filesChecked: repositoryYamlChecks.length, invalidFiles: repositoryYamlChecks.filter(item => !item.passed).length }, repositoryYamlChecks, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
+  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, scanUnsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: scanUnsupportedSourceFiles.length, unsupportedSourceFileSamples: scanUnsupportedSourceFiles.slice(0, 20), syntaxValidationUnavailable: syntaxValidationUnavailableFiles.length, truncated: sourceScanTruncated }, dockerfileInventory: { filesDiscovered: dockerfiles.length, paths: dockerfiles.slice(0, 20), truncated: Math.max(0, dockerfiles.length - 20) }, repositoryYamlScan: { filesDiscovered: repositoryYamlFiles.length, filesChecked: repositoryYamlChecks.length, invalidFiles: repositoryYamlChecks.filter(item => !item.passed).length }, repositoryYamlChecks, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
     externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: sourceFiles.filter(isTestSourcePath).length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, workerScheduledD1Usage, workerTaskClaimD1Usage, workflowRouting, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
