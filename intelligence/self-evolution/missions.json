@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-30T15:34:59.959Z",
+  "updatedAt": "2026-12-30T15:45:38.286Z",
   "missions": [
     {
       "id": "evolution-ac03e6bde4d06feb",
@@ -7043,18 +7043,21 @@
       "lane": "deterministic_static_source_contract",
       "requiresAI": false,
       "executable": false,
-      "status": "queued",
+      "status": "completed",
       "reason": "non_exporting_source_uses_deterministic_static_contract_no_ai",
       "baseSha": "95ac60f0a44b516a937a9b988c1f04cc6e3dec17",
       "assessmentDigest": "33c11eed2c1a41edf77fe73784379c6fc4da77777aae219a5164cf5b4d826295",
       "recordedAt": "2026-12-30T15:34:31.307Z",
       "deterministicStaticSourceContract": true,
       "authoringMode": "deterministic_static_source_contract",
-      "queueStatus": "queued",
-      "queueUpdatedAt": "2026-12-30T15:34:59.959Z",
+      "queueStatus": "completed",
+      "queueUpdatedAt": "2026-12-30T15:45:38.286Z",
       "queueBaseSha": "95ac60f0a44b516a937a9b988c1f04cc6e3dec17",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-30T15:34:59.959Z"
+      "reconciledAt": "2026-12-30T15:45:38.286Z",
+      "finishedAt": "2026-12-30T15:45:38.286Z",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1464",
+      "prNumber": 1464
     }
   ]
 }
