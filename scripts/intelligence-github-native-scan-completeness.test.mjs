@@ -1,5 +1,5 @@
 import test from "node:test";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -782,4 +782,15 @@ test("Dockerfile discovery includes conventional variant names and custom suffix
   for (const name of ["Dockerfile.", "Dockerfile.dev.backup", "docker-compose.yml", "mydockerfile"]) {
     assert.equal(isRepositoryDockerfileName(name), false, name);
   }
+});
+
+
+test("bounded repair validates every discovered Dockerfile with BuildKit before repair execution", () => {
+  const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
+  const validation = workflow.indexOf("Validate discovered Dockerfiles with BuildKit without running build steps");
+  const repair = workflow.indexOf("Drain all eligible repair missions and open verified PRs");
+  assert.ok(validation >= 0, "Dockerfile validation step must exist");
+  assert.ok(repair > validation, "Dockerfile validation must run before repair execution");
+  assert.match(workflow, /docker",\s*\[\s*"buildx",\s*"build",\s*"--check"/);
+  assert.match(workflow, /collectRepositoryDockerfiles\(\)/);
 });
