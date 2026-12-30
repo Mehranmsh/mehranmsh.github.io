@@ -20,6 +20,7 @@ import {
 import { join, relative, sep } from "node:path";
 import { isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath, isAllowedInspectionPath } from "./intelligence-patch-policy.mjs";
 import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { isSupportedGithubNativeRootCauseTestPath } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE, createGithubNativeTask, enqueueGithubNativeTask } from "./intelligence-github-native-task-queue.mjs";
 
 export const GITHUB_NATIVE_ROOT = "intelligence/github-native";
@@ -596,7 +597,7 @@ export function persistGithubNativeRootCauseReview({
     throw new TypeError("invalid_root_cause_review_failure_code");
   }
   if (typeof testTargetPath !== "string" ||
-      !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs|ts)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(testTargetPath)) {
+      !isSupportedGithubNativeRootCauseTestPath(testTargetPath)) {
     throw new TypeError("invalid_root_cause_review_test_target");
   }
   if (!validateRootCauseFailureEvidence(failureEvidence)) throw new TypeError("invalid_root_cause_review_failure_evidence");
