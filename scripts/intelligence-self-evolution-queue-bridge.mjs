@@ -460,7 +460,10 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     excludedBacklogIds: [...persisted.excludedBacklogIds]
   });
   const selected = plan.selected;
-  if (!selected || selected.lane !== "ai_assisted" || selected.requiresAI !== true ||
+  const aiAssisted = selected?.lane === "ai_assisted" && selected.requiresAI === true;
+  const deterministicPython = selected?.lane === "deterministic_python_static_contract" &&
+    selected.requiresAI === false && selected.deterministicPythonStaticContract === true;
+  if ((!aiAssisted && !deterministicPython) ||
       !isAllowedTestAuthoringTarget(selected.targetPath) ||
       !isAllowedTestAuthoringSource(selected.sourcePath)) {
     return {
@@ -481,8 +484,9 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     schema_version: 1, id: selected.id, backlog_id: selected.backlogId,
     source: "github_native_self_evolution_test_authoring", created_at: new Date().toISOString(),
     base_sha: baseSha, objective: selected.objective, mode: "bounded_test_authoring",
-    ai_required: true, d1_required: false,
-    ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION,
+    ai_required: selected.requiresAI, d1_required: false,
+    authoring_mode: deterministicPython ? "deterministic_no_ai_static_contract" : "workers_ai_test_authoring",
+    ...(aiAssisted ? { ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION } : {}),
     ...(persisted.pythonTestContractRecoveryBacklogs.has(selected.backlogId)
       ? {
           ai_request_attempt: persisted.retryAttempts.get(selected.backlogId),
