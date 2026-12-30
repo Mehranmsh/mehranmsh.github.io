@@ -194,6 +194,12 @@ test("routes explicitly deterministic Python test missions without Workers AI", 
   assert.equal(outcome.generated.executionMode, "deterministic_no_ai");
   assert.equal(outcome.generated.authoringMode, "deterministic_no_ai_static_contract");
   assert.ok(outcome.applied.content.includes("ast.parse"));
+  await assert.rejects(() => generateTestAuthoringArtifact({
+    baseSha: sha, sourcePath: "ai-singer/phoneme_timing.py",
+    targetPath: "ai-singer/test_phoneme_timing.py",
+    sourceContent: "def calculate_timing():\n    return []\n",
+    authoringMode: "deterministic_no_ai_static_contract", requiresAI: true
+  }), /deterministic_python_contract_requires_ai_disabled/);
 });
 
 test("routes explicitly deterministic JavaScript test missions without Workers AI", async () => {
@@ -214,6 +220,12 @@ test("routes explicitly deterministic JavaScript test missions without Workers A
   assert.equal(outcome.generated.executionMode, "deterministic_no_ai");
   assert.equal(outcome.generated.authoringMode, "deterministic_no_ai_static_source_contract");
   assert.match(outcome.applied.content, /source passes Node syntax validation/);
+  await assert.rejects(() => generateTestAuthoringArtifact({
+    baseSha: sha, sourcePath: "scripts/static_worker.mjs",
+    targetPath: "scripts/static_worker.test.mjs",
+    sourceContent: "function internalHelper() { return 7; }\n",
+    authoringMode: "deterministic_no_ai_static_source_contract", requiresAI: true
+  }), /deterministic_javascript_contract_requires_ai_disabled/);
 });
 
 test("rejects JavaScript test content returned for a Python target", async () => {
