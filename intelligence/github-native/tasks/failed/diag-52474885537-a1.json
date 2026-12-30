@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "id": "diag-52418953549-a1",
-  "idempotency_key": "diagnostic-inspection:52418953549:attempt:1",
+  "id": "diag-52474885537-a1",
+  "idempotency_key": "diagnostic-inspection:52474885537:attempt:1",
   "title": "Inspect deterministic repair batch 1 of 1",
   "objective": "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
   "action_type": "diagnostic_finding_inspection",
@@ -22,8 +22,10 @@
   "base_sha": "83f40aba0c08f6f17f36a7ba74f938cab35e1ada",
   "requires_ai": false,
   "requires_d1": false,
-  "created_at": "2026-12-29T00:42:25.264Z",
-  "status": "queued",
+  "created_at": "2026-12-29T07:42:17.241Z",
+  "status": "failed",
   "attempts": 0,
-  "max_attempts": 2
+  "max_attempts": 2,
+  "last_error_code": "task_base_sha_stale",
+  "stale_against_base_sha": "686bff68ddea0b253ec0dd24c07429c8944f4ca9"
 }
