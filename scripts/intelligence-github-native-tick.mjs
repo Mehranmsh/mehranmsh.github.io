@@ -1539,14 +1539,14 @@ export function isAllowedDiagnosticSourcePath(path) {
   // Keep ordinary diagnostic admission aligned with the ordinary AI patch allowlist.
   // The exact recovery lane is admitted separately by resolveConfirmedGithubNativeDiagnostic.
   return typeof path === "string" &&
-    /\.(?:mjs|js|cjs|py)$/i.test(path) &&
+    /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i.test(path) &&
     isAllowedAIPatchTarget(path);
 }
 
 /** Import diagnostics cover every scanned application source; repair eligibility stays separate. */
 export function isImportDiagnosticSourcePath(path) {
   return typeof path === "string" &&
-    /\.(?:mjs|js|cjs|py)$/i.test(path) &&
+    /\.(?:mjs|js|cjs|jsx|ts|tsx|mts|cts|py)$/i.test(path) &&
     !isTestSourcePath(path);
 }
 
@@ -1607,8 +1607,10 @@ export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists 
     const specifier = match[1] || match[2] || match[3] || match[4] || match[5];
     const target = join(dirname(sourcePath), specifier);
     const present = isRegularFile(target) ||
-      [".mjs", ".js", ".cjs", ".json"].some(ext => isRegularFile(target + ext)) ||
-      [".mjs", ".js", ".cjs"].some(ext => isRegularFile(join(target, "index" + ext)));
+      [".mjs", ".js", ".cjs", ".mts", ".ts", ".tsx", ".jsx", ".json",
+        ".d.mts", ".d.cts", ".d.ts"].some(ext => isRegularFile(target + ext)) ||
+      [".mjs", ".js", ".cjs", ".mts", ".ts", ".tsx", ".jsx"]
+        .some(ext => isRegularFile(join(target, "index" + ext)));
     checks.push({ source: sourcePath, target: specifier, present });
   }
   return checks;
