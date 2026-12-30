@@ -1022,17 +1022,18 @@ test("routes wrapped mission findings by their exact target failure code", () =>
 });
 
 
-test("prioritizes an idempotently completed triage result through the existing generic replay slot", () => {
-  const result = prioritizeCompletedTriageTask({
+test("does not let completed triage replay starve queued diagnostic and risk tasks", () => {
+  const input = {
     task_ids: ["diag-current-run"],
     statuses: ["queued"],
     repair_failure_triage_task_id: "repair-failure-repro-prior-run",
     repair_failure_triage_status: "completed",
     operational_risk_task_ids: ["risk-current-run"],
     operational_risk_statuses: ["queued"]
-  });
-  assert.deepEqual(result.task_ids, ["repair-failure-repro-prior-run", "diag-current-run"]);
-  assert.deepEqual(result.statuses, ["completed", "queued"]);
+  };
+  const result = prioritizeCompletedTriageTask(input);
+  assert.deepEqual(result.task_ids, ["diag-current-run"]);
+  assert.deepEqual(result.statuses, ["queued"]);
   assert.equal(result.repair_failure_triage_status, "completed");
 });
 
