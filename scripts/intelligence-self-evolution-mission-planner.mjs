@@ -164,8 +164,8 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
     .slice()
     .sort((a, b) =>
       (PRIORITY[a.priority] ?? 99) - (PRIORITY[b.priority] ?? 99) ||
-      ({ deterministic_python_static_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(a).lane] ?? 3) -
-        ({ deterministic_python_static_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(b).lane] ?? 3) ||
+      ({ deterministic_python_static_contract: 0, deterministic_static_source_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(a).lane] ?? 3) -
+        ({ deterministic_python_static_contract: 0, deterministic_static_source_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(b).lane] ?? 3) ||
       a.id.localeCompare(b.id)
     );
   const item = candidates[0];
