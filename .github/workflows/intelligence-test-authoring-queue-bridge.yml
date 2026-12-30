@@ -1,12 +1,8 @@
 name: MEHRAN INTELLIGENCE durable test-authoring queue bridge
 
 on:
+  # Queue persistence remains owner-dispatched until diagnosis and repair are complete.
   workflow_dispatch:
-  # Run only after planning has durably completed, avoiding a push-trigger race.
-  workflow_run:
-    workflows: ["MEHRAN INTELLIGENCE self-evolution mission planning"]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: write
@@ -18,7 +14,7 @@ concurrency:
 
 jobs:
   bridge-one-mission:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

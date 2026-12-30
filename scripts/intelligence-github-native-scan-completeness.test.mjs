@@ -1023,21 +1023,28 @@ test("write-capable workflow_run jobs require exact trusted upstream identity an
 });
 
 test("repository workflow audit distinguishes unguarded and source-gated privileged workflow_run jobs", () => {
-  const unguardedPath = ".github/workflows/intelligence-test-authoring-queue-bridge.yml";
+  const unguardedPath = ".github/workflows/intelligence-proposal-pr-runner.yml";
   const guardedPath = ".github/workflows/intelligence-recovery-supervisor.yml";
+  const manualOnlyPath = ".github/workflows/intelligence-test-authoring-queue-bridge.yml";
   const unguarded = readFileSync(new URL("../" + unguardedPath, import.meta.url), "utf8");
   const guarded = readFileSync(new URL("../" + guardedPath, import.meta.url), "utf8");
+  const manualOnly = readFileSync(new URL("../" + manualOnlyPath, import.meta.url), "utf8");
   const findings = inspectWorkflowSecurityExposure([
     { path: unguardedPath, source: unguarded },
-    { path: guardedPath, source: guarded }
+    { path: guardedPath, source: guarded },
+    { path: manualOnlyPath, source: manualOnly }
   ]);
   assert.equal(findings.some(item =>
     item.path === unguardedPath &&
     item.code === "workflow_run_write_permissions_missing_trusted_source_gate" &&
-    item.job === "bridge-one-mission"
+    item.job === "create-verified-draft-prs"
   ), true);
   assert.equal(findings.some(item =>
     item.path === guardedPath &&
+    item.code === "workflow_run_write_permissions_missing_trusted_source_gate"
+  ), false);
+  assert.equal(findings.some(item =>
+    item.path === manualOnlyPath &&
     item.code === "workflow_run_write_permissions_missing_trusted_source_gate"
   ), false);
 });

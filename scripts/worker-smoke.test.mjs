@@ -22,6 +22,8 @@ const nativeRunnerWorkflowSource = await readFile(new URL("../.github/workflows/
 const scheduleGuardWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-runner-schedule-guard.yml", import.meta.url), "utf8");
 const errorWatchdogWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-error-watchdog.yml", import.meta.url), "utf8");
 const proposalPrRunnerWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-proposal-pr-runner.yml", import.meta.url), "utf8");
+const selfEvolutionPlannerWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-self-evolution-planner.yml", import.meta.url), "utf8");
+const testAuthoringQueueBridgeWorkflowSource = await readFile(new URL("../.github/workflows/intelligence-test-authoring-queue-bridge.yml", import.meta.url), "utf8");
 const wranglerSource = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
 const workerDeployWorkflow = await readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const d1DiagnosticWorkflow = await readFile(new URL("../.github/workflows/intelligence-worker-d1-diagnostic.yml", import.meta.url), "utf8");
@@ -4858,6 +4860,11 @@ test("GitHub-native autonomy is paused behind explicit confirmation without sche
   assert.doesNotMatch(errorWatchdogWorkflowSource, /RUNNER_WORKFLOW_ID|workflow_id:\s*"443383960"/, "watchdog must not dispatch the legacy D1 runner");
   assert.equal(proposalPrRunnerWorkflowSource.includes("\n  schedule:"), false);
   assert.ok(proposalPrRunnerWorkflowSource.includes("workflow_run:"));
+  assert.ok(selfEvolutionPlannerWorkflowSource.includes("workflow_dispatch:"));
+  assert.equal(selfEvolutionPlannerWorkflowSource.includes("\n  schedule:"), false);
+  assert.equal(selfEvolutionPlannerWorkflowSource.includes("\n  push:"), false);
+  assert.ok(testAuthoringQueueBridgeWorkflowSource.includes("workflow_dispatch:"));
+  assert.equal(testAuthoringQueueBridgeWorkflowSource.includes("\n  workflow_run:"), false);
   assert.equal(wranglerSource.includes('"triggers"'), false);
 });
 
