@@ -460,7 +460,10 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     excludedBacklogIds: [...persisted.excludedBacklogIds]
   });
   const selected = plan.selected;
-  if (!selected || selected.lane !== "ai_assisted" || selected.requiresAI !== true ||
+  const aiAssisted = selected?.lane === "ai_assisted" && selected.requiresAI === true;
+  const deterministicPython = selected?.lane === "deterministic_python_static_contract" &&
+    selected.requiresAI === false && selected.deterministicPythonStaticContract === true;
+  if ((!aiAssisted && !deterministicPython) ||
       !isAllowedTestAuthoringTarget(selected.targetPath) ||
       !isAllowedTestAuthoringSource(selected.sourcePath)) {
     return {
@@ -481,15 +484,16 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     schema_version: 1, id: selected.id, backlog_id: selected.backlogId,
     source: "github_native_self_evolution_test_authoring", created_at: new Date().toISOString(),
     base_sha: baseSha, objective: selected.objective, mode: "bounded_test_authoring",
-    ai_required: true, d1_required: false,
-    ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION,
-    ...(persisted.pythonTestContractRecoveryBacklogs.has(selected.backlogId)
+    ai_required: selected.requiresAI, d1_required: false,
+    authoring_mode: deterministicPython ? "deterministic_no_ai_static_contract" : "workers_ai_test_authoring",
+    ...(aiAssisted ? { ai_correction_version: TEST_AUTHORING_CORRECTION_VERSION } : {}),
+    ...(aiAssisted && persisted.pythonTestContractRecoveryBacklogs.has(selected.backlogId)
       ? {
           ai_request_attempt: persisted.retryAttempts.get(selected.backlogId),
           ai_python_test_contract_recovery_used: true
         }
       : {}),
-    ...(persisted.nodeTestImportRecoveryBacklogs.has(selected.backlogId)
+    ...(aiAssisted && persisted.nodeTestImportRecoveryBacklogs.has(selected.backlogId)
       ? {
           ai_request_attempt: persisted.retryAttempts.get(selected.backlogId),
           ai_correction_used: false,
@@ -498,8 +502,8 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
           ai_node_test_import_recovery_used: true
         }
       : {}),
-    ...(persisted.correctionRecoveryBacklogs.has(selected.backlogId) ||
-        persisted.assertionCorrectionRecoveryBacklogs.has(selected.backlogId)
+    ...(aiAssisted && (persisted.correctionRecoveryBacklogs.has(selected.backlogId) ||
+        persisted.assertionCorrectionRecoveryBacklogs.has(selected.backlogId))
       ? {
           // A new immutable-base mission gets fresh, independently bounded
           // correction opportunities. Prior mission markers remain in history.
@@ -508,7 +512,7 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
           ai_assertion_correction_used: false
         }
       : {}),
-    ...(persisted.retryAttempts.has(selected.backlogId)
+    ...(aiAssisted && persisted.retryAttempts.has(selected.backlogId)
       ? { ai_request_attempt: persisted.retryAttempts.get(selected.backlogId) }
       : {}),
     scope: {
