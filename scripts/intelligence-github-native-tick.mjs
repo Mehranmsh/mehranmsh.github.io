@@ -1503,10 +1503,17 @@ export function inspectWorkflowSecurityExposure(workflowFiles, {
     const workflowPermissions = posture.workflow_permissions;
     const jobPermissions = Array.isArray(posture.job_permissions) ? posture.job_permissions : [];
     if (events.includes("pull_request_target")) {
+      const grantsWrite = hasWritePermission(workflowPermissions) ||
+        jobPermissions.some(([, permissions]) => hasWritePermission(permissions));
       findings.push({
-        path, code: "workflow_pull_request_target_requires_review",
+        path,
+        code: grantsWrite
+          ? "workflow_pull_request_target_write_permissions_requires_review"
+          : "workflow_pull_request_target_requires_review",
         events, manualReviewRequired: true,
-        detail: "pull_request_target runs with base-repository trust; review checkout refs, expressions, and all executed pull-request content."
+        detail: grantsWrite
+          ? "pull_request_target combines base-repository trust with write-capable token permissions; review checkout refs, expressions, and every executed pull-request-controlled input."
+          : "pull_request_target runs with base-repository trust; review checkout refs, expressions, and all executed pull-request content."
       });
     }
     if (events.includes("workflow_run") &&
@@ -2531,6 +2538,7 @@ export function observeGithubNativeFindings(options = {}) {
         { evidencePath: check.path, manualReviewRequired: true });
     } else {
       addFinding(findings, check.code === "workflow_run_write_permissions_requires_review" ||
+        check.code === "workflow_pull_request_target_write_permissions_requires_review" ||
         check.code === "workflow_write_all_permissions" ? "high" : "medium",
         check.code, check.path + ": " + check.detail,
         { evidencePath: check.path, manualReviewRequired: true });
