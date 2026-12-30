@@ -1,24 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-30T15:45:38.286Z",
-  "missions": [
-    {
-      "missionId": "evolution-009d636aa040fccd",
-      "backlogId": "test_coverage_4101c31f6f56",
-      "baseSha": "83f40aba0c08f6f17f36a7ba74f938cab35e1ada",
-      "targetPath": "scripts/intelligence-jsonc-parser.test.mjs",
-      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-jsonc-parser.mjs.",
-      "evidence": "No conventionally paired test file was found for scripts/intelligence-jsonc-parser.mjs",
-      "priority": "medium",
-      "lane": "ai_assisted",
-      "requiresAI": true,
-      "aiRequired": true,
-      "sourcePath": "scripts/intelligence-jsonc-parser.mjs",
-      "status": "queued",
-      "attempts": 0,
-      "queuedAt": "2026-12-29T14:00:29.634Z"
-    }
-  ],
+  "updatedAt": "2026-12-30T15:49:43.265Z",
+  "missions": [],
   "history": [
     {
       "missionId": "evolution-7ca8f1ee74ee7d83",
@@ -5569,6 +5552,27 @@
       "finishedAt": "2026-12-30T15:45:38.286Z",
       "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1464",
       "prNumber": 1464
+    },
+    {
+      "missionId": "evolution-009d636aa040fccd",
+      "backlogId": "test_coverage_4101c31f6f56",
+      "baseSha": "83f40aba0c08f6f17f36a7ba74f938cab35e1ada",
+      "targetPath": "scripts/intelligence-jsonc-parser.test.mjs",
+      "objective": "Add focused tests for the observed public contracts of scripts/intelligence-jsonc-parser.mjs.",
+      "evidence": "No conventionally paired test file was found for scripts/intelligence-jsonc-parser.mjs",
+      "priority": "medium",
+      "lane": "ai_assisted",
+      "requiresAI": true,
+      "aiRequired": true,
+      "sourcePath": "scripts/intelligence-jsonc-parser.mjs",
+      "status": "completed",
+      "attempts": 0,
+      "queuedAt": "2026-12-29T14:00:29.634Z",
+      "updatedAt": "2026-12-30T15:49:43.265Z",
+      "finishedAt": "2026-12-30T15:49:43.265Z",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1465",
+      "prNumber": 1465,
+      "aiQuotaConsumed": false
     }
   ]
 }
