@@ -5,6 +5,8 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   GITHUB_NATIVE_SOURCE_SCAN_LIMIT,
+  isRepositorySyntaxSourceFileName,
+  isRepositoryDockerfileName,
   buildRepositorySourceScanPlan,
   extractCssAssetReferences,
   extractExternalHtmlScripts,
@@ -760,4 +762,24 @@ test("HTML semantic inventory validates aria-labelledby ID references", () => {
   assert.deepEqual(inventory.pagesWithUnnamedControls.map(({ pagePath, count }) => ({ pagePath, count })), [
     { pagePath: "forms/aria-labelledby.html", count: 1 }
   ]);
+});
+
+
+test("source discovery recognizes case-insensitive JavaScript and Python extensions", () => {
+  for (const name of ["app.js", "APP.JS", "module.MJS", "worker.CJS", "task.PY"]) {
+    assert.equal(isRepositorySyntaxSourceFileName(name), true, name);
+  }
+  for (const name of ["app.ts", "component.jsx", "README.md", "Dockerfile"]) {
+    assert.equal(isRepositorySyntaxSourceFileName(name), false, name);
+  }
+});
+
+test("Dockerfile discovery includes conventional variant names and custom suffixes", () => {
+  for (const name of [
+    "Dockerfile", "dockerfile", "Dockerfile.dev", "Dockerfile.production",
+    "dockerfile.test", "repair-runner.Dockerfile", "CUSTOM.DOCKERFILE"
+  ]) assert.equal(isRepositoryDockerfileName(name), true, name);
+  for (const name of ["Dockerfile.", "Dockerfile.dev.backup", "docker-compose.yml", "mydockerfile"]) {
+    assert.equal(isRepositoryDockerfileName(name), false, name);
+  }
 });
