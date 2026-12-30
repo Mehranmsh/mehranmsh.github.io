@@ -107,10 +107,10 @@ export function summarizeIntelligenceTestOutput({ stdout = "", stderr = "", exit
   const failedTests = [...String(stdout||"").matchAll(/^[ \t]*not ok [0-9]+ - ([^\n]{1,500})[ \t]*$/gm)]
     .slice(0,MAX_FAILURES).map(match=>boundedText(match[1],MAX_NAME_LENGTH))
     .filter(name=>name&&!/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name));
-  const skippedTests = [...String(stdout||"").matchAll(/^[ \\t]*ok [0-9]+ - ([^\\n]{1,500}# SKIP[^\\n]*)[ \\t]*$/gmi)]
+  const skippedTests = [...String(stdout||"").matchAll(/^[ \t]*ok [0-9]+ - ([^\n]{1,500}# SKIP[^\n]*)[ \t]*$/gmi)]
     .slice(0,MAX_FAILURES).map(match=>boundedText(match[1],MAX_NAME_LENGTH))
     .filter(name=>name&&!/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name));
-  const todoTests = [...String(stdout||"").matchAll(/^[ \\t]*not ok [0-9]+ - ([^\\n]{1,500}# TODO[^\\n]*)[ \\t]*$/gmi)]
+  const todoTests = [...String(stdout||"").matchAll(/^[ \t]*not ok [0-9]+ - ([^\n]{1,500}# TODO[^\n]*)[ \t]*$/gmi)]
     .slice(0,MAX_FAILURES).map(match=>boundedText(match[1],MAX_NAME_LENGTH))
     .filter(name=>name&&!/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name));
   return {
