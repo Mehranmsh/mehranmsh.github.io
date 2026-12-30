@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
 import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
-import { createGithubNativeTask, enqueueGithubNativeTask, MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } from "./intelligence-github-native-task-queue.mjs";
+import { createGithubNativeTask, enqueueGithubNativeTask, githubNativeTaskQueueSummary, MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } from "./intelligence-github-native-task-queue.mjs";
 import { isExactTestFailureCode, isTestAuthoringFailureCode } from "./intelligence-test-failure-policy.mjs";
 
 // Keep producer paths identical to the queue envelope allowlist.
@@ -73,7 +73,8 @@ export function prioritizeCompletedTriageTask(result = {}) {
     .filter(task => typeof task.id === "string" && !completedSet.has(task.id));
   // Do not let a completed triage replay occupy the only task slot while
   // another diagnostic or triage batch is still queued or leased.
-  if (remaining.some(task => ["queued", "leased"].includes(task.status))) return result;
+  if (remaining.some(task => ["queued", "leased"].includes(task.status)) ||
+      githubNativeTaskQueueSummary().queued > 0) return result;
   return {
     ...result,
     task_ids: [...completedTriageIds, ...remaining.map(task => task.id)],
