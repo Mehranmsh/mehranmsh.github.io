@@ -1037,6 +1037,19 @@ test("does not let completed triage replay starve queued diagnostic and risk tas
   assert.equal(result.repair_failure_triage_status, "completed");
 });
 
+
+test("does not replay completed triage ahead of queued operational-risk tasks", () => {
+  const input = {
+    task_ids: ["diag-prior-run"],
+    statuses: ["completed"],
+    repair_failure_triage_task_id: "repair-failure-repro-prior-run",
+    repair_failure_triage_status: "completed",
+    operational_risk_task_ids: ["risk-current-run"],
+    operational_risk_statuses: ["queued"]
+  };
+  assert.equal(prioritizeCompletedTriageTask(input), input);
+});
+
 test("does not rewrite task ordering for failed or pending triage tasks", () => {
   const input = {
     task_ids: ["diag-current-run"],
