@@ -1365,6 +1365,52 @@ test("root-cause candidate verification retains 20 evidence lines and rejects ov
 });
 
 
+test("root-cause verification queue accepts only shared runnable test targets", () => {
+  const baselineFailureEvidence = {
+    schemaVersion: 1, failureClass: "syntax", total: 1, failed: 1,
+    signatureSha256: "c".repeat(64),
+    frames: [{ path: "src/components/App.tsx", line: 12, column: 3 }]
+  };
+  for (const [index, testTargetPath] of [
+    "ai-singer/tests/test_studio_midi_parser.js",
+    "src/components/Panel.test.ts",
+    "scripts/runtime.spec.ts"
+  ].entries()) {
+    const candidate = task({
+      id: "shared-test-path-valid-" + index,
+      idempotency_key: "shared-test-path-valid-" + index,
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: "root-cause-" + String(index + 1).repeat(40),
+        candidatePath: "src/components/App.tsx",
+        sourceSha256: "d".repeat(64),
+        evidenceLines: [12], testTargetPath,
+        failureCode: "repository_tests_failed", baselineFailureEvidence
+      }
+    });
+    assert.equal(validateGithubNativeTask(candidate).valid, true, testTargetPath);
+  }
+  for (const [index, testTargetPath] of [
+    "scripts/runtime.test.jsx", "scripts/runtime.test.tsx",
+    "scripts/runtime.test.mts", "scripts/runtime.test.cts",
+    "unknown/test_server.py"
+  ].entries()) {
+    const candidate = task({
+      id: "shared-test-path-invalid-" + index,
+      idempotency_key: "shared-test-path-invalid-" + index,
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: "root-cause-" + String(index + 6).repeat(40),
+        candidatePath: "src/components/App.tsx",
+        sourceSha256: "d".repeat(64),
+        evidenceLines: [12], testTargetPath,
+        failureCode: "repository_tests_failed", baselineFailureEvidence
+      }
+    });
+    assert.equal(validateGithubNativeTask(candidate).valid, false, testTargetPath);
+  }
+});
+
 test("root-cause candidate verification tasks can be selected by action and exact base SHA", () => isolated(() => {
   const candidate = task({
     id: "root-cause-verify-candidate-001",
