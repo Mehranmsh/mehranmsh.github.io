@@ -85,7 +85,7 @@ test("builds and executes deterministic JavaScript static-source contract tests 
     });
     assert.equal(result.error, undefined, result.error?.message);
     assert.equal(result.status, 0, String(result.stdout || "") + String(result.stderr || ""));
-    assert.match(result.stdout, /# pass 2/);
+    assert.match(String(result.stdout || "") + String(result.stderr || ""), /# pass 2/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
