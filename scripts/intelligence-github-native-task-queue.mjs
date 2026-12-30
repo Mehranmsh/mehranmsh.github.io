@@ -10,6 +10,7 @@ import { existsSync, lstatSync, linkSync, mkdirSync, readFileSync, readdirSync, 
 import { join } from "node:path";
 import { isAllowedInspectionPath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
 import { validateRootCauseFailureEvidence } from "./intelligence-root-cause-causality.mjs";
+import { isSupportedGithubNativeRootCauseTestPath } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { isTestAuthoringFailureCode, isTestTargetFailureCode } from "./intelligence-test-failure-policy.mjs";
 
 export const MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE = 40;
@@ -465,7 +466,7 @@ function validatePayload(actionType, payload) {
     if (payload.diagnostic.testTargetPath !== undefined &&
         (!payload.diagnostic.failureCodes?.some(isTestTargetFailureCode) ||
          typeof payload.diagnostic.testTargetPath !== "string" ||
-         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.test\.(?:mjs|js|cjs|ts)|(?:ai-singer|engine|scripts)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.diagnostic.testTargetPath) ||
+         !isSupportedGithubNativeRootCauseTestPath(payload.diagnostic.testTargetPath) ||
          (payload.diagnostic.sourceTargetPath === undefined &&
           (payload.paths.length !== 1 || payload.paths[0] !== payload.diagnostic.testTargetPath)))) return "invalid_exact_test_target_path";
     if (payload.diagnostic.sourceTargetPath !== undefined &&
@@ -512,7 +513,7 @@ function validatePayload(actionType, payload) {
         !payload.evidenceLines.every((line, index) => Number.isSafeInteger(line) && line > 0 &&
           (index === 0 || line > payload.evidenceLines[index - 1])) ||
         typeof payload.testTargetPath !== "string" ||
-        !/^(?:scripts\/.+\.test\.(?:mjs|js|cjs|ts)|(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py)$/.test(payload.testTargetPath) ||
+        !isSupportedGithubNativeRootCauseTestPath(payload.testTargetPath) ||
         !["isolated_repair_tests_failed", "repository_tests_failed"].includes(payload.failureCode)) {
       return "invalid_root_cause_candidate_verification_payload";
     }
