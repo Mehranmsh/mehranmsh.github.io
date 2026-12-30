@@ -1972,7 +1972,7 @@ export function observeGithubNativeFindings(options = {}) {
       { evidencePaths: unsupportedSourceFiles.slice(0, 20), unsupportedSourceFiles: unsupportedSourceFiles.slice(0, 20),
         unsupportedSourceFilesTruncated: Math.max(0, unsupportedSourceFiles.length - 20) });
   }
-  if (dockerfiles.length) addFinding(findings, "medium", "dockerfile_configuration_inventory", dockerfiles.length + " Dockerfile configuration file(s) inventoried; BuildKit validation is enforced by the bounded repair workflow before repair execution.", { evidencePaths: dockerfiles.slice(0, 20), dockerfilesTruncated: Math.max(0, dockerfiles.length - 20) });
+  if (dockerfiles.length) addFinding(findings, "medium", "dockerfile_configuration_inventory", dockerfiles.length + " Dockerfile configuration file(s) inventoried; shared BuildKit validation runs in PR CI and again before bounded repair execution.", { evidencePaths: dockerfiles.slice(0, 20), dockerfilesTruncated: Math.max(0, dockerfiles.length - 20) });
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
   const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
   const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, readSourceCached, onScanReadError);
