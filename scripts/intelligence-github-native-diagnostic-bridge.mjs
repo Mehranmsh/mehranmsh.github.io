@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { runGithubNativeIntelligenceTick } from "./intelligence-github-native-tick.mjs";
 import { isAllowedInspectionPath, isAllowedPatchPath, isAllowedAIPatchTarget, isAllowedUIAIPatchTarget, isAllowedControlPlaneRecoveryTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
-import { createGithubNativeTask, enqueueGithubNativeTask, MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } from "./intelligence-github-native-task-queue.mjs";
+import { createGithubNativeTask, enqueueGithubNativeTask, hasQueuedGithubNativeTasks, MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE } from "./intelligence-github-native-task-queue.mjs";
 import { isExactTestFailureCode, isTestAuthoringFailureCode } from "./intelligence-test-failure-policy.mjs";
 
 // Keep producer paths identical to the queue envelope allowlist.
@@ -76,7 +76,7 @@ export function prioritizeCompletedTriageTask(result = {}) {
   const pendingOperationalRisk = Array.isArray(result.operational_risk_statuses) &&
     result.operational_risk_statuses.some(status => ["queued", "leased"].includes(status));
   if (remaining.some(task => ["queued", "leased"].includes(task.status)) ||
-      pendingOperationalRisk) return result;
+      pendingOperationalRisk || hasQueuedGithubNativeTasks()) return result;
   return {
     ...result,
     task_ids: [...completedTriageIds, ...remaining.map(task => task.id)],
