@@ -573,8 +573,7 @@ test("Worker HTML and CSS AI repair requests reject unrelated finding codes and 
       fetchImpl: memory.fetchImpl
     });
     assert.equal(result.ok, false);
-    assert.equal(result.code, item.findingCode === "unknown_html_finding"
-      ? "invalid_patch_request" : "ai_patch_target_not_allowed");
+    assert.equal(result.code, "ai_patch_target_not_allowed");
     assert.equal(aiCalls, 0);
     assert.equal(memory.files.size, 0);
   }
@@ -582,14 +581,14 @@ test("Worker HTML and CSS AI repair requests reject unrelated finding codes and 
 
 
 test("Worker accepts authenticated, syntactically valid generic findings only on ordinary AI source paths", async () => {
-  const targetPath = "scripts/runtime-module.mjs";
+  const targetPath = "scripts/example.mjs";
   const findingCode = "runtime_reference_error";
-  const source = "export const value = undefinedValue;\\n";
+  const source = "export const value = undefinedValue;\n";
   const diff = [
-    "--- a/scripts/runtime-module.mjs", "+++ b/scripts/runtime-module.mjs", "@@ -1,1 +1,1 @@",
+    "--- a/scripts/example.mjs", "+++ b/scripts/example.mjs", "@@ -1,1 +1,1 @@",
     "-export const value = undefinedValue;",
     "+export const value = 1;", ""
-  ].join("\\n");
+  ].join("\n");
   const memory = makeGitHub(source);
   let aiCalls = 0;
   const accepted = await generateGithubNativePatchProposal({
@@ -633,10 +632,10 @@ test("Worker rejects malformed or unknown generic finding identities before infe
       body: {
         baseSha: BASE_SHA, findingCode,
         objective: "Repair the verified source finding in the selected file.",
-        requestId: "c".repeat(64), targetPath: "scripts/runtime-module.mjs"
+        requestId: "c".repeat(64), targetPath: "scripts/example.mjs"
       },
       runAI: async () => { aiCalls++; throw new Error("must not run"); },
-      fetchImpl: makeGitHub("export const value = 1;\\n").fetchImpl
+      fetchImpl: makeGitHub("export const value = 1;\n").fetchImpl
     });
     assert.equal(result.ok, false);
     assert.equal(result.code, "invalid_patch_request");
