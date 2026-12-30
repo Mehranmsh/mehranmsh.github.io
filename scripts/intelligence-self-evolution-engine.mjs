@@ -176,9 +176,11 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
     if (!hasTest && /^(?:scripts|ai-singer|engine)\//.test(path)) {
       let sourceHasExports = false;
       let deterministicPythonStaticContract = false;
+      let deterministicStaticSourceContract = false;
       try {
         const source = readFileSync(join(root, path), "utf8");
         sourceHasExports = /^[\t ]*export(?:\s|\{|\*)/m.test(source);
+        deterministicStaticSourceContract = path.endsWith(".mjs") && !sourceHasExports;
         if (path.endsWith(".py") && Buffer.byteLength(source, "utf8") <= 512 * 1024) {
           const declarations = [...source.matchAll(/^(?:async\s+def|def|class)\s+([A-Za-z_][A-Za-z0-9_]*)/gm)]
             .map(match => match[1]).filter(name => !name.startsWith("_"));
@@ -187,7 +189,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
         }
       } catch {}
       uncovered.push({
-        path, capability, sourceHasExports, deterministicPythonStaticContract,
+        path, capability, sourceHasExports, deterministicPythonStaticContract, deterministicStaticSourceContract,
         priority: /intelligence-(?:github-native|self-improvement|repair|mission)/i.test(path) ? "high" : "medium"
       });
     }
@@ -225,6 +227,7 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
           sourcePath: item.path,
           sourceHasExports: item.sourceHasExports === true,
           ...(item.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
+          ...(item.deterministicStaticSourceContract === true ? { deterministicStaticSourceContract: true } : {}),
           evidence: "No conventionally paired test file was found for " + item.path,
           objective: "Add focused tests for the observed public contracts of " + item.path + "."
         };
