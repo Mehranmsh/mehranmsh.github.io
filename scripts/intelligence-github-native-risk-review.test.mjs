@@ -473,3 +473,75 @@ test("automatic same-SHA verification queues an AI-only repair proposal after ex
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("failed final automatic candidate verification closes the pending state into manual review", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-root-cause-finished-review-"));
+  try {
+    process.chdir(root);
+    const stateRoot = join(root, "review_required");
+    mkdirSync(stateRoot, { recursive: true });
+    const id = "root-cause-" + "9".repeat(40);
+    const baseSha = "a".repeat(40);
+    const sourceSha256 = "b".repeat(64);
+    const failureEvidence = {
+      schemaVersion: 1, failureClass: "assertion", total: 1, failed: 1,
+      signatureSha256: "c".repeat(64),
+      frames: [{ path: "scripts/runtime.mjs", line: 42, column: 3 }]
+    };
+    const task = createGithubNativeTask({
+      id: "root-cause-verify-final-failure",
+      idempotency_key: "root-cause-verify-final-failure-key",
+      title: "Verify final root-cause candidate",
+      objective: "Verify source provenance and reproduce the exact failing test.",
+      action_type: "verify_root_cause_candidate",
+      payload: {
+        rootCauseId: id, candidatePath: "scripts/runtime.mjs", sourceSha256,
+        evidenceLines: [42], testTargetPath: "scripts/runtime.test.mjs",
+        failureCode: "repository_tests_failed"
+      },
+      base_sha: baseSha, max_attempts: 1
+    });
+    writeFileSync(join(stateRoot, id + ".json"), JSON.stringify({
+      schema_version: 1, id, status: "automatic_verification_pending",
+      mode: "automatic_read_only_verification",
+      source: "github_native_root_cause_analysis", base_sha: baseSha,
+      failure_code: "repository_tests_failed", test_target_path: "scripts/runtime.test.mjs",
+      failure_evidence: failureEvidence,
+      automatic_candidate_path: "scripts/runtime.mjs",
+      automatic_candidate_paths: ["scripts/runtime.mjs"],
+      verification_task_id: task.id,
+      verification_tasks: [{ candidate_path: "scripts/runtime.mjs", task_id: task.id, status: "queued" }],
+      automatic_verification: { status: "queued", candidates: [
+        { candidate_path: "scripts/runtime.mjs", task_id: task.id, status: "queued" }
+      ] },
+      analysis: { classification: "source_defect", confidence: 0.95,
+        candidate_targets: [{ path: "scripts/runtime.mjs", source_sha256: sourceSha256, evidence_lines: [42] }] },
+      patch_authorized: false, scope: { allowed_actions: [] }
+    }));
+    const result = persistRootCauseCandidateVerificationResult({
+      root: stateRoot, task, success: false,
+      evidence: {
+        verified: true, baseSha, rootCauseId: id,
+        candidatePath: "scripts/runtime.mjs", testTargetPath: "scripts/runtime.test.mjs",
+        verification: { status: "candidate_source_hash_mismatch", sourceSha256: "d".repeat(64), lineCount: 60, validUtf8: true },
+        testVerification: { status: "inconclusive", checks: [] },
+        causalVerification: { status: "inconclusive", reason: "source_provenance_failed" },
+        sourceProvenanceVerified: false, testFailureStillReproduced: false
+      }
+    });
+    const saved = JSON.parse(readFileSync(join(stateRoot, id + ".json"), "utf8"));
+    assert.equal(result.success, true);
+    assert.equal(saved.status, "review_required");
+    assert.equal(saved.mode, "manual_review");
+    assert.equal(saved.automatic_verification.status, "completed");
+    assert.equal(saved.automatic_verification.candidates[0].status, "failed");
+    assert.equal(saved.verification_tasks[0].status, "failed");
+    assert.equal(saved.patch_authorized, false);
+    assert.deepEqual(saved.scope.allowed_actions, []);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});

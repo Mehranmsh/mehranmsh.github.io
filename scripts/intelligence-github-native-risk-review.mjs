@@ -449,14 +449,32 @@ export function persistRootCauseCandidateVerificationResult({
       ? { ...item, status: success ? "completed" : "failed", completed_at: recordedAt }
       : item)
     : record.verification_tasks;
-  const automaticRepairQueued = (automaticVerification || legacyAutomaticVerification) &&
+  const automaticVerificationActive = automaticVerification || legacyAutomaticVerification;
+  const pendingVerificationTasks = Array.isArray(verificationTasks) &&
+    verificationTasks.some(item => ["queued", "leased"].includes(String(item?.status || "")));
+  const automaticRepairQueued = automaticVerificationActive &&
     Object.values(candidateHandoffs).some(item => typeof item?.mission_id === "string" &&
       !["manual_review", "failed", "review_required", "not_eligible"].includes(String(item?.status || "")));
+  const automaticVerificationFinished = automaticVerificationActive && !pendingVerificationTasks;
+  const nextAutomaticVerificationStatus = pendingVerificationTasks ? "queued" : "completed";
   const next = {
     ...record,
-    status: (automaticVerification || legacyAutomaticVerification)
-      ? (automaticRepairQueued ? "automatic_repair_queued" : "automatic_verification_pending")
-      : record.status,
+    ...(automaticVerificationActive ? {
+      status: automaticRepairQueued ? "automatic_repair_queued" :
+        pendingVerificationTasks ? "automatic_verification_pending" : "review_required",
+      mode: automaticRepairQueued ? "automatic_repair_queued" :
+        pendingVerificationTasks ? "automatic_read_only_verification" : "manual_review",
+      ...(record.automatic_verification && typeof record.automatic_verification === "object"
+        ? { automatic_verification: {
+            ...record.automatic_verification,
+            status: nextAutomaticVerificationStatus,
+            ...(Array.isArray(verificationTasks) ? {
+              candidates: verificationTasks.map(item => ({ ...item }))
+            } : {}),
+            ...(automaticVerificationFinished ? { completed_at: recordedAt } : {})
+          } }
+        : {})
+    } : {}),
     candidate_task_verification: verification,
     candidate_task_verifications: candidateTaskVerifications,
     ...(Array.isArray(verificationTasks) ? { verification_tasks: verificationTasks } : {}),
