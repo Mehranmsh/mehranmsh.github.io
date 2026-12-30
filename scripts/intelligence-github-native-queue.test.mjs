@@ -274,6 +274,56 @@ test("selected diagnostic core findings create a bounded quota-gated repair miss
   assert.equal(result.mission.scope.allowed_actions.includes("propose_code_patch"), true);
 });
 
+test("TypeScript and JSX syntax/import findings reach bounded AI repair while MTS/CTS remain review-only", () => {
+  const repairable = [
+    { severity: "high", code: "critical_source_syntax_invalid",
+      targetPath: "src/components/App.tsx", detail: "src/components/App.tsx: parse error" },
+    { severity: "high", code: "relative_import_target_missing",
+      targetPath: "src/components/App.tsx", missingSpecifier: "./missing-runtime",
+      detail: "src/components/App.tsx -> ./missing-runtime" },
+    { severity: "high", code: "critical_source_syntax_invalid",
+      targetPath: "src/widgets/Panel.jsx", detail: "src/widgets/Panel.jsx: parse error" }
+  ];
+  for (const [index, finding] of repairable.entries()) {
+    const classification = classifyGithubNativeFinding(finding);
+    assert.equal(classification.lane, "ai_assisted", finding.targetPath);
+    assert.equal(classification.automated, true, finding.targetPath);
+    const baseSha = String(index + 1).repeat(40);
+    const diagnosticVerification = {
+      status: "confirmed", base_sha: baseSha, target_path: finding.targetPath,
+      finding_code: finding.code, digest: String(index + 4).repeat(64),
+      targets: [{
+        target_path: finding.targetPath, finding_code: finding.code,
+        source_sha256: String(index + 7).repeat(64)
+      }]
+    };
+    const result = buildGithubNativeSelfRepairMission({
+      baseSha, findings: [finding], diagnosticVerification,
+      runId: "typescript-repair-handoff-" + index
+    });
+    assert.equal(result.mission.mode, "bounded_app_repair", finding.targetPath);
+    assert.equal(result.mission.scope.patch_target_path, finding.targetPath);
+    assert.equal(result.mission.scope.ai_patch_allowed, true);
+    assert.equal(result.mission.ai_required, true);
+    assert.equal(result.mission.d1_required, false);
+    assert.equal(isBoundedGithubNativeRepairMission(result.mission), true, finding.targetPath + ':' + finding.code);
+  }
+
+  for (const targetPath of ["src/components/App.test.mts", "src/components/App.cts", "src/components/App.mts"]) {
+    const finding = {
+      severity: "high", code: "critical_source_syntax_invalid",
+      targetPath, detail: targetPath + ": parse error"
+    };
+    assert.equal(classifyGithubNativeFinding(finding).lane, "manual_review", targetPath);
+    const result = buildGithubNativeSelfRepairMission({
+      baseSha: "f".repeat(40), findings: [finding]
+    });
+    assert.equal(result.mission.mode, "read_only_diagnostic", targetPath);
+    assert.equal(result.mission.scope.patch_target_path, undefined, targetPath);
+    assert.equal(result.mission.ai_required, false, targetPath);
+  }
+});
+
 test("every diagnostic finding has an explicit repairability lane", async () => {
   const { classifyGithubNativeFinding, summarizeGithubNativeRepairability } = await import("./intelligence-github-native-queue.mjs");
   const codes = [
