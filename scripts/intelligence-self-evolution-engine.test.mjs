@@ -99,6 +99,28 @@ test("self-evolution assessment reports missing schedules and required component
   }
 });
 
+
+test("intentional autonomy pause is not reported as a missing diagnosis or repair schedule", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-paused-schedules-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    for (const path of [
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      ".github/workflows/intelligence-github-native-pr-verifier.yml"
+    ]) writeFileSync(join(root, path), "export {};\\n");
+    writeFileSync(join(root, ".github/workflows/intelligence-github-native.yml"),
+      "# INTELLIGENCE_AUTONOMY_PAUSED: intentionally disabled during subsystem completion\\non:\\n  workflow_dispatch:\\n");
+    writeFileSync(join(root, ".github/workflows/intelligence-github-native-bounded-repair.yml"),
+      "# INTELLIGENCE_AUTONOMY_PAUSED: intentionally disabled during subsystem completion\\non:\\n  workflow_dispatch:\\n");
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    assert.equal(report.backlog.some(item => item.id === "hourly_diagnosis_schedule"), false);
+    assert.equal(report.backlog.some(item => item.id === "hourly_repair_schedule"), false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("empty and import-only test files do not count as substantive coverage", () => {
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-empty-tests-"));
   try {
