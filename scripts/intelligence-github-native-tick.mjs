@@ -504,6 +504,15 @@ export function inspectLegacyIndependenceConfiguration(
   return risks;
 }
 
+export function isRepositorySyntaxSourceFileName(name) {
+  return typeof name === "string" && /\\.(?:mjs|cjs|js|py)$/i.test(name);
+}
+
+export function isRepositoryDockerfileName(name) {
+  return typeof name === "string" &&
+    /^(?:dockerfile(?:\\.[^.\\/]+)?|.+\\.dockerfile)$/i.test(name);
+}
+
 function collectRepositorySourceFiles(onReadError) {
   const found = [];
   const ignored = new Set([
