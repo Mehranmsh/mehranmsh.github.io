@@ -15,7 +15,7 @@ for (const path of files) {
   const result = spawnSync("docker", ["buildx", "build", "--check", "--progress=plain", "--file", path, context], {
     encoding: "utf8", timeout: 180000, maxBuffer: 4 * 1024 * 1024
   });
-  const detail = [result.stdout, result.stderr, result.error?.message].filter(Boolean).join("\\n").slice(-2400);
+  const detail = [result.stdout, result.stderr, result.error?.message].filter(Boolean).join("\n").slice(-2400);
   const item = { path, context, passed: !result.error && result.status === 0, exitCode: result.status, detail };
   console.log(JSON.stringify(item));
   if (!item.passed) failures.push(item);
