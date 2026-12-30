@@ -383,7 +383,7 @@ test("preserves active or conflicting legacy finished markers for explicit revie
     ...marker, lease_expires_at: new Date(now - 60_000).toISOString()
   };
   writeFileSync(markerPath, JSON.stringify(expiredMarker));
-  const conflictingQueued = { ...original, status: "queued" };
+  const conflictingQueued = { ...original, status: "queued", objective: "Conflicting task definition must remain untouched." };
   mkdirSync("intelligence/github-native/tasks/queued", { recursive: true });
   writeFileSync("intelligence/github-native/tasks/queued/legacy-finished-conflict.json", JSON.stringify(conflictingQueued));
   const conflict = recoverExpiredGithubNativeTaskLeases({ now });
