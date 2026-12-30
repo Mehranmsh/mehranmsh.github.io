@@ -8,7 +8,8 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { runGithubNativePythonTestSuites } from "./intelligence-github-native-python-test-runner.mjs";
 import { buildDeterministicRepairPatch } from "./intelligence-deterministic-repair.mjs";
-import { isAllowedInspectionPath, isAllowedTestAuthoringTarget, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { isAllowedInspectionPath, isSafeRelativeImportSpecifier, isSafePythonImportSpecifier } from "./intelligence-patch-policy.mjs";
+import { isSupportedGithubNativeRootCauseTestPath } from "./intelligence-github-native-root-cause-analysis.mjs";
 import { inspectPythonAbsoluteImports, inspectPythonDynamicImports, inspectPythonRelativeImports, extractInlineHtmlScripts, extractExternalHtmlScripts, extractHtmlMediaReferences, extractCssAssetReferences, extractInlineHtmlStyles, inspectHtmlSemanticInventory } from "./intelligence-github-native-tick.mjs";
 import { parseJsoncSource } from "./intelligence-jsonc-parser.mjs";
 import { persistRootCauseCandidateVerificationResult } from "./intelligence-github-native-risk-review.mjs";
@@ -125,11 +126,10 @@ function qualityCheck() {
 }
 function verifyExactTestTarget(testTargetPath, paths, baseSha) {
   if (checkedOutSha() && checkedOutSha() !== baseSha) return { status: "inconclusive", reason: "checked_out_sha_mismatch", checks: [] };
-  const isNodeTest = typeof testTargetPath === "string" && /^scripts\/.+\.test\.(?:mjs|js|cjs|ts)$/.test(testTargetPath);
-  const isPythonTest = typeof testTargetPath === "string" &&
-    /^(?:scripts|ai-singer|engine)\/test_[A-Za-z0-9_]+\.py$/.test(testTargetPath);
-  if (typeof testTargetPath !== "string" || !isAllowedTestAuthoringTarget(testTargetPath) ||
-      (!isNodeTest && !isPythonTest) ||
+  const isNodeTest = typeof testTargetPath === "string" && /\.(?:mjs|cjs|js|ts)$/i.test(testTargetPath);
+  const isPythonTest = typeof testTargetPath === "string" && /\.py$/i.test(testTargetPath);
+  if (typeof testTargetPath !== "string" || !isSupportedGithubNativeRootCauseTestPath(testTargetPath) ||
+      !(isNodeTest || isPythonTest) ||
       !Array.isArray(paths) || paths.length !== 1 || paths[0] !== testTargetPath) {
     return { status: "inconclusive", reason: "exact_test_target_missing_or_not_allowlisted", checks: [] };
   }
