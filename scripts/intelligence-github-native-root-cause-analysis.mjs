@@ -18,7 +18,7 @@ export function isSupportedGithubNativeRootCauseTestPath(value) {
   const filename = segments.at(-1) || "";
   const stem = filename.replace(/\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|py)$/i, "");
   const explicitlyNamedTest = /^test[-_]/i.test(stem) ||
-    /\.(?:test|spec)$/i.test(stem) || /(?:[-_]test)$/i.test(stem);
+    /\.(?:test|spec)$/i.test(stem);
   const dedicatedTestDirectory = segments.some(segment => /^__tests__$/i.test(segment));
   return explicitlyNamedTest || dedicatedTestDirectory;
 }
