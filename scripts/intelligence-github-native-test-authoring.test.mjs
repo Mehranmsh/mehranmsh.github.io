@@ -320,6 +320,10 @@ test("accepts only explicitly scoped test-authoring missions", () => {
     }
   };
   assert.equal(isBoundedTestAuthoringMission(deterministicPythonMission), true);
+  assert.equal(isBoundedTestAuthoringMission({
+    ...deterministicPythonMission,
+    scope: { ...deterministicPythonMission.scope, deterministic_python_static_contract: false }
+  }), false);
   const deterministicJavaScriptMission = {
     ...mission, ai_required: false,
     authoring_mode: "deterministic_no_ai_static_source_contract",
@@ -330,6 +334,10 @@ test("accepts only explicitly scoped test-authoring missions", () => {
     }
   };
   assert.equal(isBoundedTestAuthoringMission(deterministicJavaScriptMission), true);
+  assert.equal(isBoundedTestAuthoringMission({
+    ...deterministicJavaScriptMission,
+    scope: { ...deterministicJavaScriptMission.scope, deterministic_static_source_contract: false }
+  }), false);
   assert.equal(isBoundedTestAuthoringMission({
     ...deterministicJavaScriptMission,
     scope: { ...deterministicJavaScriptMission.scope, source_target_path: "scripts/other.mjs" }
