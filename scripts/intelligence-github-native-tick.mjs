@@ -504,6 +504,15 @@ export function inspectLegacyIndependenceConfiguration(
   return risks;
 }
 
+export function isRepositorySyntaxSourceFileName(name) {
+  return typeof name === "string" && /\.(?:mjs|cjs|js|py)$/i.test(name);
+}
+
+export function isRepositoryDockerfileName(name) {
+  return typeof name === "string" &&
+    /^(?:dockerfile(?:\.[^.\/]+)?|.+\.dockerfile)$/i.test(name);
+}
+
 function collectRepositorySourceFiles(onReadError) {
   const found = [];
   const ignored = new Set([
@@ -519,7 +528,7 @@ function collectRepositorySourceFiles(onReadError) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\.(?:mjs|cjs|js|py)$/.test(entry.name)) found.push(child);
+      else if (entry.isFile() && isRepositorySyntaxSourceFileName(entry.name)) found.push(child);
     }
   };
   visit(".");
@@ -541,7 +550,7 @@ export function collectRepositoryDockerfiles(onReadError) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && (entry.name === "Dockerfile" || /\.Dockerfile$/i.test(entry.name))) found.push(child);
+      else if (entry.isFile() && isRepositoryDockerfileName(entry.name)) found.push(child);
     }
   };
   visit(".");
