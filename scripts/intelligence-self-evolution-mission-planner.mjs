@@ -189,6 +189,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       evidence: String(item.evidence || "").slice(0, 300),
       ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
       ...(isAllowedTestAuthoringSource(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
+      ...(typeof item.sourceHasExports === "boolean" ? { sourceHasExports: item.sourceHasExports } : {}),
       ...(item.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
       ...(item.deterministicStaticSourceContract === true ? { deterministicStaticSourceContract: true } : {}),
       lane: routing.lane,
