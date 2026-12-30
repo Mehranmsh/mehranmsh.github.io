@@ -113,11 +113,11 @@ test("empty and import-only test files do not count as substantive coverage", ()
     ]) {
       const absolute = join(root, path);
       mkdirSync(join(absolute, ".."), { recursive: true });
-      let content = "export const ready = true;\\n";
-      if (path.endsWith(".yml")) content = 'on:\\n  schedule:\\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "47 * * * *" : "20 * * * *") + '"\\n';
+      let content = "export const ready = true;\n";
+      if (path.endsWith(".yml")) content = 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "47 * * * *" : "20 * * * *") + '"\n';
       if (path.endsWith("empty-paired.test.mjs")) content = "";
-      if (path.endsWith("import-only-aggregate.test.mjs")) content = 'import { ready } from "./import-only-covered.mjs";\\n';
-      if (path.endsWith("valid-covered.test.mjs")) content = 'import test from "node:test";\\nimport assert from "node:assert/strict";\\nimport { ready } from "./valid-covered.mjs";\\ntest("checks ready", () => assert.equal(ready, true));\\n';
+      if (path.endsWith("import-only-aggregate.test.mjs")) content = 'import { ready } from "./import-only-covered.mjs";\n';
+      if (path.endsWith("valid-covered.test.mjs")) content = 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { ready } from "./valid-covered.mjs";\ntest("checks ready", () => assert.equal(ready, true));\n';
       writeFileSync(absolute, content);
     }
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
