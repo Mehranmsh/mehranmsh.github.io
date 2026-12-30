@@ -274,6 +274,7 @@ test("diagnostic source scope excludes protected and test files while covering e
   assert.equal(isAllowedDiagnosticSourcePath("scripts/app.mjs"), true);
   assert.equal(isAllowedDiagnosticSourcePath("src/app.js"), true);
   assert.equal(isAllowedDiagnosticSourcePath("src/App.tsx"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("src/component.jsx"), true);
   assert.equal(isAllowedDiagnosticSourcePath("src/model.ts"), true);
   assert.equal(isAllowedDiagnosticSourcePath("src/module.mts"), false);
   assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
@@ -285,7 +286,7 @@ test("diagnostic source scope excludes protected and test files while covering e
 });
 
 
-test("import diagnostics cover all non-test JavaScript and Python sources independently of repair scope", () => {
+test("import diagnostics cover all non-test JavaScript, TypeScript, and Python sources independently of repair scope", () => {
   for (const path of [
     "worker.js",
     "instrument-sampler.js",
@@ -338,11 +339,11 @@ test("controlled fault injection detects missing imports in expanded application
 test("TypeScript relative import resolution recognizes TS declaration and index targets", () => {
   const checks = inspectJavaScriptRelativeImports(
     "src/App.tsx",
-    'import type { Runtime } from "./runtime"; import { Card } from "./components";',
-    path => new Set(["src/runtime.d.ts", "src/components/index.tsx"]).has(path)
+    'import type { Runtime } from "./runtime"; import { Card } from "./components"; import type { Theme } from "./types";',
+    path => new Set(["src/runtime.d.ts", "src/components/index.tsx", "src/types/index.d.ts"]).has(path)
   );
   assert.deepEqual(checks.map(item => [item.target, item.present]), [
-    ["./runtime", true], ["./components", true]
+    ["./runtime", true], ["./components", true], ["./types", true]
   ]);
 });
 
