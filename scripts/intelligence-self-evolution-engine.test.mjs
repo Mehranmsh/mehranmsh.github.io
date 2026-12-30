@@ -35,9 +35,13 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
           ? 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { covered } from "./intelligence-covered.mjs";\ntest("covers paired module", () => assert.ok(covered));\n'
         : path.endsWith("aggregate-contract.test.mjs")
           ? 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { covered } from "./intelligence-covered.mjs";\ntest("covers imported module", () => assert.ok(covered));\n'
-          : path.endsWith("intelligence-agent.mjs")
-            ? "async function main() {}\nmain();\n"
-            : "export const ready = true;\n");
+          : path.endsWith("example-module.py")
+          ? "def ready():\n    return True\n"
+        : path.endsWith("test_example_module.py")
+          ? "def test_example_module():\n    assert True\n"
+        : path.endsWith("intelligence-agent.mjs")
+          ? "async function main() {}\nmain();\n"
+          : "export const ready = true;\n");
     }
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.equal(report.mode, "read_only_self_evolution_assessment");
