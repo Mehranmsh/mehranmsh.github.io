@@ -16,6 +16,7 @@ import {
   inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
   inspectWorkflowRunScriptSyntax,
+  inspectWorkflowActionReferences,
   checkRepositorySourceSyntax,
   checkTypeScriptSourceBatch,
   collectWorkflowFiles,
@@ -904,4 +905,40 @@ test("workflow run script extraction failures are visible as manual-review findi
   assert.equal(checks[0].passed, false);
   assert.equal(checks[0].unavailable, true);
   assert.equal(checks[0].detail, "yaml_runtime_unavailable");
+});
+
+
+test("workflow action references distinguish full SHA pins from mutable refs", () => {
+  const checks = inspectWorkflowActionReferences(
+    [{ path: ".github/workflows/actions.yml", source: "fixture" }],
+    {
+      extractReferences: () => ({
+        available: true,
+        scripts: [],
+        actions: [
+          { job: "build", step: "pinned", uses: "actions/checkout@0123456789abcdef0123456789abcdef01234567" },
+          { job: "build", step: "tag", uses: "actions/checkout@v4" },
+          { job: "build", step: "branch", uses: "owner/action@main" },
+          { job: "build", step: "local", uses: "./.github/actions/local" },
+          { job: "build", step: "docker", uses: "docker://alpine:3.20" },
+          { job: "release", step: "<job>", uses: "owner/repo/.github/workflows/release.yml@v2" }
+        ]
+      })
+    }
+  );
+  assert.deepEqual(checks.map(item => [item.uses, item.detail]), [
+    ["actions/checkout@v4", "external_action_reference_not_full_commit_sha"],
+    ["owner/action@main", "external_action_reference_not_full_commit_sha"],
+    ["owner/repo/.github/workflows/release.yml@v2", "external_action_reference_not_full_commit_sha"]
+  ]);
+});
+
+test("workflow action reference extraction failure is explicit", () => {
+  const checks = inspectWorkflowActionReferences(
+    [{ path: ".github/workflows/unreadable.yml", source: "fixture" }],
+    { extractReferences: () => ({ available: false, detail: "yaml_parser_missing" }) }
+  );
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].unavailable, true);
+  assert.equal(checks[0].detail, "yaml_parser_missing");
 });

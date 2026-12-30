@@ -1337,17 +1337,25 @@ function extractWorkflowRunScripts(source = "") {
     "jobs = workflow.is_a?(Hash) ? workflow['jobs'] : {}",
     "jobs = {} unless jobs.is_a?(Hash)",
     "scripts = []",
+    "actions = []",
     "jobs.each do |job_name, job|",
     "  next unless job.is_a?(Hash)",
+    "  if job['uses'].is_a?(String)",
+    "    actions << { job: job_name.to_s, step: '<job>', uses: job['uses'] }",
+    "  end",
     "  Array(job['steps']).each_with_index do |step, index|",
-    "    next unless step.is_a?(Hash) && step['run'].is_a?(String)",
+    "    next unless step.is_a?(Hash)",
+    "    if step['uses'].is_a?(String)",
+    "      actions << { job: job_name.to_s, step: (step['name'] || \"step-#{index + 1}\").to_s, uses: step['uses'] }",
+    "    end",
+    "    next unless step['run'].is_a?(String)",
     "    runner = job['runs-on']",
     "    shell = step['shell']",
     "    shell ||= (runner.to_s.match?(/windows/i) ? 'pwsh' : 'bash')",
     "    scripts << { job: job_name.to_s, step: (step['name'] || \"step-#{index + 1}\").to_s, shell: shell.to_s, script: step['run'] }",
     "  end",
     "end",
-    "STDOUT.write(JSON.generate(scripts))"
+    "STDOUT.write(JSON.generate({ scripts: scripts, actions: actions }))"
   ].join("; ");
   const result = spawnSync("ruby", ["-e", ruby], {
     input: String(source), encoding: "utf8", timeout: 15000,
@@ -1357,8 +1365,12 @@ function extractWorkflowRunScripts(source = "") {
     return { available: false, detail: String(result.stderr || result.error?.message || "workflow_run_script_extraction_failed").replace(/\s+/g, " ").slice(0, 180) };
   }
   try {
-    const scripts = JSON.parse(result.stdout || "[]");
-    return Array.isArray(scripts) ? { available: true, scripts } : { available: false, detail: "workflow_run_script_extraction_invalid_result" };
+    const parsed = JSON.parse(result.stdout || "{}");
+    const scripts = Array.isArray(parsed) ? parsed : parsed.scripts;
+    const actions = Array.isArray(parsed.actions) ? parsed.actions : [];
+    return Array.isArray(scripts)
+      ? { available: true, scripts, actions }
+      : { available: false, detail: "workflow_run_script_extraction_invalid_result" };
   } catch (error) {
     return { available: false, detail: String(error?.message || "workflow_run_script_json_invalid").slice(0, 180) };
   }
@@ -1409,6 +1421,47 @@ export function inspectWorkflowRunScriptSyntax(workflowFiles, {
     }
   }
   return checks;
+}
+
+
+/**
+ * Audit external GitHub Actions and reusable workflows for immutable refs.
+ * Local actions and Docker container actions do not use Git ref pinning.
+ */
+export function inspectWorkflowActionReferences(workflowFiles, {
+  extractReferences = extractWorkflowRunScripts
+} = {}) {
+  const findings = [];
+  for (const { path, source } of Array.isArray(workflowFiles) ? workflowFiles : []) {
+    let extracted;
+    try { extracted = extractReferences(source, path); }
+    catch (error) {
+      extracted = { available: false, detail: String(error?.message || "workflow_action_reference_extraction_failed") };
+    }
+    if (!extracted || extracted.available !== true || !Array.isArray(extracted.actions)) {
+      findings.push({
+        path, job: "", step: "", uses: "", unavailable: true,
+        detail: String(extracted?.detail || "workflow_action_reference_extraction_unavailable").slice(0, 180)
+      });
+      continue;
+    }
+    for (const action of extracted.actions) {
+      const uses = String(action?.uses || "").trim();
+      if (!uses || uses.startsWith("./") || uses.startsWith("docker://")) continue;
+      const at = uses.lastIndexOf("@");
+      const ref = at >= 0 ? uses.slice(at + 1) : "";
+      if (/^[a-f0-9]{40}$/i.test(ref)) continue;
+      findings.push({
+        path,
+        job: String(action?.job || ""),
+        step: String(action?.step || ""),
+        uses,
+        pinned: false,
+        detail: at < 0 ? "external_action_reference_missing_ref" : "external_action_reference_not_full_commit_sha"
+      });
+    }
+  }
+  return findings;
 }
 
 export function collectWorkflowFiles(
@@ -2390,6 +2443,18 @@ export function observeGithubNativeFindings(options = {}) {
       addFinding(findings, "high", "workflow_shell_syntax_invalid",
         check.path + " [" + check.job + "/" + check.step + "]: " + check.detail,
         { evidencePath: check.path });
+    }
+  }
+  const workflowActionReferenceFindings = inspectWorkflowActionReferences(workflowFiles);
+  for (const check of workflowActionReferenceFindings) {
+    if (check.unavailable) {
+      addFinding(findings, "medium", "workflow_action_reference_scan_unavailable",
+        check.path + ": " + check.detail,
+        { evidencePath: check.path, manualReviewRequired: true });
+    } else {
+      addFinding(findings, "medium", "workflow_action_ref_not_pinned",
+        check.path + " [" + check.job + "/" + check.step + "]: " + check.uses + " (" + check.detail + ")",
+        { evidencePath: check.path, manualReviewRequired: true });
     }
   }
   const repairRunnerForWorkerGuard = existsSync("scripts/intelligence-github-native-repair-runner.mjs")
