@@ -27,7 +27,7 @@ export const TASK_ACTIONS = Object.freeze([
 ]);
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/;
-const ROOT_CAUSE_SOURCE_EXTENSION = /\.(?:mjs|js|cjs|jsx|ts|tsx|py)$/i;
+const ROOT_CAUSE_SOURCE_EXTENSION = /\.(?:mjs|js|cjs|jsx|ts|tsx|mts|cts|py)$/i;
 
 function dir(status) { return join(TASK_ROOT, status); }
 function ensureSafeDirectory(path) {
@@ -473,7 +473,7 @@ function validatePayload(actionType, payload) {
         (!payload.diagnostic.failureCodes?.some(code =>
            isTestAuthoringFailureCode(code) || code === "isolated_repair_tests_failed" || code === "unclassified_test_failure") ||
          typeof payload.diagnostic.sourceTargetPath !== "string" ||
-         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs|jsx|ts|tsx|py)|(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py)$/.test(payload.diagnostic.sourceTargetPath) ||
+         !/^(?:scripts\/[A-Za-z0-9_./-]{1,180}\.(?:mjs|js|cjs|jsx|ts|tsx|mts|cts|py)|(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py)$/.test(payload.diagnostic.sourceTargetPath) ||
          /\.test\.(?:mjs|js|cjs|jsx|ts|tsx)$/.test(payload.diagnostic.sourceTargetPath) ||
          /(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(payload.diagnostic.sourceTargetPath) ||
          payload.paths.length !== 1 ||
