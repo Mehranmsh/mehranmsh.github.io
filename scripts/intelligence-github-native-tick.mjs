@@ -516,7 +516,7 @@ export function isRepositoryDockerfileName(name) {
     /^(?:dockerfile(?:\.[^.\/]+)?|.+\.dockerfile)$/i.test(name);
 }
 
-function collectRepositorySourceFiles(onReadError) {
+export function collectRepositorySourceFiles(onReadError) {
   const found = [];
   const ignored = new Set([
     ".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor",
