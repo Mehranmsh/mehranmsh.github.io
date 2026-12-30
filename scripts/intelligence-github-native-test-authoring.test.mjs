@@ -73,14 +73,14 @@ test("builds and executes deterministic JavaScript static-source contract tests 
     assert.match(generated.content, /node:child_process/);
     assert.match(generated.content, /--check/);
     assert.match(generated.content, /doesNotMatch/);
-    assert.doesNotMatch(generated.content, /import .*static_worker\\.mjs/);
+    assert.doesNotMatch(generated.content, /import .*static_worker/);
     const applied = applyValidatedNewTestFilePatch({
       baseSha: sha, expectedBaseSha: sha, targetPath,
       summary: generated.summary, diff: generated.diff
     });
     assert.equal(applied.ok, true);
     writeFileSync(join(root, targetPath), applied.content, "utf8");
-    const result = spawnSync(process.execPath, ["--test", targetPath], {
+    const result = spawnSync(process.execPath, ["--test", "--test-reporter=tap", targetPath], {
       cwd: root, encoding: "utf8", timeout: 15000
     });
     assert.equal(result.error, undefined, result.error?.message);
