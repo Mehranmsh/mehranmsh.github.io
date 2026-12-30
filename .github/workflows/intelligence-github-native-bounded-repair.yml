@@ -167,6 +167,7 @@ jobs:
           cat "$RUNNER_TEMP/github-native-diagnostic-bridge.json" >> "$GITHUB_STEP_SUMMARY"
           TASK_METADATA="$(node --input-type=module - "$RUNNER_TEMP/github-native-diagnostic-bridge.json" <<'NODE'
           import { readFileSync } from "node:fs";
+          import { findNextQueuedGithubNativeTask } from "./scripts/intelligence-github-native-task-queue.mjs";
           const result = JSON.parse(readFileSync(process.argv[2], "utf8"));
           const genericId = result.task_ids?.[0];
           const genericStatus = result.statuses?.[0];
@@ -179,20 +180,30 @@ jobs:
           const queuedRiskIndex = riskStatuses.findIndex(status => status === "queued");
           const leasedRiskIndex = riskStatuses.findIndex(status => status === "leased");
           const completedRiskIndex = riskStatuses.findIndex(status => status === "completed");
-          const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex
-            : leasedRiskIndex >= 0 ? leasedRiskIndex : completedRiskIndex;
+          const selectedRiskIndex = queuedRiskIndex >= 0 ? queuedRiskIndex : leasedRiskIndex;
           const riskId = selectedRiskIndex >= 0 ? riskIds[selectedRiskIndex] : undefined;
           const riskStatus = selectedRiskIndex >= 0 ? riskStatuses[selectedRiskIndex] : undefined;
           // Exact failed-test reproduction takes priority so read-only risk
           // inspections cannot consume the one task execution slot and starve triage.
           const genericPending = typeof genericId === "string" &&
             ["queued", "leased", "completed"].includes(genericStatus);
-          const useRiskTask = !triagePending && !genericPending && (
-            queuedRiskIndex >= 0 || leasedRiskIndex >= 0 ||
-            (typeof genericId !== "string" && completedRiskIndex >= 0)
-          );
-          const id = triagePending ? triageId : useRiskTask ? riskId : genericId;
-          const status = triagePending ? triageStatus : useRiskTask ? riskStatus : genericStatus;
+          const useRiskTask = !triagePending && !genericPending &&
+            (queuedRiskIndex >= 0 || leasedRiskIndex >= 0);
+          // If this run has no new diagnostic or risk task, drain one remaining
+          // supported queue action instead of repeatedly dispatching an idle run.
+          const fallbackActionTypes = [
+            "repository_quality_check", "source_security_audit", "inspect_repository",
+            "run_repository_tests", "diagnostic_finding_inspection"
+          ];
+          const fallbackTask = !triagePending && !genericPending && !useRiskTask &&
+            typeof genericId !== "string"
+            ? fallbackActionTypes.map(actionType => findNextQueuedGithubNativeTask({
+                actionType, baseSha: process.env.GITHUB_SHA
+              })).find(Boolean)
+            : null;
+          const id = triagePending ? triageId : useRiskTask ? riskId : genericId || fallbackTask?.id;
+          const status = triagePending ? triageStatus : useRiskTask ? riskStatus
+            : typeof genericId === "string" ? genericStatus : fallbackTask?.status;
           if (typeof id === "string" && ["queued", "leased", "completed"].includes(status)) {
             process.stdout.write(JSON.stringify({ id, status }));
           }
