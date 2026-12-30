@@ -63,6 +63,17 @@ export function testTargetPathForSource(path) {
   return path.slice(0, -extension.length) + ".test" + extension;
 }
 
+function hasSubstantiveTestEvidence(root, testPath) {
+  let source;
+  try { source = readFileSync(join(root, testPath), "utf8"); }
+  catch { return false; }
+  if (!source.trim()) return false;
+  if (testPath.toLowerCase().endsWith(".py")) {
+    return /^\s*(?:async\s+)?def\s+test_[A-Za-z0-9_]+\s*\(/m.test(source);
+  }
+  return /\b(?:test|it)\s*(?:\.\s*[A-Za-z_$][A-Za-z0-9_$]*)?\s*\(/.test(source);
+}
+
 function pairedTestCandidates(path) {
   const extension = extname(path);
   const stem = path.slice(0, -extension.length);
@@ -115,6 +126,7 @@ function collectAggregateTestCoverage(root, testFiles, sourceSet) {
   const importPattern = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s*)["']([^"']+)["']/g;
   const extensions = [".mjs", ".js", ".cjs", ".py"];
   for (const testPath of testFiles) {
+    if (!hasSubstantiveTestEvidence(root, testPath)) continue;
     let source;
     try { source = readFileSync(join(root, testPath), "utf8"); }
     catch { continue; }
@@ -158,7 +170,8 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
   for (const path of files) {
     const capability = classifyCapability(path);
     capabilities.set(capability, (capabilities.get(capability) || 0) + 1);
-    const hasTest = pairedTestCandidates(path).some(candidate => existsSync(join(root, candidate))) ||
+    const hasTest = pairedTestCandidates(path).some(candidate =>
+      existsSync(join(root, candidate)) && hasSubstantiveTestEvidence(root, candidate)) ||
       aggregateTestCoverage.has(path);
     if (!hasTest && /^(?:scripts|ai-singer|engine)\//.test(path)) {
       let sourceHasExports = false;
