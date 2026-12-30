@@ -98,12 +98,23 @@ test("HTML and CSS test fixtures are excluded from every automatic repair lane",
   assert.equal(isAllowedUIAIPatchTarget("assets/css/theme.css"), true);
 });
 
+test("MTS and CTS test files remain excluded from import and repair eligibility", () => {
+  for (const path of ["scripts/example.test.mts", "scripts/example.spec.cts", "scripts/test-example.mts"]) {
+    assert.equal(isTestSourcePath(path), true, path);
+    assert.equal(isAllowedAIPatchTarget(path), false, path);
+  }
+  assert.equal(isAllowedAIPatchTarget("scripts/runtime.mts"), false);
+  assert.equal(isAllowedAIPatchTarget("scripts/runtime.cts"), false);
+});
+
 test("AI repair covers Intelligence modules while retaining test and trust-boundary exclusions", () => {
   assert.equal(isAllowedAIPatchTarget("scripts/example.mjs"), true);
   assert.equal(isAllowedAIPatchTarget("scripts/nested/example.js"), true);
   for (const path of [
     "scripts/example.test.mjs",
     "scripts/example.test.tsx",
+    "scripts/example.test.mts",
+    "scripts/example.spec.cts",
     "scripts/example.spec.js",
     "scripts/test-example.mjs",
     "scripts/test_example.py",
