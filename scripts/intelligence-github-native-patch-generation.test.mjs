@@ -579,3 +579,67 @@ test("Worker HTML and CSS AI repair requests reject unrelated finding codes and 
     assert.equal(memory.files.size, 0);
   }
 });
+
+
+test("Worker accepts authenticated, syntactically valid generic findings only on ordinary AI source paths", async () => {
+  const targetPath = "scripts/runtime-module.mjs";
+  const findingCode = "runtime_reference_error";
+  const source = "export const value = undefinedValue;\\n";
+  const diff = [
+    "--- a/scripts/runtime-module.mjs", "+++ b/scripts/runtime-module.mjs", "@@ -1,1 +1,1 @@",
+    "-export const value = undefinedValue;",
+    "+export const value = 1;", ""
+  ].join("\\n");
+  const memory = makeGitHub(source);
+  let aiCalls = 0;
+  const accepted = await generateGithubNativePatchProposal({
+    env: { MEHRAN_REPORTS_GITHUB_TOKEN: TOKEN, MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+    body: {
+      baseSha: BASE_SHA, findingCode,
+      objective: "Repair the verified runtime reference error in the selected source.",
+      requestId: "a".repeat(64), targetPath
+    },
+    runAI: async () => {
+      aiCalls++;
+      return {
+        ok: true, provider: "cloudflare", model: "test-model",
+        text: JSON.stringify({ summary: "Repair the verified runtime reference error", diff })
+      };
+    },
+    fetchImpl: memory.fetchImpl
+  });
+  assert.equal(accepted.ok, true, accepted.code);
+  assert.equal(aiCalls, 1);
+
+  const unsafe = await generateGithubNativePatchProposal({
+    env: { MEHRAN_REPORTS_GITHUB_TOKEN: TOKEN, MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+    body: {
+      baseSha: BASE_SHA, findingCode,
+      objective: "Repair a generic finding in an HTML page, which is not an ordinary AI target.",
+      requestId: "b".repeat(64), targetPath: "pages/home.html"
+    },
+    runAI: async () => { throw new Error("must not run"); },
+    fetchImpl: makeGitHub(source).fetchImpl
+  });
+  assert.equal(unsafe.ok, false);
+  assert.equal(unsafe.code, "ai_patch_target_not_allowed");
+});
+
+test("Worker rejects malformed or unknown generic finding identities before inference", async () => {
+  for (const findingCode of ["Unknown!", "unknown", "bad code", "x".repeat(101)]) {
+    let aiCalls = 0;
+    const result = await generateGithubNativePatchProposal({
+      env: { MEHRAN_REPORTS_GITHUB_TOKEN: TOKEN, MEHRAN_GITHUB_NATIVE_AI_REPAIR_ENABLED: "true" },
+      body: {
+        baseSha: BASE_SHA, findingCode,
+        objective: "Repair the verified source finding in the selected file.",
+        requestId: "c".repeat(64), targetPath: "scripts/runtime-module.mjs"
+      },
+      runAI: async () => { aiCalls++; throw new Error("must not run"); },
+      fetchImpl: makeGitHub("export const value = 1;\\n").fetchImpl
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "invalid_patch_request");
+    assert.equal(aiCalls, 0);
+  }
+});
