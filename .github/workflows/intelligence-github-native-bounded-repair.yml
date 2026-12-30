@@ -279,6 +279,31 @@ jobs:
           node --check scripts/intelligence-patch-apply.mjs &&
           node --check scripts/intelligence-patch-policy.mjs
 
+      - name: Execute one queued root-cause candidate verification
+        id: root_cause_candidate_verification
+        if: steps.certify_lanes.outcome == 'success' && steps.restore_queue_state.outcome == 'success'
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { findNextQueuedGithubNativeTask } from "./scripts/intelligence-github-native-task-queue.mjs";
+          import { runOneGithubNativeTask } from "./scripts/intelligence-github-native-task-executor.mjs";
+          const task = findNextQueuedGithubNativeTask({
+            actionType: "verify_root_cause_candidate",
+            baseSha: String(process.env.GITHUB_SHA || "").toLowerCase()
+          });
+          if (!task) {
+            console.log(JSON.stringify({ executed: false, reason: "no_current_base_root_cause_candidate_task" }));
+            process.exit(0);
+          }
+          const result = runOneGithubNativeTask({ taskId: task.id });
+          console.log(JSON.stringify({ selectedTask: task, result }, null, 2));
+          if (result.executed !== true || result.taskId !== task.id) {
+            throw new Error("root_cause_candidate_task_execution_not_confirmed");
+          }
+          NODE
+
       - name: Drain all eligible repair missions and open verified PRs
         env:
           GH_TOKEN: ${{ secrets.MEHRAN_REPORTS_GITHUB_TOKEN }}
