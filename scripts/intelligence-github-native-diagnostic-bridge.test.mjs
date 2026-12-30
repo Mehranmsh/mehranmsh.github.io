@@ -1502,7 +1502,7 @@ test("queues every source candidate across separate exact-SHA batches when more 
 });
 
 
-test("prioritizes all completed triage batches before unrelated inspection tasks", () => {
+test("does not let completed triage replays starve a pending diagnostic batch", () => {
   const result = prioritizeCompletedTriageTask({
     task_ids: ["diag-current-run", "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"],
     statuses: ["queued", "completed", "completed"],
@@ -1510,9 +1510,22 @@ test("prioritizes all completed triage batches before unrelated inspection tasks
     repair_failure_triage_statuses: ["completed", "completed"]
   });
   assert.deepEqual(result.task_ids, [
-    "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2", "diag-current-run"
+    "diag-current-run", "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"
   ]);
-  assert.deepEqual(result.statuses, ["completed", "completed", "queued"]);
+  assert.deepEqual(result.statuses, ["queued", "completed", "completed"]);
+});
+
+test("prioritizes all completed triage batches once no queued or leased inspection remains", () => {
+  const result = prioritizeCompletedTriageTask({
+    task_ids: ["diag-prior-run", "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"],
+    statuses: ["completed", "completed", "completed"],
+    repair_failure_triage_task_ids: ["repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2"],
+    repair_failure_triage_statuses: ["completed", "completed"]
+  });
+  assert.deepEqual(result.task_ids, [
+    "repair-failure-repro-prior-run-b1", "repair-failure-repro-prior-run-b2", "diag-prior-run"
+  ]);
+  assert.deepEqual(result.statuses, ["completed", "completed", "completed"]);
 });
 
 
