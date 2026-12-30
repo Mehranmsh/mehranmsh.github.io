@@ -113,6 +113,46 @@ test("retries deterministic Python missions into awaiting_execution, never the A
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("records deterministic JavaScript source-contract missions as awaiting_execution without AI", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-js-static-"));
+  try {
+    const path = join(root, "missions.json");
+    const assessment = fixture("deterministic_static_source_contract");
+    const selected = assessment.missionPlan.selected;
+    selected.requiresAI = false;
+    selected.sourcePath = "scripts/example.mjs";
+    selected.targetPath = "scripts/example.test.mjs";
+    selected.sourceHasExports = false;
+    selected.deterministicStaticSourceContract = true;
+    selected.reason = "bounded deterministic JavaScript source contract";
+    const result = recordSelfEvolutionMissionPlan({ assessment, statePath: path });
+    const mission = readSelfEvolutionMissionState(path).missions[0];
+    assert.equal(result.recorded, true);
+    assert.equal(result.status, "awaiting_execution");
+    assert.equal(mission.status, "awaiting_execution");
+    assert.equal(mission.requiresAI, false);
+    assert.equal(mission.sourcePath, "scripts/example.mjs");
+    assert.equal(mission.sourceHasExports, false);
+    assert.equal(mission.deterministicStaticSourceContract, true);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("rejects deterministic JavaScript missions without the exact static-source marker", () => {
+  const root = mkdtempSync(join(tmpdir(), "evolution-store-js-static-invalid-"));
+  try {
+    const assessment = fixture("deterministic_static_source_contract");
+    const selected = assessment.missionPlan.selected;
+    selected.requiresAI = false;
+    selected.sourcePath = "scripts/example.mjs";
+    selected.targetPath = "scripts/example.test.mjs";
+    selected.sourceHasExports = false;
+    selected.deterministicStaticSourceContract = false;
+    assert.throws(() => recordSelfEvolutionMissionPlan({
+      assessment, statePath: join(root, "missions.json")
+    }), /rejected/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("rejects reopening a failed mission when immutable identity differs", () => {
   for (const mismatch of [
     {backlogId: "test_coverage_ffffffffffff"},
