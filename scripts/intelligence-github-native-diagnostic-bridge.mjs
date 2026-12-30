@@ -548,6 +548,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       ...(provenanceFailureCodes.length ? { failureCodes: provenanceFailureCodes } : {}),
       paths: batch,
       ...(batchTargetPath ? { targetPath: batchTargetPath } : {}),
+      ...(batch.length > 1 ? { targetPaths: batch } : {}),
       ...(testTargetPath ? { testTargetPath } : {}),
       ...(sourceTargetPath ? { sourceTargetPath } : {}),
       ...(batchMissingSpecifier ? { missingSpecifier: batchMissingSpecifier } : {}),
