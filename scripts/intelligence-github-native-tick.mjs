@@ -1609,7 +1609,7 @@ export function inspectJavaScriptRelativeImports(sourcePath, source, fileExists 
     const present = isRegularFile(target) ||
       [".mjs", ".js", ".cjs", ".mts", ".ts", ".tsx", ".jsx", ".json",
         ".d.mts", ".d.cts", ".d.ts"].some(ext => isRegularFile(target + ext)) ||
-      [".mjs", ".js", ".cjs", ".mts", ".ts", ".tsx", ".jsx"]
+      [".mjs", ".js", ".cjs", ".mts", ".ts", ".tsx", ".jsx", ".d.mts", ".d.cts", ".d.ts"]
         .some(ext => isRegularFile(join(target, "index" + ext)));
     checks.push({ source: sourcePath, target: specifier, present });
   }
