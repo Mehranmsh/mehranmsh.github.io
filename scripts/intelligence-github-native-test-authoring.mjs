@@ -148,7 +148,7 @@ export function buildDeterministicJavaScriptStaticSourceContractTest({ sourceCon
     return { ok: false, code: "deterministic_javascript_contract_input_invalid" };
   }
   if (!sourceContent.trim()) return { ok: false, code: "deterministic_javascript_contract_source_empty" };
-  if (/^[\t ]*export(?:\s|\\{|\\*)/m.test(sourceContent)) {
+  if (/^[\t ]*export(?:\s|\x7B|\x2A)/m.test(sourceContent)) {
     return { ok: false, code: "deterministic_javascript_contract_exports_not_supported" };
   }
   const filename = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
@@ -168,7 +168,7 @@ export function buildDeterministicJavaScriptStaticSourceContractTest({ sourceCon
     "  assert.ok(stat.size > 0);",
     '  const source = readFileSync(SOURCE_PATH, "utf8");',
     "  assert.ok(source.trim().length > 0);",
-    "  assert.doesNotMatch(source, /^[\\\\t ]*export(?:\\\\s|\\\\{|\\\\*)/m);",
+    "  assert.doesNotMatch(source, /^[\\t ]*export(?:\\s|\\x7B|\\x2A)/m);",
     "});",
     "",
     'test("source passes Node syntax validation without executing module code", () => {',
