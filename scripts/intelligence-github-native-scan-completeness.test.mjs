@@ -947,12 +947,14 @@ test("workflow action reference extraction failure is explicit", () => {
 test("workflow security exposure flags trusted PR and privileged workflow_run boundaries", () => {
   const files = [
     { path: ".github/workflows/target.yml", source: "target" },
+    { path: ".github/workflows/target-write.yml", source: "target-write" },
     { path: ".github/workflows/run.yml", source: "run" },
     { path: ".github/workflows/normal.yml", source: "normal" },
     { path: ".github/workflows/write-all.yml", source: "write-all" }
   ];
   const postures = {
     target: { events: ["pull_request_target"], workflow_permissions: { contents: "read" }, job_permissions: [] },
+    "target-write": { events: ["pull_request_target"], workflow_permissions: { contents: "read" }, job_permissions: [["build", { contents: "write" }]] },
     run: { events: ["workflow_run"], workflow_permissions: { contents: "write" }, job_permissions: [] },
     normal: { events: ["pull_request"], workflow_permissions: { contents: "read" }, job_permissions: [] },
     "write-all": { events: ["push"], workflow_permissions: "write-all", job_permissions: [] }
@@ -962,6 +964,7 @@ test("workflow security exposure flags trusted PR and privileged workflow_run bo
   });
   assert.deepEqual(findings.map(item => [item.path, item.code]), [
     [".github/workflows/target.yml", "workflow_pull_request_target_requires_review"],
+    [".github/workflows/target-write.yml", "workflow_pull_request_target_write_permissions_requires_review"],
     [".github/workflows/run.yml", "workflow_run_write_permissions_requires_review"],
     [".github/workflows/write-all.yml", "workflow_write_all_permissions"]
   ]);
