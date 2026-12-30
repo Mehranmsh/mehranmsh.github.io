@@ -139,6 +139,57 @@ export function buildDeterministicPythonStaticContractTest({ sourceContent, sour
 }
 
 
+
+export function buildDeterministicJavaScriptStaticSourceContractTest({ sourceContent, sourcePath, targetPath } = {}) {
+  if (typeof sourceContent !== "string" || Buffer.byteLength(sourceContent, "utf8") > MAX_TEST_AUTHORING_SOURCE_BYTES ||
+      !isAllowedTestAuthoringSource(sourcePath) || !isAllowedTestAuthoringTarget(targetPath) ||
+      !sourcePath.endsWith(".mjs") || !targetPath.endsWith(".test.mjs") ||
+      testTargetPathForSource(sourcePath) !== targetPath) {
+    return { ok: false, code: "deterministic_javascript_contract_input_invalid" };
+  }
+  if (!sourceContent.trim()) return { ok: false, code: "deterministic_javascript_contract_source_empty" };
+  if (/^[\t ]*export(?:\s|\\{|\\*)/m.test(sourceContent)) {
+    return { ok: false, code: "deterministic_javascript_contract_exports_not_supported" };
+  }
+  const filename = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
+  const content = [
+    'import assert from "node:assert/strict";',
+    'import { spawnSync } from "node:child_process";',
+    'import { readFileSync, statSync } from "node:fs";',
+    'import { dirname, join } from "node:path";',
+    'import { fileURLToPath } from "node:url";',
+    'import test from "node:test";',
+    "",
+    "const SOURCE_PATH = join(dirname(fileURLToPath(import.meta.url)), " + JSON.stringify(filename) + ");",
+    "",
+    'test("source remains a non-empty, non-exporting JavaScript module", () => {',
+    "  const stat = statSync(SOURCE_PATH);",
+    "  assert.equal(stat.isFile(), true);",
+    "  assert.ok(stat.size > 0);",
+    '  const source = readFileSync(SOURCE_PATH, "utf8");',
+    "  assert.ok(source.trim().length > 0);",
+    "  assert.doesNotMatch(source, /^[\\\\t ]*export(?:\\\\s|\\\\{|\\\\*)/m);",
+    "});",
+    "",
+    'test("source passes Node syntax validation without executing module code", () => {',
+    '  const result = spawnSync(process.execPath, ["--check", SOURCE_PATH], { encoding: "utf8", timeout: 5000 });',
+    '  assert.equal(result.error, undefined, result.error?.message || "node syntax checker failed to start");',
+    '  assert.equal(result.status, 0, String(result.stderr || result.stdout || "").slice(-2000));',
+    "});",
+    ""
+  ].join("\n");
+  const lines = content.slice(0, -1).split("\n");
+  const summary = "Add deterministic static-source contract tests for non-exporting JavaScript module " + sourcePath + " without Workers AI.";
+  const diff = [
+    "--- a/" + targetPath,
+    "+++ b/" + targetPath,
+    "@@ -0,0 +1," + lines.length + " @@",
+    ...lines.map(line => "+" + line),
+    ""
+  ].join("\n");
+  return { ok: true, summary, content, diff };
+}
+
 export function validatePythonTestContent(content) {
   if (typeof content !== "string" || !content.trim() ||
       Buffer.byteLength(content, "utf8") > 128 * 1024) return false;
@@ -151,31 +202,50 @@ export function validatePythonTestContent(content) {
 
 export async function generateTestAuthoringArtifact({
   baseSha, objective, targetPath, sourcePath, sourceContent, attempt = 0,
+  authoringMode = "workers_ai_test_authoring", requiresAI = true,
   generateAIProposal = generateGithubNativeAIProposal
 } = {}) {
   const isPython = typeof targetPath === "string" && targetPath.endsWith(".py");
+  const isDeterministicJavaScript = authoringMode === "deterministic_no_ai_static_source_contract";
   const deterministic = isPython
     ? buildDeterministicPythonStaticContractTest({ sourceContent, sourcePath, targetPath })
-    : null;
+    : isDeterministicJavaScript
+      ? buildDeterministicJavaScriptStaticSourceContractTest({ sourceContent, sourcePath, targetPath })
+      : null;
 
-  // Prefer a complete AST-based contract for simple Python modules. This path
-  // is deterministic, requires no model call, and cannot consume AI quota.
+  if (isDeterministicJavaScript && !deterministic?.ok) {
+    throw new Error(deterministic?.code || "deterministic_javascript_contract_unavailable");
+  }
+  if (authoringMode === "deterministic_no_ai_static_contract" && !deterministic?.ok) {
+    throw new Error(deterministic?.code || "deterministic_python_contract_unavailable");
+  }
+
+  // Prefer deterministic static contracts when explicitly routed. The JS lane
+  // never imports or executes the source module; it checks file identity and
+  // asks Node to parse the exact source with --check.
   if (deterministic?.ok) {
     const applied = applyValidatedNewTestFilePatch({
       baseSha, expectedBaseSha: baseSha, targetPath,
       summary: deterministic.summary, diff: deterministic.diff
     });
     if (!applied.ok) throw new Error("deterministic_test_patch_rejected:" + applied.code);
+    const deterministicAuthoringMode = isDeterministicJavaScript
+      ? "deterministic_no_ai_static_source_contract"
+      : "deterministic_no_ai_static_contract";
     return {
       ok: true, aiRequired: false,
       generated: {
         artifact: { summary: deterministic.summary, diff: deterministic.diff },
-        executionMode: "deterministic_no_ai"
+        executionMode: "deterministic_no_ai",
+        authoringMode: deterministicAuthoringMode
       },
       applied
     };
   }
 
+  if (requiresAI !== true) {
+    throw new Error("deterministic_test_authoring_contract_unavailable");
+  }
   const nodeAssertionContract = [
     "Node.js tests must use the built-in node:test and node:assert/strict APIs.",
     "Do not use Chai, Jest, Mocha, expect, or assert.notOk; assert.notOk is not part of node:assert/strict.",
@@ -210,7 +280,7 @@ export async function generateTestAuthoringArtifact({
   }
   return {
     ok: true, aiRequired: true,
-    generated: { ...result, executionMode: "workers_ai" },
+    generated: { ...result, executionMode: "workers_ai", authoringMode: "workers_ai_test_authoring" },
     applied
   };
 }
@@ -401,7 +471,17 @@ export function canAttemptBoundedTestCorrection({
 export function isBoundedTestAuthoringMission(mission) {
   const targetPath = mission?.scope?.test_target_path;
   const sourcePath = mission?.scope?.source_target_path;
-  return Boolean(mission && mission.status === "queued" && mission.mode === "bounded_test_authoring" && mission.ai_required === true &&
+  const aiAssisted = mission?.ai_required === true;
+  const deterministicPython = mission?.ai_required === false &&
+    mission?.authoring_mode === "deterministic_no_ai_static_contract" &&
+    typeof sourcePath === "string" && sourcePath.endsWith(".py") &&
+    typeof targetPath === "string" && targetPath.endsWith(".py");
+  const deterministicJavaScript = mission?.ai_required === false &&
+    mission?.authoring_mode === "deterministic_no_ai_static_source_contract" &&
+    typeof sourcePath === "string" && sourcePath.endsWith(".mjs") &&
+    typeof targetPath === "string" && targetPath.endsWith(".test.mjs");
+  return Boolean(mission && mission.status === "queued" && mission.mode === "bounded_test_authoring" &&
+    (aiAssisted || deterministicPython || deterministicJavaScript) &&
     mission.scope?.lane === "test_authoring" &&
     Array.isArray(mission.scope?.allowed_actions) && mission.scope.allowed_actions.includes("propose_code_patch") &&
     isAllowedTestAuthoringTarget(targetPath) && testTargetPathForSource(sourcePath) === targetPath &&
@@ -601,7 +681,9 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
         mission.ai_correction_version === TEST_AUTHORING_CORRECTION_VERSION);
     const generateTest = async (objective, attempt) => {
       const outcome = await generateTestAuthoringArtifact({
-        baseSha, objective, targetPath, sourcePath, sourceContent, attempt
+        baseSha, objective, targetPath, sourcePath, sourceContent, attempt,
+        authoringMode: mission.authoring_mode || "workers_ai_test_authoring",
+        requiresAI: mission.ai_required === true
       });
       if (!outcome.ok) {
         providerDiagnostic = safeWorkerDiagnostic(outcome.result?.diagnostic);
@@ -615,7 +697,8 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       if (outcome.aiRequired === false) {
         mission.ai_required = false;
         mission.ai_quota_consumed = false;
-        mission.authoring_mode = "deterministic_no_ai_static_contract";
+        mission.authoring_mode = outcome.generated.authoringMode ||
+          "deterministic_no_ai_static_contract";
       }
       return { generated: outcome.generated, applied: outcome.applied };
     };
@@ -744,13 +827,19 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
     }
     if (!prUrl) {
       const deterministicNoAi = generated.executionMode === "deterministic_no_ai";
+      const authoringMode = deterministicNoAi
+        ? generated.authoringMode || mission.authoring_mode || "deterministic_no_ai_static_contract"
+        : "workers_ai_test_authoring";
+      const deterministicHeading = authoringMode === "deterministic_no_ai_static_source_contract"
+        ? "## Deterministic JavaScript static-source test authoring"
+        : "## Deterministic Python static-contract test authoring";
       const body = [
-        deterministicNoAi ? "## Deterministic Python static-contract test authoring" : "## GitHub-native AI-assisted test authoring",
+        deterministicNoAi ? deterministicHeading : "## GitHub-native AI-assisted test authoring",
         "", generated.artifact.summary, "",
         "Mission: " + mission.id, "Backlog candidate: " + mission.backlog_id,
         "Immutable base: " + baseSha, "Existing source inspected: " + sourcePath,
         "New test file: " + targetPath,
-        "Authoring mode: " + (deterministicNoAi ? "deterministic_no_ai_static_contract" : "Workers AI test_authoring"),
+        "Authoring mode: " + authoringMode,
         "Workers AI quota consumed: " + (deterministicNoAi ? "no" : "quota-gated"),
         "D1: not used", "Isolated new-test validation: " + evidence.summary.passed + " passed, 0 failed", "",
         "Only one new allowlisted test file is added. No existing source file is modified. Auto-merge is disabled; the independent exact-SHA verifier and required GitHub checks govern merge."
@@ -764,11 +853,14 @@ export async function executeNextGithubNativeTestAuthoring({ baseSha, runId = ""
       throw new Error("test_authoring_pull_request_url_unverified");
     }
     const deterministicNoAi = generated.executionMode === "deterministic_no_ai";
+    const authoringMode = deterministicNoAi
+      ? generated.authoringMode || mission.authoring_mode || "deterministic_no_ai_static_contract"
+      : "workers_ai_test_authoring";
     const outcome = {
       success: true, proposal_created: true, mission_id: mission.id, backlog_id: mission.backlog_id,
       mode: deterministicNoAi ? "github_native_deterministic_test_authoring" : "github_native_ai_test_authoring",
       d1_required: false, ai_required: !deterministicNoAi, ai_quota_consumed: deterministicNoAi ? false : null,
-      authoring_mode: deterministicNoAi ? "deterministic_no_ai_static_contract" : "workers_ai_test_authoring",
+      authoring_mode: authoringMode,
       lane: "test_authoring",
       source_path: sourcePath, target_path: targetPath, base_sha: baseSha, pr_url: prUrl,
       test_file_imports_added: normalizedTest.addedImports,
