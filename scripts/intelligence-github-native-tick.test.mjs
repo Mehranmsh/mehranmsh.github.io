@@ -1641,37 +1641,41 @@ test("JSONC scanner accepts comments and trailing commas while preserving commen
 });
 
 
-test("scan completeness reports TypeScript, JSX and component files as unsupported instead of claiming full coverage", async () => {
+test("scan completeness reports framework and validation-unavailable source files", async () => {
   const { summarizeRepositoryScanCompleteness } = await import("./intelligence-github-native-tick.mjs");
   const result = summarizeRepositoryScanCompleteness([], false, [
-    "src/App.tsx", "src/runtime.ts", "components/card.jsx", "pages/home.vue"
+    "src/NoParser.tsx", "pages/home.vue"
   ]);
   assert.equal(result.complete, false);
   assert.equal(result.readErrors, 0);
-  assert.equal(result.unsupportedSourceFiles, 4);
+  assert.equal(result.unsupportedSourceFiles, 2);
   assert.deepEqual(result.unsupportedSourceFileSamples, [
-    "components/card.jsx", "pages/home.vue", "src/App.tsx", "src/runtime.ts"
+    "pages/home.vue", "src/NoParser.tsx"
   ]);
 });
 
 
-test("unsupported source inventory discovers TypeScript and JSX while excluding ignored build folders", async () => {
-  const { collectRepositoryUnsupportedSourceFiles, collectRepositoryDockerfiles } = await import("./intelligence-github-native-tick.mjs");
+test("supported source inventory discovers TypeScript and JSX while framework files remain explicit gaps", async () => {
+  const { collectRepositorySourceFiles, collectRepositoryUnsupportedSourceFiles, collectRepositoryDockerfiles } =
+    await import("./intelligence-github-native-tick.mjs");
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-unsupported-source-"));
   try {
     process.chdir(root);
-    mkdirSync("src", { recursive: true });
-    mkdirSync("dist", { recursive: true });
-    mkdirSync("scripts", { recursive: true });
+    for (const dir of ["src", "dist", "scripts", "pages", "components"]) mkdirSync(dir, { recursive: true });
     writeFileSync("src/App.tsx", "export const App = () => <main />;");
     writeFileSync("src/runtime.ts", "export const value: number = 1;");
     writeFileSync("dist/generated.jsx", "export default 1;");
     writeFileSync("src/runtime.mjs", "export const value = 1;");
+    writeFileSync("pages/home.vue", "<template><main /></template>");
+    writeFileSync("components/Card.svelte", "<main />");
     writeFileSync("Dockerfile", "FROM node:22");
     writeFileSync("scripts/runner.Dockerfile", "FROM python:3.12");
+    assert.deepEqual(collectRepositorySourceFiles(), [
+      "src/App.tsx", "src/runtime.mjs", "src/runtime.ts"
+    ]);
     assert.deepEqual(collectRepositoryUnsupportedSourceFiles(), [
-      "src/App.tsx", "src/runtime.ts"
+      "components/Card.svelte", "pages/home.vue"
     ]);
     assert.deepEqual(collectRepositoryDockerfiles(), ["Dockerfile", "scripts/runner.Dockerfile"]);
   } finally {
@@ -1679,7 +1683,6 @@ test("unsupported source inventory discovers TypeScript and JSX while excluding 
     rmSync(root, { recursive: true, force: true });
   }
 });
-
 
 test("repository YAML inventory includes issue templates as well as workflow files", async () => {
   const { collectRepositoryYamlFiles } = await import("./intelligence-github-native-tick.mjs");
