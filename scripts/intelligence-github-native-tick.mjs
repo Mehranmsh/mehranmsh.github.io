@@ -1338,6 +1338,10 @@ function extractWorkflowRunScripts(source = "") {
     "jobs = {} unless jobs.is_a?(Hash)",
     "scripts = []",
     "actions = []",
+    "trigger_config = workflow.is_a?(Hash) ? (workflow['on'] || workflow[true]) : nil",
+    "events = trigger_config.is_a?(Hash) ? trigger_config.keys.map(&:to_s) : (trigger_config.is_a?(Array) ? trigger_config.map(&:to_s) : (trigger_config.is_a?(String) ? [trigger_config] : []))",
+    "workflow_permissions = workflow.is_a?(Hash) ? workflow['permissions'] : nil",
+    "job_permissions = jobs.filter_map { |job_name, job| [job_name.to_s, job['permissions']] if job.is_a?(Hash) && job.key?('permissions') }",
     "jobs.each do |job_name, job|",
     "  next unless job.is_a?(Hash)",
     "  if job['uses'].is_a?(String)",
@@ -1355,7 +1359,7 @@ function extractWorkflowRunScripts(source = "") {
     "    scripts << { job: job_name.to_s, step: (step['name'] || \"step-#{index + 1}\").to_s, shell: shell.to_s, script: step['run'] }",
     "  end",
     "end",
-    "STDOUT.write(JSON.generate({ scripts: scripts, actions: actions }))"
+    "STDOUT.write(JSON.generate({ scripts: scripts, actions: actions, security: { events: events, workflow_permissions: workflow_permissions, job_permissions: job_permissions } }))"
   ].join("; ");
   const result = spawnSync("ruby", ["-e", ruby], {
     input: String(source), encoding: "utf8", timeout: 15000,
@@ -1368,8 +1372,9 @@ function extractWorkflowRunScripts(source = "") {
     const parsed = JSON.parse(result.stdout || "{}");
     const scripts = Array.isArray(parsed) ? parsed : parsed.scripts;
     const actions = Array.isArray(parsed.actions) ? parsed.actions : [];
+    const security = parsed.security && typeof parsed.security === "object" ? parsed.security : null;
     return Array.isArray(scripts)
-      ? { available: true, scripts, actions }
+      ? { available: true, scripts, actions, security }
       : { available: false, detail: "workflow_run_script_extraction_invalid_result" };
   } catch (error) {
     return { available: false, detail: String(error?.message || "workflow_run_script_json_invalid").slice(0, 180) };
