@@ -7,6 +7,7 @@ import {
   GITHUB_NATIVE_SOURCE_SCAN_LIMIT,
   isRepositorySyntaxSourceFileName,
   isRepositoryDockerfileName,
+  isRepositoryUnsupportedComponentSourceFileName,
   buildRepositorySourceScanPlan,
   extractCssAssetReferences,
   extractExternalHtmlScripts,
@@ -15,6 +16,7 @@ import {
   inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
   checkRepositorySourceSyntax,
+  checkTypeScriptSourceBatch,
   collectWorkflowFiles,
   inspectPythonRelativeImports,
   inspectJavaScriptRelativeImports,
@@ -325,12 +327,14 @@ test("controlled fault injection detects missing imports in expanded application
   ]);
 });
 
-test("repository source syntax is parsed in bounded language batches with per-file results", () => {
+test("repository source syntax is parsed in bounded JavaScript, Python, and TypeScript batches", () => {
   const sources = new Map([
     ["src/valid.mjs", "export const ready = true;"],
     ["src/broken.mjs", "export const = ;"],
     ["src/common.cjs", "module.exports = 1;"],
     ["src/worker.js", "import { value } from \"./value.mjs\"; export const ready = value;"],
+    ["src/valid.tsx", "type Props = { label: string }; const App = (props: Props) => <div>{props.label}</div>;"],
+    ["src/broken.jsx", "const App = () => <div>;"],
     ["pkg/valid.py", "VALUE = 1\n"],
     ["pkg/broken.py", "def broken(:\n  pass\n"]
   ]);
@@ -339,12 +343,20 @@ test("repository source syntax is parsed in bounded language batches with per-fi
     path => {
       if (!sources.has(path)) throw new Error("EACCES");
       return sources.get(path);
-    }, item => readErrors.push(item));
+    }, item => readErrors.push(item), {
+      typeScriptSourceBatch: items => items.map(item => ({
+        path: item.path, language: item.path.endsWith(".tsx") ? "tsx" : "jsx",
+        passed: item.path.endsWith("valid.tsx"),
+        ...(item.path.endsWith("valid.tsx") ? {} : { detail: "fixture_parse_error" })
+      }))
+    });
   assert.deepEqual(checks.map(item => [item.path, item.language, item.passed]), [
     ["src/valid.mjs", "javascript_module", true],
     ["src/broken.mjs", "javascript_module", false],
     ["src/common.cjs", "javascript", true],
     ["src/worker.js", "javascript_module", true],
+    ["src/valid.tsx", "tsx", true],
+    ["src/broken.jsx", "jsx", false],
     ["pkg/valid.py", "python", true],
     ["pkg/broken.py", "python", false],
     ["locked.js", "javascript", false]
@@ -353,6 +365,29 @@ test("repository source syntax is parsed in bounded language batches with per-fi
   assert.match(checks.find(item => item.path === "pkg/broken.py").detail, /invalid syntax/);
   assert.equal(readErrors.length, 1);
   assert.equal(readErrors[0].operation, "read_source_syntax");
+});
+
+test("TypeScript syntax fails closed when the isolated parser image is unavailable", () => {
+  const checks = checkTypeScriptSourceBatch([{ path: "missing.ts", source: "const x: number = 1;" }], { image: "" });
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].passed, false);
+  assert.equal(checks[0].detail, "typescript_syntax_validator_image_missing");
+});
+
+test("TypeScript and JSX syntax is parsed in the isolated repair image when available", {
+  skip: !process.env.MEHRAN_REPAIR_DOCKER_IMAGE
+}, () => {
+  const sources = new Map([
+    ["fixture-valid.ts", "export const answer: number = 42;"],
+    ["fixture-valid.tsx", "const App = () => <div />;"],
+    ["fixture-valid.jsx", "const App = () => <div />;"],
+    ["fixture-invalid.tsx", "const Broken: = ;"]
+  ]);
+  const checks = checkRepositorySourceSyntax([...sources.keys()], path => sources.get(path));
+  assert.deepEqual(checks.map(item => [item.language, item.passed]), [
+    ["typescript", true], ["tsx", true], ["jsx", true], ["tsx", false]
+  ], JSON.stringify(checks));
+  assert.match(checks[3].detail, /:/);
 });
 
 test("source scan has no fixed file cap and includes every physical and embedded source", () => {
@@ -766,11 +801,20 @@ test("HTML semantic inventory validates aria-labelledby ID references", () => {
 
 
 test("source discovery recognizes case-insensitive JavaScript and Python extensions", () => {
-  for (const name of ["app.js", "APP.JS", "module.MJS", "worker.CJS", "task.PY"]) {
+  for (const name of ["app.js", "APP.JS", "module.MJS", "worker.CJS", "task.PY", "component.JSX", "page.TSX", "model.TS", "module.MTS", "module.CTS"]) {
     assert.equal(isRepositorySyntaxSourceFileName(name), true, name);
   }
-  for (const name of ["app.ts", "component.jsx", "README.md", "Dockerfile"]) {
+  for (const name of ["component.vue", "widget.svelte", "page.astro", "README.md", "Dockerfile"]) {
     assert.equal(isRepositorySyntaxSourceFileName(name), false, name);
+  }
+});
+
+test("framework component files remain explicitly outside current syntax coverage", () => {
+  for (const name of ["page.vue", "widget.SVELTE", "screen.astro"]) {
+    assert.equal(isRepositoryUnsupportedComponentSourceFileName(name), true, name);
+  }
+  for (const name of ["component.tsx", "component.jsx", "model.ts", "module.mts", "module.cts", "app.js"]) {
+    assert.equal(isRepositoryUnsupportedComponentSourceFileName(name), false, name);
   }
 });
 

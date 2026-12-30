@@ -505,7 +505,10 @@ export function inspectLegacyIndependenceConfiguration(
 }
 
 export function isRepositorySyntaxSourceFileName(name) {
-  return typeof name === "string" && /\.(?:mjs|cjs|js|py)$/i.test(name);
+  return typeof name === "string" && /\.(?:mjs|cjs|js|py|jsx|tsx|ts|mts|cts)$/i.test(name);
+}
+export function isRepositoryUnsupportedComponentSourceFileName(name) {
+  return typeof name === "string" && /\.(?:vue|svelte|astro)$/i.test(name);
 }
 
 export function isRepositoryDockerfileName(name) {
@@ -513,7 +516,7 @@ export function isRepositoryDockerfileName(name) {
     /^(?:dockerfile(?:\.[^.\/]+)?|.+\.dockerfile)$/i.test(name);
 }
 
-function collectRepositorySourceFiles(onReadError) {
+export function collectRepositorySourceFiles(onReadError) {
   const found = [];
   const ignored = new Set([
     ".git", "node_modules", "dist", "coverage", ".next", ".cache", "vendor",
@@ -572,7 +575,7 @@ export function collectRepositoryUnsupportedSourceFiles(onReadError) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\.(?:jsx|tsx|ts|mts|cts|vue|svelte|astro)$/i.test(entry.name)) found.push(child);
+      else if (entry.isFile() && isRepositoryUnsupportedComponentSourceFileName(entry.name)) found.push(child);
     }
   };
   visit(".");
@@ -1169,29 +1172,123 @@ function checkPythonSourceBatch(sources = []) {
   return JSON.parse(output);
 }
 
-export function checkRepositorySourceSyntax(sourceFiles = [], readSource = path => readFileSync(path, "utf8"), onReadError) {
+export function checkTypeScriptSourceBatch(sources = [], {
+  image = process.env.MEHRAN_REPAIR_DOCKER_IMAGE
+} = {}) {
+  if (!sources.length) return [];
+  const languageFor = path => /\.tsx$/i.test(path) ? "tsx" : (/\.jsx$/i.test(path) ? "jsx" : "typescript");
+  const failed = (items, detail) => items.map(item => ({
+    path: item.path, language: languageFor(item.path), passed: false,
+    validationUnavailable: true,
+    detail: String(detail).replace(/\s+/g, " ").slice(0, 180)
+  }));
+  if (typeof image !== "string" || !image.trim()) {
+    return failed(sources, "typescript_syntax_validator_image_missing");
+  }
+  const parser = [
+    "import ts from '/opt/mehran-tools/node_modules/typescript/lib/typescript.js';",
+    "import { readFileSync } from 'node:fs';",
+    "const files = JSON.parse(readFileSync(0, 'utf8'));",
+    "const checks = files.map(file => {",
+    "  const extension = file.path.slice(file.path.lastIndexOf('.')).toLowerCase();",
+    "  const kind = extension === '.tsx' ? ts.ScriptKind.TSX : extension === '.jsx' ? ts.ScriptKind.JSX : ts.ScriptKind.TS;",
+    "  const source = ts.createSourceFile(file.path, file.source, ts.ScriptTarget.Latest, true, kind);",
+    "  if (!source.parseDiagnostics.length) return { path: file.path, passed: true };",
+    "  const detail = source.parseDiagnostics.slice(0, 5).map(d => {",
+    "    const p = source.getLineAndCharacterOfPosition(d.start || 0);",
+    "    return (p.line + 1) + ':' + (p.character + 1) + ' ' + ts.flattenDiagnosticMessageText(d.messageText, ' ');",
+    "  }).join('; ');",
+    "  return { path: file.path, passed: false, detail };",
+    "});",
+    "process.stdout.write(JSON.stringify(checks));"
+  ].join("\n");
+  const results = new Map();
+  const validateBatch = batch => {
+    if (!batch.length) return;
+    try {
+      const output = execFileSync("docker", [
+        "run", "--rm", "-i", "--network", "none", "--read-only", "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges", "--pids-limit", "32", "--memory", "512m",
+        "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=16m",
+        image, "node", "--input-type=module", "-e", parser
+      ], {
+        input: JSON.stringify(batch), encoding: "utf8", timeout: 60000,
+        maxBuffer: 8 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"]
+      });
+      const parsed = JSON.parse(output);
+      const byPath = new Map(parsed.map(item => [item.path, item]));
+      for (const item of batch) {
+        const result = byPath.get(item.path);
+        results.set(item.path, result
+          ? { ...result, language: languageFor(item.path) }
+          : { path: item.path, language: languageFor(item.path), passed: false,
+              detail: "typescript_syntax_result_missing" });
+      }
+    } catch (error) {
+      for (const item of failed(batch, "typescript_syntax_validator_failed: " +
+        String(error?.stderr || error?.message || error).slice(0, 180))) {
+        results.set(item.path, item);
+      }
+    }
+  };
+  let batch = [];
+  let batchBytes = 0;
+  for (const item of sources) {
+    const bytes = Buffer.byteLength(item.source, "utf8");
+    if (bytes > 512 * 1024) {
+      results.set(item.path, failed([item], "typescript_source_exceeds_512kb_validation_limit")[0]);
+      continue;
+    }
+    if (batch.length >= 64 || batchBytes + bytes > 4 * 1024 * 1024) {
+      validateBatch(batch);
+      batch = [];
+      batchBytes = 0;
+    }
+    batch.push(item);
+    batchBytes += bytes;
+  }
+  validateBatch(batch);
+  return sources.map(item => results.get(item.path) || {
+    path: item.path, language: languageFor(item.path), passed: false,
+    detail: "typescript_syntax_result_missing"
+  });
+}
+
+export function checkRepositorySourceSyntax(
+  sourceFiles = [],
+  readSource = path => readFileSync(path, "utf8"),
+  onReadError,
+  { typeScriptSourceBatch = checkTypeScriptSourceBatch } = {}
+) {
   const javascript = [];
   const python = [];
+  const typescript = [];
   const checks = [];
   for (const path of sourceFiles) {
     try {
       const item = { path, source: readSource(path) };
       if (/\.py$/i.test(path)) python.push(item);
-      else javascript.push({ ...item, module: /\.mjs$/i.test(path) || (/\.js$/i.test(path) && /^\s*(?:import\s+(?:[\w*{]|["\'])|export\s+)/m.test(item.source)) });
+      else if (/\.(?:jsx|tsx|ts|mts|cts)$/i.test(path)) typescript.push(item);
+      else javascript.push({ ...item, module: /\.mjs$/i.test(path) || (/\.js$/i.test(path) && /^\s*(?:import\s+(?:[\w*{]|["'])|export\s+)/m.test(item.source)) });
     } catch (error) {
       noteScanReadError(onReadError, path, "read_source_syntax", error);
-      checks.push({ path, language: /\.py$/i.test(path) ? "python" : "javascript", passed: false,
+      const language = /\.py$/i.test(path) ? "python"
+        : /\.tsx$/i.test(path) ? "tsx"
+          : /\.jsx$/i.test(path) ? "jsx"
+            : /\.(?:ts|mts|cts)$/i.test(path) ? "typescript" : "javascript";
+      checks.push({ path, language, passed: false,
         detail: String(error?.message || error).replace(/\s+/g, " ").slice(0, 180) });
     }
   }
   const jsChecks = checkJavaScriptSourceBatch(javascript);
   const pyChecks = checkPythonSourceBatch(python);
+  const tsChecks = typeScriptSourceBatch(typescript);
   for (const check of jsChecks) checks.push({ ...check, language: javascript.find(item => item.path === check.path)?.module ? "javascript_module" : "javascript" });
   for (const check of pyChecks) checks.push({ ...check, language: "python" });
+  checks.push(...tsChecks);
   const order = new Map(sourceFiles.map((path, index) => [path, index]));
   return checks.sort((a, b) => (order.get(a.path) ?? 0) - (order.get(b.path) ?? 0));
 }
-
 function checkInlineHtmlScriptSyntax(scripts, findings) {
   if (!scripts.length) return [];
   const checks = checkJavaScriptSourceBatch(scripts.map(script => ({
@@ -1968,11 +2065,10 @@ export function observeGithubNativeFindings(options = {}) {
   const dockerfiles = collectRepositoryDockerfiles(onScanReadError);
   if (unsupportedSourceFiles.length) {
     addFinding(findings, "high", "unsupported_source_syntax_scan",
-      unsupportedSourceFiles.length + " TypeScript, JSX, and component source file(s) are inventoried but not syntax-checked by the current scanner.",
+      unsupportedSourceFiles.length + " Vue, Svelte, or Astro component source file(s) are inventoried but do not yet have framework-specific syntax validation.",
       { evidencePaths: unsupportedSourceFiles.slice(0, 20), unsupportedSourceFiles: unsupportedSourceFiles.slice(0, 20),
         unsupportedSourceFilesTruncated: Math.max(0, unsupportedSourceFiles.length - 20) });
   }
-  if (dockerfiles.length) addFinding(findings, "medium", "dockerfile_configuration_inventory", dockerfiles.length + " Dockerfile configuration file(s) inventoried; shared BuildKit validation runs in PR CI and again before bounded repair execution.", { evidencePaths: dockerfiles.slice(0, 20), dockerfilesTruncated: Math.max(0, dockerfiles.length - 20) });
   const htmlFiles = collectRepositoryHtmlFiles(onScanReadError);
   const stylesheetFiles = collectRepositoryStylesheetFiles(onScanReadError);
   const inlineHtmlStyles = extractInlineHtmlStyles(htmlFiles, readSourceCached, onScanReadError);
@@ -2051,10 +2147,22 @@ export function observeGithubNativeFindings(options = {}) {
   const embeddedScriptTargets = sourceScanPlan.embeddedScriptTargets;
   const syntaxChecks = checkRepositorySourceSyntax(syntaxTargets, readSourceCached, onScanReadError);
   for (const check of syntaxChecks) {
-    if (!check.passed) findings.push(buildSourceSyntaxFinding(check.path, check.detail));
+    if (check.validationUnavailable) {
+      addFinding(findings, "high", "source_syntax_validation_unavailable",
+        check.path + ": " + check.detail, {
+          evidencePath: check.path, language: check.language, manualReviewRequired: true
+        });
+    } else if (!check.passed) {
+      findings.push(buildSourceSyntaxFinding(check.path, check.detail));
+    }
   }
   const embeddedScriptSyntaxChecks = checkInlineHtmlScriptSyntax(embeddedScriptTargets, findings);
   syntaxChecks.push(...embeddedScriptSyntaxChecks);
+  const syntaxValidationUnavailableFiles = syntaxChecks
+    .filter(check => check.validationUnavailable).map(check => check.path);
+  const scanUnsupportedSourceFiles = [...new Set([
+    ...unsupportedSourceFiles, ...syntaxValidationUnavailableFiles
+  ])].sort();
 
   // Detect only one standalone debugger statement in an allowlisted source file.
   // Keep this scanner independently testable; paths remain structured data.
@@ -2435,9 +2543,9 @@ export function observeGithubNativeFindings(options = {}) {
     aiBudgetStorage: complexAiBudgetUsesD1 ? "cloudflare_d1" : "github_contents_api",
     workerCrons: cron
   };
-  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, unsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: unsupportedSourceFiles.length, unsupportedSourceFileSamples: unsupportedSourceFiles.slice(0, 20), truncated: sourceScanTruncated }, dockerfileInventory: { filesDiscovered: dockerfiles.length, paths: dockerfiles.slice(0, 20), truncated: Math.max(0, dockerfiles.length - 20) }, repositoryYamlScan: { filesDiscovered: repositoryYamlFiles.length, filesChecked: repositoryYamlChecks.length, invalidFiles: repositoryYamlChecks.filter(item => !item.passed).length }, repositoryYamlChecks, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
+  return { inventory, scanCompleteness: summarizeRepositoryScanCompleteness(scanReadErrors, sourceScanTruncated, scanUnsupportedSourceFiles), sourceScan: { filesDiscovered: sourceScanDiscovered, filesChecked: syntaxTargets.length - syntaxValidationUnavailableFiles.length + embeddedScriptSyntaxChecks.length, physicalSourceFiles: sourceFiles.length, embeddedHtmlScripts: embeddedScripts.length, unsupportedSourceFiles: scanUnsupportedSourceFiles.length, unsupportedSourceFileSamples: scanUnsupportedSourceFiles.slice(0, 20), syntaxValidationUnavailable: syntaxValidationUnavailableFiles.length, truncated: sourceScanTruncated }, dockerfileInventory: { filesDiscovered: dockerfiles.length, paths: dockerfiles.slice(0, 20), truncated: Math.max(0, dockerfiles.length - 20) }, repositoryYamlScan: { filesDiscovered: repositoryYamlFiles.length, filesChecked: repositoryYamlChecks.length, invalidFiles: repositoryYamlChecks.filter(item => !item.passed).length }, repositoryYamlChecks, embeddedScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: embeddedScripts.length, scriptsChecked: embeddedScriptSyntaxChecks.length },
     externalHtmlScriptScan: { htmlFilesChecked: htmlFiles.length, scriptsDiscovered: externalHtmlScripts.length, scriptsChecked: externalHtmlScripts.length, missingTargets: externalHtmlScripts.filter(item => !item.present).length },
-    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: syntaxTargets.length - importScanTargets.length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, workerScheduledD1Usage, workerTaskClaimD1Usage, workflowRouting, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
+    externalHtmlScripts, htmlMediaScan: { htmlFilesChecked: htmlFiles.length, referencesDiscovered: htmlMediaReferences.length, missingTargets: htmlMediaReferences.filter(item => !item.present).length }, htmlMediaReferences, htmlSemanticInventory, cssAssetScan: { stylesheetsChecked: stylesheetFiles.length, inlineStylesChecked: inlineHtmlStyles.length, referencesDiscovered: cssAssetReferences.length, missingTargets: cssAssetReferences.filter(item => !item.present).length }, cssAssetReferences, cssSyntaxScan: { stylesheetsChecked: stylesheetFiles.length, invalidFiles: cssSyntaxChecks.filter(item => !item.passed && item.detail !== "unreadable_source").length, unreadableFiles: cssSyntaxChecks.filter(item => item.detail === "unreadable_source").length }, cssSyntaxChecks, syntaxChecks, importScan: { filesChecked: importScanSources.length, sourceFilesChecked: importScanTargets.length, embeddedScriptsChecked: embeddedScriptTargets.length, excludedTestFiles: sourceFiles.filter(isTestSourcePath).length, importsChecked: importChecks.length }, importChecks, workflowInventory, workflowYamlChecks, jsonScan: { filesDiscovered: jsonFiles.length, filesChecked: jsonChecks.length, invalidFiles: jsonChecks.filter(item => item.reason === "invalid_json").length, unreadableFiles: jsonChecks.filter(item => item.reason === "unreadable").length }, jsonChecks, operationalRisks, workflowChecks, isolationChecks, aiBudgetChecks, queueIntegrity, taskQueueIntegrity, recentMissionFailures, workerD1Inventory, workerScheduledD1Usage, workerTaskClaimD1Usage, workflowRouting, securityAudit, findings, independence, sourceReadCache: sourceReader.summary() };
 }
 
 /**
