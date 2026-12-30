@@ -1554,10 +1554,10 @@ export function inspectWorkflowSecurityExposure(workflowFiles, {
         const effectivePermissions = explicitJobPermissions.has(job)
           ? explicitJobPermissions.get(job) : workflowPermissions;
         if (!hasWritePermission(effectivePermissions)) continue;
-        const sourceGate = String(condition || "").replace(/\\s+/g, " ");
-        const hasWorkflowIdentity = /github\\.event\\.workflow_run\\.workflow_id\\s*==\\s*\\d+/.test(sourceGate);
-        const hasMainBranchGate = /github\\.event\\.workflow_run\\.head_branch\\s*==\\s*['"]main['"]/.test(sourceGate);
-        const hasSameRepositoryGate = /github\\.event\\.workflow_run\\.head_repository\\.full_name\\s*==\\s*github\\.repository/.test(sourceGate);
+        const sourceGate = String(condition || "").replace(/\s+/g, " ");
+        const hasWorkflowIdentity = /github\.event\.workflow_run\.workflow_id\s*==\s*\d+/.test(sourceGate);
+        const hasMainBranchGate = /github\.event\.workflow_run\.head_branch\s*==\s*['"]main['"]/.test(sourceGate);
+        const hasSameRepositoryGate = /github\.event\.workflow_run\.head_repository\.full_name\s*==\s*github\.repository/.test(sourceGate);
         if (!hasWorkflowIdentity || !hasMainBranchGate || !hasSameRepositoryGate) {
           findings.push({
             path, code: "workflow_run_write_permissions_missing_trusted_source_gate",
