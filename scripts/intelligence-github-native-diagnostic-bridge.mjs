@@ -71,6 +71,9 @@ export function prioritizeCompletedTriageTask(result = {}) {
   const remaining = taskIds
     .map((id, index) => ({ id, status: statuses[index] }))
     .filter(task => typeof task.id === "string" && !completedSet.has(task.id));
+  // Do not let a completed triage replay occupy the only task slot while
+  // another diagnostic or triage batch is still queued or leased.
+  if (remaining.some(task => ["queued", "leased"].includes(task.status))) return result;
   return {
     ...result,
     task_ids: [...completedTriageIds, ...remaining.map(task => task.id)],
