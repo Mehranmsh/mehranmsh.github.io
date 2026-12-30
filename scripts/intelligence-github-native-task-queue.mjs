@@ -563,6 +563,19 @@ export function createGithubNativeTask(input = {}) {
   return task;
 }
 
+/** Read-only pending-work probe; unlike the queue summary it never creates directories. */
+export function hasQueuedGithubNativeTasks() {
+  const path = dir("queued");
+  let stat;
+  try { stat = lstatSync(path); }
+  catch (error) {
+    if (error?.code === "ENOENT") return false;
+    throw error;
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) return true;
+  return readdirSync(path).some(name => name.endsWith(".json"));
+}
+
 export function enqueueGithubNativeTask(input) {
   ensureDirs();
   const task = input?.schema_version === 1 ? input : createGithubNativeTask(input);
