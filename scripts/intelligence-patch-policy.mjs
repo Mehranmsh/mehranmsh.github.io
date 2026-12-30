@@ -181,7 +181,7 @@ export function isAllowedInspectionPath(path) {
       !/^[A-Za-z0-9_./-]+$/.test(path) || path.includes("\\") ||
       path.split("/").some(part => !part || part === "." || part === "..") ||
       FORBIDDEN_PATH.test(path) ||
-      (/\.(?:mjs|js|cjs|jsx|ts|tsx|html|css|jsonc?|py)$/i.test(path) === false &&
+      (/\.(?:mjs|js|cjs|jsx|ts|tsx|mts|cts|html|css|jsonc?|py)$/i.test(path) === false &&
        !(path.startsWith("docs/") && /\.(?:md|txt)$/i.test(path)))) return false;
   return true;
 }
