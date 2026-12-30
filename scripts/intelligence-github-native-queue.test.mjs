@@ -288,8 +288,17 @@ test("TypeScript and JSX syntax/import findings reach bounded AI repair while MT
     const classification = classifyGithubNativeFinding(finding);
     assert.equal(classification.lane, "ai_assisted", finding.targetPath);
     assert.equal(classification.automated, true, finding.targetPath);
+    const baseSha = String(index + 1).repeat(40);
+    const diagnosticVerification = {
+      status: "confirmed", base_sha: baseSha, target_path: finding.targetPath,
+      finding_code: finding.code, digest: String(index + 4).repeat(64),
+      targets: [{
+        target_path: finding.targetPath, finding_code: finding.code,
+        source_sha256: String(index + 7).repeat(64)
+      }]
+    };
     const result = buildGithubNativeSelfRepairMission({
-      baseSha: String(index + 1).repeat(40), findings: [finding],
+      baseSha, findings: [finding], diagnosticVerification,
       runId: "typescript-repair-handoff-" + index
     });
     assert.equal(result.mission.mode, "bounded_app_repair", finding.targetPath);
