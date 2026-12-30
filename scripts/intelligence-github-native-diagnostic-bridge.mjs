@@ -473,7 +473,6 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
           index * MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE + MAX_GENERIC_DIAGNOSTIC_BATCH_SIZE))
     : [];
   // Batch progression is driven by durable task status, not a run-ID modulus.
-  const selectedGenericBatchIndex = 0;
   const selectedGenericBatch = genericAiBatches[0] || [];
   const targetPath = exactCode
     ? (selectedGenericBatch.length ? selectedGenericBatch[0] : selectedExactTarget)
