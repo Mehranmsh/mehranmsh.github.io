@@ -455,10 +455,8 @@ export function persistRootCauseCandidateVerificationResult({
   const automaticRepairQueued = automaticVerificationActive &&
     Object.values(candidateHandoffs).some(item => typeof item?.mission_id === "string" &&
       !["manual_review", "failed", "review_required", "not_eligible"].includes(String(item?.status || "")));
-  const automaticVerificationFinished = automaticVerificationActive &&
-    !pendingVerificationTasks && !automaticRepairQueued;
-  const nextAutomaticVerificationStatus = automaticRepairQueued ? "repair_queued" :
-    pendingVerificationTasks ? "queued" : "completed";
+  const automaticVerificationFinished = automaticVerificationActive && !pendingVerificationTasks;
+  const nextAutomaticVerificationStatus = pendingVerificationTasks ? "queued" : "completed";
   const next = {
     ...record,
     ...(automaticVerificationActive ? {
