@@ -9,7 +9,8 @@ import { join } from "node:path";
 import {
   createGithubNativeTask, enqueueGithubNativeTask, claimNextGithubNativeTask,
   completeGithubNativeTask, failGithubNativeTask, recoverExpiredGithubNativeTaskLeases,
-  validateGithubNativeTask, githubNativeTaskQueueSummary, findNextQueuedGithubNativeTask
+  validateGithubNativeTask, githubNativeTaskQueueSummary, findNextQueuedGithubNativeTask,
+  hasQueuedGithubNativeTasks
 } from "./intelligence-github-native-task-queue.mjs";
 
 const sha = "a".repeat(40);
@@ -28,6 +29,17 @@ function isolated(run) {
   try { process.chdir(root); return run(); }
   finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 }
+
+
+test("read-only pending task probe never creates queue directories", () => isolated(() => {
+  const queuedDir = "intelligence/github-native/tasks/queued";
+  assert.equal(existsSync(queuedDir), false);
+  assert.equal(hasQueuedGithubNativeTasks(), false);
+  assert.equal(existsSync(queuedDir), false);
+  mkdirSync(queuedDir, { recursive: true });
+  writeFileSync(join(queuedDir, "pending.json"), "{}");
+  assert.equal(hasQueuedGithubNativeTasks(), true);
+}));
 
 test("task envelope rejects D1, AI, and unallowlisted actions", () => {
   const valid = task();
