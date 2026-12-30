@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildDiagnosticInspectionTask, buildDiagnosticInspectionTaskFromReport, prioritizeCompletedTriageTask } from "./intelligence-github-native-diagnostic-bridge.mjs";
@@ -244,10 +244,64 @@ test("splits 241 deterministic findings into two bounded batches without droppin
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
     assert.equal(result.total_batches, 2);
-    assert.equal(result.selected_batch, 2);
-    assert.deepEqual(task.payload.paths, ["scripts/batch-240.js"]);
-    assert.equal(task.payload.diagnostic.targetPath, "scripts/batch-240.js");
+    assert.equal(result.selected_batch, 1);
+    assert.deepEqual(task.payload.paths, targets.slice(0, 240));
+    assert.equal(task.payload.diagnostic.targetPath, targets[0]);
+    assert.match(task.idempotency_key, /^diagnostic-inspection:[a-f0-9]{64}$/);
+    assert.equal(task.payload.diagnostic.batchId, task.payload.diagnostic.digest);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
+
+test("advances to the first non-terminal deterministic batch across different workflow run IDs", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-diagnostic-batch-lifecycle-"));
+  try {
+    process.chdir(root);
+    const baseSha = "a".repeat(40);
+    const targets = Array.from({ length: 241 }, (_, index) =>
+      "scripts/lifecycle-" + String(index).padStart(3, "0") + ".js");
+    const diagnostics = {
+      baseSha,
+      findingGroups: [{
+        rootCauseKey: "finding:standalone_debugger_statement",
+        maxSeverity: "medium",
+        findingCodes: ["standalone_debugger_statement"],
+        affectedTargets: targets,
+        findingTargets: targets.map(targetPath => ({
+          code: "standalone_debugger_statement", targetPath, severity: "medium"
+        }))
+      }]
+    };
+    const first = buildDiagnosticInspectionTask({ runId: "71001", diagnostics });
+    assert.equal(first.selected_batch, 1);
+    const firstQueuedPath = join("intelligence/github-native/tasks/queued", first.task_ids[0] + ".json");
+    const firstTask = JSON.parse(readFileSync(firstQueuedPath, "utf8"));
+    const completedDir = "intelligence/github-native/tasks/completed";
+    mkdirSync(completedDir, { recursive: true });
+    writeFileSync(join(completedDir, firstTask.id + ".json"), JSON.stringify({
+      ...firstTask, status: "completed",
+      result: { success: true, evidence: { verified: true, baseSha } }
+    }));
+    rmSync(firstQueuedPath);
+
+    const second = buildDiagnosticInspectionTask({ runId: "71002", diagnostics });
+    assert.equal(second.selected_batch, 2);
+    assert.equal(second.total_batches, 2);
+    assert.equal(second.statuses[0], "queued");
+    const secondTask = JSON.parse(readFileSync(
+      join("intelligence/github-native/tasks/queued", second.task_ids[0] + ".json"), "utf8"));
+    assert.deepEqual(secondTask.payload.paths, [targets[240]]);
+    assert.notEqual(secondTask.id, firstTask.id);
+
+    const retry = buildDiagnosticInspectionTask({ runId: "71003", diagnostics });
+    assert.equal(retry.task_ids[0], secondTask.id);
+    assert.equal(retry.statuses[0], "queued");
+    assert.equal(retry.duplicate, true);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("keeps a rotated import target paired with its own missing specifier", () => {
@@ -1153,13 +1207,13 @@ test("rotates complete generic same-code groups through bounded 40-file inspecti
     }});
     assert.equal(result.queued, true);
     assert.equal(result.total_batches, 2);
-    assert.equal(result.selected_batch, 2);
+    assert.equal(result.selected_batch, 1);
     const file = readdirSync("intelligence/github-native/tasks/queued")[0];
     const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
     assert.equal(task.payload.paths.length, 40);
-    assert.deepEqual(task.payload.paths, targetPaths.slice(40));
-    assert.deepEqual(task.payload.diagnostic.targetPaths, targetPaths.slice(40));
-    assert.equal(task.payload.diagnostic.targetPath, targetPaths[40]);
+    assert.deepEqual(task.payload.paths, targetPaths.slice(0, 40));
+    assert.deepEqual(task.payload.diagnostic.targetPaths, targetPaths.slice(0, 40));
+    assert.equal(task.payload.diagnostic.targetPath, targetPaths[0]);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
