@@ -9,7 +9,7 @@ import { dirname, join, sep } from "node:path";
 import { validatePatchProposal, isAllowedTestAuthoringSource, isAllowedTestAuthoringTarget, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 import { generateGithubNativeAIProposal, safeWorkerDiagnostic } from "./intelligence-github-native-ai-transport.mjs";
 import { summarizeIntelligenceTestOutput } from "./intelligence-test-result-summary.mjs";
-import { MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
+import { MAX_TEST_AUTHORING_SOURCE_BYTES, hasTestableExports } from "./intelligence-patch-generation-service.mjs";
 
 const ROOT = "intelligence/github-native";
 const QUEUE = join(ROOT, "queue");
@@ -148,7 +148,7 @@ export function buildDeterministicJavaScriptStaticSourceContractTest({ sourceCon
     return { ok: false, code: "deterministic_javascript_contract_input_invalid" };
   }
   if (!sourceContent.trim()) return { ok: false, code: "deterministic_javascript_contract_source_empty" };
-  if (/^[\t ]*export(?:\s|\x7B|\x2A)/m.test(sourceContent)) {
+  if (hasTestableExports(sourceContent)) {
     return { ok: false, code: "deterministic_javascript_contract_exports_not_supported" };
   }
   const filename = sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
@@ -168,7 +168,11 @@ export function buildDeterministicJavaScriptStaticSourceContractTest({ sourceCon
     "  assert.ok(stat.size > 0);",
     '  const source = readFileSync(SOURCE_PATH, "utf8");',
     "  assert.ok(source.trim().length > 0);",
-    "  assert.doesNotMatch(source, /^[\\t ]*export(?:\\s|\\x7B|\\x2A)/m);",
+    '  const hasExports = source.split("\\n").some(line => {',
+    "    const trimmed = line.trimStart();",
+    '    return trimmed.startsWith("export ") || trimmed.startsWith("export{") || trimmed.startsWith("export*");',
+    "  });",
+    "  assert.equal(hasExports, false);",
     "});",
     "",
     'test("source passes Node syntax validation without executing module code", () => {',
