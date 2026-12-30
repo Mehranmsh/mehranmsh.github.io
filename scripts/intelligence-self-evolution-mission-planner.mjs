@@ -35,9 +35,18 @@ function classifyCandidate(item) {
       return { lane: "deterministic_python_static_contract", requiresAI: false, executable: false,
         reason: "bounded_deterministic_python_static_contract_test_authoring_lane_available_no_ai_or_d1" };
     }
+    if (item.sourcePath.endsWith(".mjs") && item.sourceHasExports === false) {
+      // The executor already has a deterministic static-source generator for
+      // non-exporting JavaScript modules. Route these test-only missions there
+      // so they do not consume Workers AI quota.
+      return {
+        lane: "deterministic_static_source_contract",
+        requiresAI: false,
+        executable: false,
+        reason: "bounded_deterministic_javascript_static_source_contract_test_authoring_lane_available_no_ai_or_d1"
+      };
+    }
     if (item.sourceHasExports === false) {
-      // The test-authoring generator has a separate static-contract mode for
-      // non-exporting modules: it reads source text but never imports or runs it.
       return {
         lane: "ai_assisted",
         requiresAI: true,
