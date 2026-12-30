@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-30T15:45:38.286Z",
+  "updatedAt": "2026-12-30T15:49:43.265Z",
   "missions": [
     {
       "id": "evolution-ac03e6bde4d06feb",
@@ -6161,16 +6161,20 @@
       "lane": "ai_assisted",
       "requiresAI": true,
       "executable": false,
-      "status": "queued",
+      "status": "completed",
       "reason": "bounded_worker_ai_test_authoring_lane_available_plan_remains_non_executable",
       "baseSha": "83f40aba0c08f6f17f36a7ba74f938cab35e1ada",
       "assessmentDigest": "275d47c4cae6ef5d2b60e4a30e5ed6dcd81b0ebd139aed39439e5e1d1a8c43e5",
       "recordedAt": "2026-12-29T14:00:00.918Z",
-      "queueStatus": "queued",
-      "queueUpdatedAt": "2026-12-30T15:34:59.959Z",
+      "queueStatus": "completed",
+      "queueUpdatedAt": "2026-12-30T15:49:43.265Z",
       "queueBaseSha": "83f40aba0c08f6f17f36a7ba74f938cab35e1ada",
       "queueAttempts": 0,
-      "reconciledAt": "2026-12-30T15:34:59.959Z"
+      "reconciledAt": "2026-12-30T15:49:43.265Z",
+      "finishedAt": "2026-12-30T15:49:43.265Z",
+      "prUrl": "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1465",
+      "prNumber": 1465,
+      "aiQuotaConsumed": false
     },
     {
       "id": "evolution-c2b2c5c8c6db9302",
