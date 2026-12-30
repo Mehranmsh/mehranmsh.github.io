@@ -502,8 +502,10 @@ test("round-robins every actionable group instead of repeatedly choosing the fir
     for (const runId of ["12345", "12346"]) {
       const result = buildDiagnosticInspectionTask({ runId, diagnostics: { baseSha, findingGroups: groups } });
       assert.equal(result.queued, true);
-      const file = readdirSync("intelligence/github-native/tasks/queued").find(name => name.includes(runId));
-      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", file), "utf8"));
+      const taskId = result.task_ids[0];
+      const task = JSON.parse(readFileSync(join("intelligence/github-native/tasks/queued", taskId + ".json"), "utf8"));
+      assert.equal(task.id, taskId);
+      assert.equal(task.id.includes(runId), false);
       paths.push(task.payload.paths[0]);
     }
     assert.deepEqual(new Set(paths), new Set(["scripts/alpha.mjs", "scripts/beta.mjs"]));
