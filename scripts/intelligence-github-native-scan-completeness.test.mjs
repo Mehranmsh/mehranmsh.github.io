@@ -7,6 +7,7 @@ import {
   GITHUB_NATIVE_SOURCE_SCAN_LIMIT,
   isRepositorySyntaxSourceFileName,
   isRepositoryDockerfileName,
+  isRepositoryUnsupportedComponentSourceFileName,
   buildRepositorySourceScanPlan,
   extractCssAssetReferences,
   extractExternalHtmlScripts,
@@ -805,6 +806,15 @@ test("source discovery recognizes case-insensitive JavaScript and Python extensi
   }
   for (const name of ["component.vue", "widget.svelte", "page.astro", "README.md", "Dockerfile"]) {
     assert.equal(isRepositorySyntaxSourceFileName(name), false, name);
+  }
+});
+
+test("framework component files remain explicitly outside current syntax coverage", () => {
+  for (const name of ["page.vue", "widget.SVELTE", "screen.astro"]) {
+    assert.equal(isRepositoryUnsupportedComponentSourceFileName(name), true, name);
+  }
+  for (const name of ["component.tsx", "component.jsx", "model.ts", "module.mts", "module.cts", "app.js"]) {
+    assert.equal(isRepositoryUnsupportedComponentSourceFileName(name), false, name);
   }
 });
 
