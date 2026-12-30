@@ -697,12 +697,14 @@ function recoverLegacyFinishedTaskMarkers({ now = Date.now() } = {}) {
       continue;
     }
     const validation = validateGithubNativeTask(task);
+    const leaseStartedAt = Date.parse(task?.lease_started_at || "");
     const expiry = Date.parse(task?.lease_expires_at || "");
     if (!validation.valid || task.id !== taskId || task.status !== "leased" ||
-        typeof task.lease_token !== "string" || !task.lease_token ||
+        typeof task.lease_token !== "string" || !task.lease_token || task.lease_token.length > 256 ||
         !Number.isSafeInteger(task.attempts) || task.attempts < 1 ||
-        !Number.isSafeInteger(task.max_attempts) || task.max_attempts < 1 ||
-        task.attempts > task.max_attempts || !Number.isFinite(expiry) || expiry > now) {
+        !Number.isSafeInteger(task.max_attempts) || task.max_attempts < 1 || task.max_attempts > 3 ||
+        task.attempts > task.max_attempts || !Number.isFinite(leaseStartedAt) ||
+        !Number.isFinite(expiry) || expiry <= leaseStartedAt || expiry > now) {
       recovered.push({ taskId, status: "recovery_conflict", reason: "legacy_finished_marker_not_recoverable" });
       continue;
     }
