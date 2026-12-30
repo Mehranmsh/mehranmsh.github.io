@@ -785,12 +785,17 @@ test("Dockerfile discovery includes conventional variant names and custom suffix
 });
 
 
-test("bounded repair validates every discovered Dockerfile with BuildKit before repair execution", () => {
+test("PR CI and bounded repair validate every discovered Dockerfile with BuildKit", () => {
   const workflow = readFileSync(".github/workflows/intelligence-github-native-bounded-repair.yml", "utf8");
+  const quality = readFileSync(".github/workflows/quality-checks.yml", "utf8");
+  const validator = "scripts/intelligence-dockerfile-buildkit-validation.mjs";
   const validation = workflow.indexOf("Validate discovered Dockerfiles with BuildKit without running build steps");
   const repair = workflow.indexOf("Drain all eligible repair missions and open verified PRs");
-  assert.ok(validation >= 0, "Dockerfile validation step must exist");
+  assert.ok(validation >= 0, "bounded repair Dockerfile validation step must exist");
   assert.ok(repair > validation, "Dockerfile validation must run before repair execution");
-  assert.match(workflow, /docker",\s*\[\s*"buildx",\s*"build",\s*"--check"/);
-  assert.match(workflow, /collectRepositoryDockerfiles\(\)/);
+  assert.ok(workflow.includes(validator), "bounded repair must invoke the shared validator");
+  assert.ok(quality.includes(validator), "pull-request quality CI must execute the shared validator");
+  const source = readFileSync(validator, "utf8");
+  assert.match(source, /buildx", "build", "--check"/);
+  assert.match(source, /collectRepositoryDockerfiles\\(\\)/);
 });
