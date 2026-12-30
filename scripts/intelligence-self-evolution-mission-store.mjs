@@ -32,7 +32,7 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
   if (!selected || typeof selected.id !== "string" || !/^evolution-[a-f0-9]{16}$/.test(selected.id) ||
       typeof selected.backlogId !== "string" || !selected.backlogId ||
       typeof selected.objective !== "string" || !selected.objective ||
-      !["ai_assisted", "deterministic_python_static_contract", "manual_review"].includes(selected.lane) ||
+      !["ai_assisted", "deterministic_python_static_contract", "deterministic_static_source_contract", "manual_review"].includes(selected.lane) ||
       selected.executable !== false ||
       (selected.lane !== "manual_review" && !isAllowedTestAuthoringTarget(selected.targetPath)) ||
       (selected.lane === "deterministic_python_static_contract" &&
@@ -40,11 +40,18 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
          typeof selected.sourcePath !== "string" || !isAllowedTestAuthoringSource(selected.sourcePath) ||
          !selected.sourcePath.endsWith(".py") || !selected.targetPath.endsWith(".py") ||
          selected.targetPath !== selected.sourcePath.slice(0, selected.sourcePath.lastIndexOf("/") + 1) +
-           "test_" + selected.sourcePath.slice(selected.sourcePath.lastIndexOf("/") + 1).replace(/-/g, "_")))) {
+           "test_" + selected.sourcePath.slice(selected.sourcePath.lastIndexOf("/") + 1).replace(/-/g, "_"))) ||
+      (selected.lane === "deterministic_static_source_contract" &&
+        (selected.requiresAI !== false || selected.sourceHasExports !== false ||
+         selected.deterministicStaticSourceContract !== true ||
+         typeof selected.sourcePath !== "string" || !isAllowedTestAuthoringSource(selected.sourcePath) ||
+         !selected.sourcePath.endsWith(".mjs") || !selected.targetPath.endsWith(".mjs") ||
+         selected.targetPath !== selected.sourcePath.slice(0, -4) + ".test.mjs")) {
     throw new Error("self_evolution_plan_rejected_by_store_policy");
   }
   const status = selected.lane === "ai_assisted" ? "awaiting_ai_quota" :
-    selected.lane === "deterministic_python_static_contract" ? "awaiting_execution" : "manual_review";
+    ["deterministic_python_static_contract", "deterministic_static_source_contract"].includes(selected.lane)
+      ? "awaiting_execution" : "manual_review";
   if (!ALLOWED_STATUSES.has(status)) throw new Error("self_evolution_status_not_allowed");
 
   const state = readSelfEvolutionMissionState(statePath);
@@ -98,6 +105,8 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
     ...(isAllowedTestAuthoringTarget(selected.targetPath) ? { targetPath: selected.targetPath } : {}),
     ...(typeof selected.sourcePath === "string" ? { sourcePath: selected.sourcePath } : {}),
     ...(selected.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
+    ...(typeof selected.sourceHasExports === "boolean" ? { sourceHasExports: selected.sourceHasExports } : {}),
+    ...(selected.deterministicStaticSourceContract === true ? { deterministicStaticSourceContract: true } : {}),
     lane: selected.lane,
     requiresAI: selected.requiresAI === true,
     executable: false,
