@@ -9,7 +9,7 @@ import { join } from "node:path";
 import {
   createGithubNativeTask, enqueueGithubNativeTask, claimNextGithubNativeTask,
   completeGithubNativeTask, failGithubNativeTask, recoverExpiredGithubNativeTaskLeases,
-  validateGithubNativeTask, githubNativeTaskQueueSummary
+  validateGithubNativeTask, githubNativeTaskQueueSummary, findNextQueuedGithubNativeTask
 } from "./intelligence-github-native-task-queue.mjs";
 
 const sha = "a".repeat(40);
@@ -1362,4 +1362,48 @@ test("root-cause candidate verification retains 20 evidence lines and rejects ov
   assert.equal(validateGithubNativeTask(makeTask(Array.from({ length: 20 }, (_, i) => i + 1))).valid, true);
   assert.throws(() => makeTask(Array.from({ length: 21 }, (_, i) => i + 1)),
     /invalid_root_cause_candidate_verification_payload/);
+});
+
+
+test("root-cause candidate verification tasks can be selected by action and exact base SHA", () => isolated(() => {
+  const candidate = task({
+    id: "root-cause-verify-candidate-001",
+    idempotency_key: "root-cause-verify-candidate-001-key",
+    action_type: "verify_root_cause_candidate",
+    payload: {
+      rootCauseId: "root-cause-" + "b".repeat(40),
+      candidatePath: "scripts/runtime.mjs",
+      sourceSha256: "c".repeat(64),
+      evidenceLines: [12],
+      testTargetPath: "scripts/runtime.test.mjs",
+      failureCode: "repository_tests_failed"
+    }
+  });
+  enqueueGithubNativeTask(candidate);
+  enqueueGithubNativeTask(task({ id: "ordinary-inspection-001", idempotency_key: "ordinary-inspection-001-key" }));
+  enqueueGithubNativeTask(task({
+    id: "stale-root-cause-001", idempotency_key: "stale-root-cause-001-key",
+    action_type: "verify_root_cause_candidate", base_sha: "d".repeat(40),
+    payload: { ...candidate.payload, rootCauseId: "root-cause-" + "e".repeat(40) }
+  }));
+  assert.deepEqual(findNextQueuedGithubNativeTask({
+    actionType: "verify_root_cause_candidate", baseSha: sha
+  }), { id: candidate.id, action_type: "verify_root_cause_candidate", base_sha: sha });
+  assert.equal(findNextQueuedGithubNativeTask({
+    actionType: "verify_root_cause_candidate", baseSha: "f".repeat(40)
+  }), null);
+  assert.equal(findNextQueuedGithubNativeTask({ actionType: "untrusted_action", baseSha: sha }), null);
+}));
+
+
+test("bounded workflow drains one exact-SHA root-cause candidate verification before repair execution", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native-bounded-repair.yml", import.meta.url), "utf8");
+  const verify = workflow.indexOf("Execute one queued root-cause candidate verification");
+  const repair = workflow.indexOf("Drain all eligible repair missions and open verified PRs");
+  assert.ok(verify >= 0 && repair > verify);
+  const step = workflow.slice(verify, repair);
+  assert.match(step, /findNextQueuedGithubNativeTask/);
+  assert.match(step, /actionType: "verify_root_cause_candidate"/);
+  assert.match(step, /baseSha: String\(process\.env\.GITHUB_SHA/);
+  assert.match(step, /runOneGithubNativeTask\(\{ taskId: task\.id \}\)/);
 });
