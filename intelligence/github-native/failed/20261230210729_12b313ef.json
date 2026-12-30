@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "id": "12b313ef-3d92-4ba4-aa96-3fff5ebde97a",
+  "source": "github_native_self_repair",
+  "created_at": "2026-12-30T21:07:29.538Z",
+  "base_sha": "686bff68ddea0b253ec0dd24c07429c8944f4ca9",
+  "run_id": "52839996132",
+  "objective": "Remove the single confirmed standalone console.log statement.",
+  "mode": "bounded_app_repair",
+  "scope": {
+    "allowed_actions": [
+      "inspect_repository",
+      "repository_quality_check",
+      "source_security_audit",
+      "run_repository_tests",
+      "propose_code_patch"
+    ],
+    "patch_target_path": "scripts/intelligence-typescript-syntax-validator.mjs",
+    "deterministic_rule_id": "remove-standalone-console-log-v1",
+    "forbidden": [
+      "direct_source_writes",
+      "production_patch_application",
+      "unisolated_branch_creation",
+      "unverified_pull_request_creation",
+      "merge",
+      "deployment",
+      "secret_access",
+      "credential_or_token_output",
+      "wallet_data_access",
+      "wallet_operations",
+      "financial_operations",
+      "arbitrary_shell",
+      "changes_to_production_state",
+      "ai_inference"
+    ],
+    "inspect_paths": [
+      "scripts/intelligence-typescript-syntax-validator.mjs"
+    ]
+  },
+  "repairability": {
+    "total": 1,
+    "deterministic": 1,
+    "ai_assisted": 0,
+    "generic_ai_assisted": 0,
+    "control_plane_recovery": 0,
+    "create_file": 0,
+    "manual_review": 0,
+    "blocked": 0,
+    "findings": [
+      {
+        "code": "single_standalone_console_log",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      }
+    ]
+  },
+  "diagnostic_verification": {
+    "status": "confirmed",
+    "base_sha": "686bff68ddea0b253ec0dd24c07429c8944f4ca9",
+    "target_path": "scripts/intelligence-typescript-syntax-validator.mjs",
+    "finding_code": "single_standalone_console_log",
+    "digest": "9aa4ff4fa8e74bdcd3722fa31b37b7a421f968e08d4cafa43c78269ef3c4493d",
+    "targets": [
+      {
+        "target_path": "scripts/intelligence-typescript-syntax-validator.mjs",
+        "finding_code": "single_standalone_console_log",
+        "rule_id": "remove-standalone-console-log-v1",
+        "source_sha256": "3013c962fa9130eb32fcf6a1d47c5f71d757098ffc17e40b8ac81ac95e3ab763"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "repairability": {
+        "code": "single_standalone_console_log",
+        "lane": "deterministic",
+        "automated": true,
+        "reason": "allowlisted_single_source_cleanup"
+      },
+      "severity": "medium",
+      "code": "single_standalone_console_log",
+      "detail": "One simple standalone console.log statement detected.",
+      "targetPath": "scripts/intelligence-typescript-syntax-validator.mjs"
+    }
+  ],
+  "status": "failed",
+  "d1_required": false,
+  "ai_required": false,
+  "outcome": {
+    "success": false,
+    "mission_id": "12b313ef-3d92-4ba4-aa96-3fff5ebde97a",
+    "mode": "github_native_deterministic_repair",
+    "d1_required": false,
+    "ai_required": false,
+    "error": "isolated_repository_tests_not_verified_pass:{\"exitCode\":0,\"spawnError\":null,\"spawnErrorMessage\":\"\",\"spawnErrorPath\":\"\",\"spawnErrorSyscall\":\"\",\"signal\":null,\"valid\":true,\"passed\":false,\"summary\":{\"total\":2047,\"suites\":0,\"passed\":2046,\"failed\":0,\"cancelled\":0,\"skipped\":1,\"todo\":0},\"failureClass\":\"none\",\"failedTests\":[],\"failureDetails\":[],\"stderrTail\":\"\",\"stdoutTail\":\"\\n  ---\\n  duration_ms: 0.196239\\n  type: 'test'\\n  ...\\n# Subtest: automatic self-repair uses the immutable runner SHA before remote GitHub lookup\\nok 2023 - automatic self-repair uses the immutable runner SHA before remote GitHub lookup\\n  ---\\n  duration_ms: 0.191643\\n  type: 'test'\\n  ...\\n# Subtest: automatic fallback patch proposals are created only for an exact deterministic repair rule\\nok 2024 - automatic fallback patch proposals are created only for an exact deterministic repair rule\\n  ---\\n  duration_ms: 0.140016\\n  type: 'test'\\n  ...\\n# Subtest: automatic fallback does not enqueue unsupported AI-only patch tas",
+    "failure_stage": "isolated_docker_tests",
+    "failure_command": "docker",
+    "failure_diagnostic": {
+      "stage": "isolated_docker_tests",
+      "command": "docker",
+      "timeout_ms": 900000,
+      "spawn_error_code": null,
+      "spawn_error_name": null,
+      "signal": null,
+      "exit_code": 0,
+      "test_output_valid": true,
+      "test_failure_class": "none",
+      "failure_details": []
+    },
+    "started_at": "2026-12-30T21:07:30.821Z",
+    "finished_at": "2026-12-30T21:07:59.229Z"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "id": "diag-9aa4ff4fa8e74bdcd3722fa31b37b7a421f968e08d4cafa4",
+  "idempotency_key": "diagnostic-inspection:9aa4ff4fa8e74bdcd3722fa31b37b7a421f968e08d4cafa43c78269ef3c4493d",
+  "title": "Inspect diagnostic batch 9aa4ff4fa8e7",
+  "objective": "Inspect exact allowlisted diagnostic targets and preserve provenance at the exact base SHA.",
+  "action_type": "diagnostic_finding_inspection",
+  "payload": {
+    "paths": [
+      "scripts/intelligence-typescript-syntax-validator.mjs"
+    ],
+    "diagnostic": {
+      "rootCauseKey": "finding:single_standalone_console_log",
+      "findingCodes": [
+        "single_standalone_console_log"
+      ],
+      "severity": "medium",
+      "targetPath": "scripts/intelligence-typescript-syntax-validator.mjs",
+      "digest": "9aa4ff4fa8e74bdcd3722fa31b37b7a421f968e08d4cafa43c78269ef3c4493d"
+    }
+  },
+  "base_sha": "686bff68ddea0b253ec0dd24c07429c8944f4ca9",
+  "requires_ai": false,
+  "requires_d1": false,
+  "created_at": "2026-12-30T21:04:31.059Z",
+  "status": "completed",
+  "attempts": 1,
+  "max_attempts": 2,
+  "lease_token": null,
+  "lease_started_at": "2026-12-30T21:07:17.066Z",
+  "lease_expires_at": null,
+  "result": {
+    "success": true,
+    "evidence": {
+      "verified": true,
+      "baseSha": "686bff68ddea0b253ec0dd24c07429c8944f4ca9",
+      "diagnostic": {
+        "rootCauseKey": "finding:single_standalone_console_log",
+        "findingCodes": [
+          "single_standalone_console_log"
+        ],
+        "severity": "medium",
+        "targetPath": "scripts/intelligence-typescript-syntax-validator.mjs",
+        "digest": "9aa4ff4fa8e74bdcd3722fa31b37b7a421f968e08d4cafa43c78269ef3c4493d"
+      },
+      "verification": {
+        "status": "confirmed",
+        "checks": [
+          {
+            "path": "scripts/intelligence-typescript-syntax-validator.mjs",
+            "ruleId": "remove-standalone-console-log-v1",
+            "matchedCount": 1,
+            "sourceSha256": "3013c962fa9130eb32fcf6a1d47c5f71d757098ffc17e40b8ac81ac95e3ab763",
+            "passed": true
+          }
+        ]
+      },
+      "files": [
+        {
+          "path": "scripts/intelligence-typescript-syntax-validator.mjs",
+          "bytes": 1447,
+          "lines": 37,
+          "sha256": "3013c962fa9130eb32fcf6a1d47c5f71d757098ffc17e40b8ac81ac95e3ab763"
+        }
+      ],
+      "total_files": 1,
+      "total_bytes": 1447
+    }
+  },
+  "finished_at": "2026-12-30T21:07:17.074Z"
+}
