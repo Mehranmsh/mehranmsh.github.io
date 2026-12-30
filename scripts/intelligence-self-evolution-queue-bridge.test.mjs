@@ -83,6 +83,7 @@ test("queues static source-contract tests for allowlisted modules without export
         id: "test_coverage_aaaaaaaaaaaa", priority: "medium", capability: "orchestration",
         sourcePath: "scripts/intelligence-css-create-file-validator.mjs",
         sourceHasExports: false,
+        deterministicStaticSourceContract: true,
         targetPath: "scripts/intelligence-css-create-file-validator.test.mjs",
         evidence: "CLI module has no paired test",
         objective: "Add focused static source-contract tests for the CLI module."
