@@ -3,7 +3,7 @@ name: MEHRAN INTELLIGENCE GitHub-native autonomy
 # No Cloudflare D1 required for this path.
 
 on:
-  # Automatic schedule and push execution are paused until diagnosis/repair expansion is complete.
+  # Automatic schedule and push execution are paused until diagnosis/repair expansion is complete.\n  # INTELLIGENCE_AUTONOMY_PAUSED: suppress false-positive schedule-gap planning while intentionally paused.
   workflow_dispatch:
     inputs:
       confirm_autonomy_cycle:
