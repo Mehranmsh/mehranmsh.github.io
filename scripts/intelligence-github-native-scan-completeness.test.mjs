@@ -971,6 +971,77 @@ test("workflow security exposure flags trusted PR and privileged workflow_run bo
   assert.equal(findings.every(item => item.manualReviewRequired === true), true);
 });
 
+test("write-capable workflow_run jobs require exact trusted upstream identity and source gates", () => {
+  const unsafeSource = [
+    "name: privileged-workflow-run",
+    "on:",
+    "  workflow_run:",
+    "    workflows: [\"MEHRAN INTELLIGENCE private work-package runner\"]",
+    "    types: [completed]",
+    "jobs:",
+    "  publish:",
+    "    if: github.event.workflow_run.conclusion == 'success'",
+    "    permissions:",
+    "      contents: write",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - run: echo publish"
+  ].join("\n");
+  const unsafeFindings = inspectWorkflowSecurityExposure([
+    { path: ".github/workflows/unsafe-run.yml", source: unsafeSource }
+  ]);
+  assert.equal(unsafeFindings.some(item =>
+    item.code === "workflow_run_write_permissions_missing_trusted_source_gate" &&
+    item.job === "publish" && item.manualReviewRequired === true
+  ), true);
+
+  const trustedSource = [
+    "name: trusted-workflow-run",
+    "on:",
+    "  workflow_run:",
+    "    workflows: [\"MEHRAN INTELLIGENCE private work-package runner\"]",
+    "    types: [completed]",
+    "jobs:",
+    "  publish:",
+    "    if: >-",
+    "      github.event.workflow_run.workflow_id == 426834000 &&",
+    "      github.event.workflow_run.head_branch == 'main' &&",
+    "      github.event.workflow_run.head_repository.full_name == github.repository &&",
+    "      github.event.workflow_run.conclusion == 'success'",
+    "    permissions:",
+    "      contents: write",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - run: echo publish"
+  ].join("\n");
+  const trustedFindings = inspectWorkflowSecurityExposure([
+    { path: ".github/workflows/trusted-run.yml", source: trustedSource }
+  ]);
+  assert.equal(trustedFindings.some(item =>
+    item.code === "workflow_run_write_permissions_missing_trusted_source_gate"
+  ), false);
+});
+
+test("repository workflow audit distinguishes unguarded and source-gated privileged workflow_run jobs", () => {
+  const unguardedPath = ".github/workflows/intelligence-test-authoring-queue-bridge.yml";
+  const guardedPath = ".github/workflows/intelligence-recovery-supervisor.yml";
+  const unguarded = readFileSync(new URL("../" + unguardedPath, import.meta.url), "utf8");
+  const guarded = readFileSync(new URL("../" + guardedPath, import.meta.url), "utf8");
+  const findings = inspectWorkflowSecurityExposure([
+    { path: unguardedPath, source: unguarded },
+    { path: guardedPath, source: guarded }
+  ]);
+  assert.equal(findings.some(item =>
+    item.path === unguardedPath &&
+    item.code === "workflow_run_write_permissions_missing_trusted_source_gate" &&
+    item.job === "bridge-one-mission"
+  ), true);
+  assert.equal(findings.some(item =>
+    item.path === guardedPath &&
+    item.code === "workflow_run_write_permissions_missing_trusted_source_gate"
+  ), false);
+});
+
 test("workflow security exposure flags untrusted event expressions interpolated into shell run blocks", () => {
   const source = [
     "name: untrusted-input",

@@ -1342,6 +1342,7 @@ function extractWorkflowRunScripts(source = "") {
     "events = trigger_config.is_a?(Hash) ? trigger_config.keys.map(&:to_s) : (trigger_config.is_a?(Array) ? trigger_config.map(&:to_s) : (trigger_config.is_a?(String) ? [trigger_config] : []))",
     "workflow_permissions = workflow.is_a?(Hash) ? workflow['permissions'] : nil",
     "job_permissions = jobs.filter_map { |job_name, job| [job_name.to_s, job['permissions']] if job.is_a?(Hash) && job.key?('permissions') }",
+    "job_conditions = jobs.map { |job_name, job| [job_name.to_s, job.is_a?(Hash) ? job['if'].to_s : ''] }",
     "jobs.each do |job_name, job|",
     "  next unless job.is_a?(Hash)",
     "  if job['uses'].is_a?(String)",
@@ -1359,7 +1360,7 @@ function extractWorkflowRunScripts(source = "") {
     "    scripts << { job: job_name.to_s, step: (step['name'] || \"step-#{index + 1}\").to_s, shell: shell.to_s, script: step['run'] }",
     "  end",
     "end",
-    "STDOUT.write(JSON.generate({ scripts: scripts, actions: actions, security: { events: events, workflow_permissions: workflow_permissions, job_permissions: job_permissions } }))"
+    "STDOUT.write(JSON.generate({ scripts: scripts, actions: actions, security: { events: events, workflow_permissions: workflow_permissions, job_permissions: job_permissions, job_conditions: job_conditions } }))"
   ].join("; ");
   const result = spawnSync("ruby", ["-e", ruby], {
     input: String(source), encoding: "utf8", timeout: 15000,
@@ -1514,6 +1515,7 @@ export function inspectWorkflowSecurityExposure(workflowFiles, {
     }
     const workflowPermissions = posture.workflow_permissions;
     const jobPermissions = Array.isArray(posture.job_permissions) ? posture.job_permissions : [];
+    const jobConditions = Array.isArray(posture.job_conditions) ? posture.job_conditions : [];
     for (const [job, permissions] of jobPermissions) {
       if (hasWriteAll(permissions)) {
         findings.push({
@@ -1545,6 +1547,25 @@ export function inspectWorkflowSecurityExposure(workflowFiles, {
         events, manualReviewRequired: true,
         detail: "workflow_run combined with explicit write permissions requires review of artifact and cross-workflow trust boundaries."
       });
+    }
+    if (events.includes("workflow_run")) {
+      const explicitJobPermissions = new Map(jobPermissions);
+      for (const [job, condition] of jobConditions) {
+        const effectivePermissions = explicitJobPermissions.has(job)
+          ? explicitJobPermissions.get(job) : workflowPermissions;
+        if (!hasWritePermission(effectivePermissions)) continue;
+        const sourceGate = String(condition || "").replace(/\s+/g, " ");
+        const hasWorkflowIdentity = /github\.event\.workflow_run\.workflow_id\s*==\s*\d+/.test(sourceGate);
+        const hasMainBranchGate = /github\.event\.workflow_run\.head_branch\s*==\s*['"]main['"]/.test(sourceGate);
+        const hasSameRepositoryGate = /github\.event\.workflow_run\.head_repository\.full_name\s*==\s*github\.repository/.test(sourceGate);
+        if (!hasWorkflowIdentity || !hasMainBranchGate || !hasSameRepositoryGate) {
+          findings.push({
+            path, code: "workflow_run_write_permissions_missing_trusted_source_gate",
+            job: String(job || ""), events, manualReviewRequired: true,
+            detail: "This write-capable workflow_run job does not require the exact trusted upstream workflow ID, main-branch source, and same-repository head. Gate all three before granting write permissions."
+          });
+        }
+      }
     }
     if (hasWriteAll(workflowPermissions)) {
       findings.push({
@@ -2558,6 +2579,7 @@ export function observeGithubNativeFindings(options = {}) {
         { evidencePath: check.path, manualReviewRequired: true });
     } else {
       addFinding(findings, check.code === "workflow_run_write_permissions_requires_review" ||
+        check.code === "workflow_run_write_permissions_missing_trusted_source_gate" ||
         check.code === "workflow_pull_request_target_write_permissions_requires_review" ||
         check.code === "workflow_untrusted_event_expression_in_run" ||
         check.code === "workflow_job_write_all_permissions" ||
