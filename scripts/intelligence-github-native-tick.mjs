@@ -505,12 +505,12 @@ export function inspectLegacyIndependenceConfiguration(
 }
 
 export function isRepositorySyntaxSourceFileName(name) {
-  return typeof name === "string" && /\\.(?:mjs|cjs|js|py)$/i.test(name);
+  return typeof name === "string" && /\.(?:mjs|cjs|js|py)$/i.test(name);
 }
 
 export function isRepositoryDockerfileName(name) {
   return typeof name === "string" &&
-    /^(?:dockerfile(?:\\.[^.\\/]+)?|.+\\.dockerfile)$/i.test(name);
+    /^(?:dockerfile(?:\.[^.\/]+)?|.+\.dockerfile)$/i.test(name);
 }
 
 function collectRepositorySourceFiles(onReadError) {
