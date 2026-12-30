@@ -118,6 +118,11 @@ test("intentional autonomy pause is not reported as a missing diagnosis or repai
     const report = buildIntelligenceSelfEvolutionAssessment({ root });
     assert.equal(report.backlog.some(item => item.id === "hourly_diagnosis_schedule"), false);
     assert.equal(report.backlog.some(item => item.id === "hourly_repair_schedule"), false);
+    writeFileSync(join(root, ".github/workflows/intelligence-github-native.yml"),
+      "# INTELLIGENCE_AUTONOMY_PAUSED: intentionally disabled during subsystem completion\non:\n  schedule:\n    - cron: \"*/15 * * * *\"\n");
+    const changedCronReport = buildIntelligenceSelfEvolutionAssessment({ root });
+    assert.equal(changedCronReport.backlog.some(item => item.id === "hourly_diagnosis_schedule"), true,
+      "an explicit pause marker must not hide a changed cron when a schedule is present");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
