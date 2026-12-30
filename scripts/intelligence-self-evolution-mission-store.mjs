@@ -46,7 +46,7 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
          selected.deterministicStaticSourceContract !== true ||
          typeof selected.sourcePath !== "string" || !isAllowedTestAuthoringSource(selected.sourcePath) ||
          !selected.sourcePath.endsWith(".mjs") || !selected.targetPath.endsWith(".mjs") ||
-         selected.targetPath !== selected.sourcePath.slice(0, -4) + ".test.mjs")) {
+         selected.targetPath !== selected.sourcePath.slice(0, -4) + ".test.mjs"))) {
     throw new Error("self_evolution_plan_rejected_by_store_policy");
   }
   const status = selected.lane === "ai_assisted" ? "awaiting_ai_quota" :
