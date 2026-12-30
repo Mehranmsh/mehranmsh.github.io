@@ -1173,12 +1173,12 @@ export function checkTypeScriptSourceBatch(sources = [], {
 } = {}) {
   if (!sources.length) return [];
   const languageFor = path => /\.tsx$/i.test(path) ? "tsx" : (/\.jsx$/i.test(path) ? "jsx" : "typescript");
-  const unavailable = detail => sources.map(item => ({
+  const failed = (items, detail) => items.map(item => ({
     path: item.path, language: languageFor(item.path), passed: false,
     detail: String(detail).replace(/\s+/g, " ").slice(0, 180)
   }));
   if (typeof image !== "string" || !image.trim()) {
-    return unavailable("typescript_syntax_validator_image_missing");
+    return failed(sources, "typescript_syntax_validator_image_missing");
   }
   const parser = [
     "import ts from '/opt/mehran-tools/node_modules/typescript/lib/typescript.js';",
@@ -1196,30 +1196,57 @@ export function checkTypeScriptSourceBatch(sources = [], {
     "  return { path: file.path, passed: false, detail };",
     "});",
     "process.stdout.write(JSON.stringify(checks));"
-  ].join("\\n");
-  try {
-    const output = execFileSync("docker", [
-      "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
-      "--security-opt", "no-new-privileges", "--pids-limit", "32", "--memory", "512m",
-      "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=16m",
-      image, "node", "--input-type=module", "-e", parser
-    ], {
-      input: JSON.stringify(sources), encoding: "utf8", timeout: 60000,
-      maxBuffer: 8 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"]
-    });
-    const parsed = JSON.parse(output);
-    const byPath = new Map(parsed.map(item => [item.path, item]));
-    return sources.map(item => {
-      const result = byPath.get(item.path);
-      return result
-        ? { ...result, language: languageFor(item.path) }
-        : { path: item.path, language: languageFor(item.path), passed: false,
-            detail: "typescript_syntax_result_missing" };
-    });
-  } catch (error) {
-    return unavailable("typescript_syntax_validator_failed: " +
-      String(error?.stderr || error?.message || error).slice(0, 180));
+  ].join("\n");
+  const results = new Map();
+  const validateBatch = batch => {
+    if (!batch.length) return;
+    try {
+      const output = execFileSync("docker", [
+        "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges", "--pids-limit", "32", "--memory", "512m",
+        "--cpus", "1", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=16m",
+        image, "node", "--input-type=module", "-e", parser
+      ], {
+        input: JSON.stringify(batch), encoding: "utf8", timeout: 60000,
+        maxBuffer: 8 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"]
+      });
+      const parsed = JSON.parse(output);
+      const byPath = new Map(parsed.map(item => [item.path, item]));
+      for (const item of batch) {
+        const result = byPath.get(item.path);
+        results.set(item.path, result
+          ? { ...result, language: languageFor(item.path) }
+          : { path: item.path, language: languageFor(item.path), passed: false,
+              detail: "typescript_syntax_result_missing" });
+      }
+    } catch (error) {
+      for (const item of failed(batch, "typescript_syntax_validator_failed: " +
+        String(error?.stderr || error?.message || error).slice(0, 180))) {
+        results.set(item.path, item);
+      }
+    }
+  };
+  let batch = [];
+  let batchBytes = 0;
+  for (const item of sources) {
+    const bytes = Buffer.byteLength(item.source, "utf8");
+    if (bytes > 512 * 1024) {
+      results.set(item.path, failed([item], "typescript_source_exceeds_512kb_validation_limit")[0]);
+      continue;
+    }
+    if (batch.length >= 64 || batchBytes + bytes > 4 * 1024 * 1024) {
+      validateBatch(batch);
+      batch = [];
+      batchBytes = 0;
+    }
+    batch.push(item);
+    batchBytes += bytes;
   }
+  validateBatch(batch);
+  return sources.map(item => results.get(item.path) || {
+    path: item.path, language: languageFor(item.path), passed: false,
+    detail: "typescript_syntax_result_missing"
+  });
 }
 
 export function checkRepositorySourceSyntax(
