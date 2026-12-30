@@ -17,6 +17,7 @@ import {
   inspectWorkflowYamlSyntax,
   inspectWorkflowRunScriptSyntax,
   inspectWorkflowActionReferences,
+  inspectWorkflowSecurityExposure,
   checkRepositorySourceSyntax,
   checkTypeScriptSourceBatch,
   collectWorkflowFiles,
@@ -941,4 +942,38 @@ test("workflow action reference extraction failure is explicit", () => {
   assert.equal(checks.length, 1);
   assert.equal(checks[0].unavailable, true);
   assert.equal(checks[0].detail, "yaml_parser_missing");
+});
+
+test("workflow security exposure flags trusted PR and privileged workflow_run boundaries", () => {
+  const files = [
+    { path: ".github/workflows/target.yml", source: "target" },
+    { path: ".github/workflows/run.yml", source: "run" },
+    { path: ".github/workflows/normal.yml", source: "normal" },
+    { path: ".github/workflows/write-all.yml", source: "write-all" }
+  ];
+  const postures = {
+    target: { events: ["pull_request_target"], workflow_permissions: { contents: "read" }, job_permissions: [] },
+    run: { events: ["workflow_run"], workflow_permissions: { contents: "write" }, job_permissions: [] },
+    normal: { events: ["pull_request"], workflow_permissions: { contents: "read" }, job_permissions: [] },
+    "write-all": { events: ["push"], workflow_permissions: "write-all", job_permissions: [] }
+  };
+  const findings = inspectWorkflowSecurityExposure(files, {
+    extractPosture: source => ({ available: true, security: postures[source] })
+  });
+  assert.deepEqual(findings.map(item => [item.path, item.code]), [
+    [".github/workflows/target.yml", "workflow_pull_request_target_requires_review"],
+    [".github/workflows/run.yml", "workflow_run_write_permissions_requires_review"],
+    [".github/workflows/write-all.yml", "workflow_write_all_permissions"]
+  ]);
+  assert.equal(findings.every(item => item.manualReviewRequired === true), true);
+});
+
+test("workflow security exposure reports parser unavailability instead of treating it as clean", () => {
+  const findings = inspectWorkflowSecurityExposure(
+    [{ path: ".github/workflows/unreadable.yml", source: "fixture" }],
+    { extractPosture: () => ({ available: false, detail: "yaml_parser_missing" }) }
+  );
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].unavailable, true);
+  assert.equal(findings[0].detail, "yaml_parser_missing");
 });
