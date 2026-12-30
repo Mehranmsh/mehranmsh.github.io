@@ -319,6 +319,78 @@ test("invalid queued task is preserved when a failed terminal record has a confl
   assert.equal(existsSync("intelligence/github-native/tasks/completed/task-001.json"), false);
 }));
 
+
+test("recovers expired legacy finished lease markers into canonical queue records", () => isolated(() => {
+  const now = 1_800_000_000_000;
+  const original = task({ id: "legacy-finished-001", idempotency_key: "legacy-finished-001" });
+  const marker = {
+    ...original, status: "leased", attempts: 1, lease_token: "legacy-finished-token",
+    lease_started_at: new Date(now - 120_000).toISOString(),
+    lease_expires_at: new Date(now - 60_000).toISOString()
+  };
+  const markerPath = "intelligence/github-native/tasks/leased/legacy-finished-001.json.finished";
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync(markerPath, JSON.stringify(marker));
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now });
+  assert.deepEqual(recovered, [{ taskId: "legacy-finished-001", status: "queued" }]);
+  assert.equal(existsSync(markerPath), false);
+  const queued = JSON.parse(readFileSync("intelligence/github-native/tasks/queued/legacy-finished-001.json", "utf8"));
+  assert.equal(queued.status, "queued");
+  assert.equal(queued.last_error_code, "legacy_finished_lease_marker_recovered");
+  assert.equal(queued.lease_token, null);
+  assert.deepEqual(githubNativeTaskQueueSummary({ now }), { queued: 1, leased: 0, completed: 0, failed: 0 });
+}));
+
+test("terminally retires an expired legacy finished marker at its attempt limit", () => isolated(() => {
+  const now = 1_800_000_000_000;
+  const original = task({ id: "legacy-finished-limit", idempotency_key: "legacy-finished-limit", max_attempts: 1 });
+  const marker = {
+    ...original, status: "leased", attempts: 1, lease_token: "legacy-finished-token",
+    lease_started_at: new Date(now - 120_000).toISOString(),
+    lease_expires_at: new Date(now - 60_000).toISOString()
+  };
+  const markerPath = "intelligence/github-native/tasks/leased/legacy-finished-limit.json.finished";
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  writeFileSync(markerPath, JSON.stringify(marker));
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now });
+  assert.deepEqual(recovered, [{ taskId: "legacy-finished-limit", status: "failed" }]);
+  assert.equal(existsSync(markerPath), false);
+  const failed = JSON.parse(readFileSync("intelligence/github-native/tasks/failed/legacy-finished-limit.json", "utf8"));
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.result.error_code, "legacy_finished_lease_marker_recovered");
+  assert.deepEqual(githubNativeTaskQueueSummary({ now }), { queued: 0, leased: 0, completed: 0, failed: 1 });
+}));
+
+test("preserves active or conflicting legacy finished markers for explicit review", () => isolated(() => {
+  const now = 1_800_000_000_000;
+  const original = task({ id: "legacy-finished-conflict", idempotency_key: "legacy-finished-conflict" });
+  const marker = {
+    ...original, status: "leased", attempts: 1, lease_token: "legacy-finished-token",
+    lease_started_at: new Date(now - 60_000).toISOString(),
+    lease_expires_at: new Date(now + 60_000).toISOString()
+  };
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  const markerPath = "intelligence/github-native/tasks/leased/legacy-finished-conflict.json.finished";
+  writeFileSync(markerPath, JSON.stringify(marker));
+  const active = recoverExpiredGithubNativeTaskLeases({ now });
+  assert.equal(existsSync(markerPath), true);
+  assert.ok(active.some(item => item.taskId === marker.id && item.status === "recovery_conflict"));
+  const activeSummary = githubNativeTaskQueueSummary({ now });
+  assert.ok(activeSummary.integrity_errors.some(item => item.name === "legacy-finished-conflict.json.finished"));
+
+  rmSync(markerPath);
+  const expiredMarker = {
+    ...marker, lease_expires_at: new Date(now - 60_000).toISOString()
+  };
+  writeFileSync(markerPath, JSON.stringify(expiredMarker));
+  const conflictingQueued = { ...original, status: "queued" };
+  mkdirSync("intelligence/github-native/tasks/queued", { recursive: true });
+  writeFileSync("intelligence/github-native/tasks/queued/legacy-finished-conflict.json", JSON.stringify(conflictingQueued));
+  const conflict = recoverExpiredGithubNativeTaskLeases({ now });
+  assert.equal(existsSync(markerPath), true);
+  assert.ok(conflict.some(item => item.taskId === marker.id && item.status === "recovery_conflict"));
+}));
+
 test("recovery retires a queued duplicate left after exclusive lease publication", () => isolated(() => {
   const original = task();
   enqueueGithubNativeTask(original);
