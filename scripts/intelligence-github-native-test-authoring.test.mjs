@@ -72,7 +72,7 @@ test("builds and executes deterministic JavaScript static-source contract tests 
     assert.equal(generated.ok, true);
     assert.match(generated.content, /node:child_process/);
     assert.match(generated.content, /--check/);
-    assert.match(generated.content, /doesNotMatch/);
+    assert.ok(generated.content.includes("hasExports"));
     assert.doesNotMatch(generated.content, /import .*static_worker/);
     const applied = applyValidatedNewTestFilePatch({
       baseSha: sha, expectedBaseSha: sha, targetPath,
