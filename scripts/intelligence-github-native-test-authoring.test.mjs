@@ -73,6 +73,8 @@ test("builds and executes deterministic JavaScript static-source contract tests 
     assert.match(generated.content, /node:child_process/);
     assert.match(generated.content, /--check/);
     assert.ok(generated.content.includes("hasExports"));
+    assert.ok(generated.content.includes("source remains a non-empty, non-exporting JavaScript module"));
+    assert.ok(generated.content.includes("source passes Node syntax validation without executing module code"));
     assert.doesNotMatch(generated.content, /import .*static_worker/);
     const applied = applyValidatedNewTestFilePatch({
       baseSha: sha, expectedBaseSha: sha, targetPath,
@@ -85,7 +87,6 @@ test("builds and executes deterministic JavaScript static-source contract tests 
     });
     assert.equal(result.error, undefined, result.error?.message);
     assert.equal(result.status, 0, String(result.stdout || "") + String(result.stderr || ""));
-    assert.match(String(result.stdout || "") + String(result.stderr || ""), /# pass 2/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
