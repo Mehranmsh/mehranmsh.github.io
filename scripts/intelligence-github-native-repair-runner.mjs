@@ -1054,17 +1054,6 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
       }
       continue;
     }
-    const expectedSha = String(outcome.branch_commit_sha || "").toLowerCase();
-    if (!pr || !["open", "closed", "merged"].includes(normalizedState)) {
-      moveMissionState(entry, "review_required", {
-        ...outcome, success: false, manual_review_required: true,
-        repair_status: "manual_review_required",
-        error: "pull_request_state_invalid",
-        review_reason: "GitHub returned a PR record without a recognized state."
-      });
-      manualReviewRequired += 1;
-      continue;
-    }
     pr = { ...pr, state: normalizedState };
     const expectedSha = String(outcome.branch_commit_sha || "").toLowerCase();
     const expectedBranch = String(outcome.branch || "");
