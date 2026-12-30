@@ -971,6 +971,48 @@ test("workflow security exposure flags trusted PR and privileged workflow_run bo
   assert.equal(findings.every(item => item.manualReviewRequired === true), true);
 });
 
+test("workflow security exposure flags untrusted event expressions interpolated into shell run blocks", () => {
+  const source = [
+    "name: untrusted-input",
+    "on:",
+    "  pull_request:",
+    "jobs:",
+    "  inspect:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - name: unsafe title interpolation",
+    "        run: echo \"\u0024{{ github.event.pull_request.title }}\""
+  ].join("\n");
+  const findings = inspectWorkflowSecurityExposure([
+    { path: ".github/workflows/untrusted.yml", source }
+  ]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, "workflow_untrusted_event_expression_in_run");
+  assert.equal(findings[0].job, "inspect");
+  assert.equal(findings[0].step, "unsafe title interpolation");
+  assert.equal(findings[0].manualReviewRequired, true);
+});
+
+test("workflow security exposure does not flag event data passed through an environment variable", () => {
+  const source = [
+    "name: quoted-input",
+    "on:",
+    "  pull_request:",
+    "jobs:",
+    "  inspect:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - name: safe variable",
+    "        env:",
+    "          PR_TITLE: ${{ github.event.pull_request.title }}",
+    "        run: printf '%s\\n' \"$PR_TITLE\""
+  ].join("\n");
+  const findings = inspectWorkflowSecurityExposure([
+    { path: ".github/workflows/quoted.yml", source }
+  ]);
+  assert.deepEqual(findings, []);
+});
+
 test("workflow security exposure reports parser unavailability instead of treating it as clean", () => {
   const findings = inspectWorkflowSecurityExposure(
     [{ path: ".github/workflows/unreadable.yml", source: "fixture" }],

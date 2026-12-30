@@ -1500,6 +1500,18 @@ export function inspectWorkflowSecurityExposure(workflowFiles, {
       continue;
     }
     const events = posture.events.map(value => String(value).toLowerCase());
+    const untrustedRunExpression = /\$\{\{\s*[^}]*\b(?:github\.event\.pull_request\.(?:title|body|head\.ref|head\.label)|github\.event\.issue\.(?:title|body)|github\.event\.comment\.body|github\.event\.review\.body|github\.event\.discussion\.(?:title|body)|github\.event\.workflow_run\.head_branch|github\.head_ref)\b[^}]*\}\}/gi;
+    for (const script of Array.isArray(extracted.scripts) ? extracted.scripts : []) {
+      const matches = [...String(script?.script || "").matchAll(untrustedRunExpression)];
+      if (matches.length) {
+        findings.push({
+          path, code: "workflow_untrusted_event_expression_in_run",
+          job: String(script?.job || ""), step: String(script?.step || ""),
+          events, manualReviewRequired: true,
+          detail: "A run: script directly interpolates pull-request, issue, comment, review, discussion, or workflow-run data into shell source; pass untrusted values through environment variables and quote them."
+        });
+      }
+    }
     const workflowPermissions = posture.workflow_permissions;
     const jobPermissions = Array.isArray(posture.job_permissions) ? posture.job_permissions : [];
     if (events.includes("pull_request_target")) {
@@ -2539,6 +2551,7 @@ export function observeGithubNativeFindings(options = {}) {
     } else {
       addFinding(findings, check.code === "workflow_run_write_permissions_requires_review" ||
         check.code === "workflow_pull_request_target_write_permissions_requires_review" ||
+        check.code === "workflow_untrusted_event_expression_in_run" ||
         check.code === "workflow_write_all_permissions" ? "high" : "medium",
         check.code, check.path + ": " + check.detail,
         { evidencePath: check.path, manualReviewRequired: true });
