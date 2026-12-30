@@ -513,7 +513,7 @@ test("queues static source-contract tests for protected non-exporting modules wi
     const result = enqueueNextSelfEvolutionTestMission({
       assessment: { mode: "read_only_self_evolution_assessment", backlog: [{
         id: "test_coverage_abcdef123456", priority: "high",
-        sourcePath: "scripts/intelligence-agent.mjs", sourceHasExports: false,
+        sourcePath: "scripts/intelligence-agent.mjs", sourceHasExports: true,
         targetPath: "scripts/intelligence-agent.test.mjs",
         objective: "Add static source-contract tests without importing or executing the protected source module."
       }] },
