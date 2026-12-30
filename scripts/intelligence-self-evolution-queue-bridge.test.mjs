@@ -34,6 +34,43 @@ test("queues one allowlisted AI test-authoring mission and deduplicates by backl
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("queues deterministic Python static-contract test authoring without AI quota", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-python-static-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    const assessment = {
+      mode: "read_only_self_evolution_assessment",
+      digest: "python-static-contract-assessment",
+      backlog: [{
+        id: "test_coverage_123456789abc",
+        priority: "high",
+        capability: "music_and_studio",
+        sourcePath: "ai-singer/phoneme_timing.py",
+        targetPath: "ai-singer/test_phoneme_timing.py",
+        sourceHasExports: false,
+        deterministicPythonStaticContract: true,
+        evidence: "simple Python module has no substantive paired test",
+        objective: "Add deterministic AST-based static contract tests for ai-singer/phoneme_timing.py."
+      }]
+    };
+    const baseSha = "d".repeat(40);
+    const result = enqueueNextSelfEvolutionTestMission({ assessment, baseSha });
+    assert.equal(result.queued, true);
+    assert.equal(result.target_path, "ai-singer/test_phoneme_timing.py");
+    const name = readdirSync("intelligence/github-native/queue")[0];
+    const saved = JSON.parse(readFileSync(join("intelligence/github-native/queue", name), "utf8"));
+    assert.equal(saved.ai_required, false);
+    assert.equal(saved.d1_required, false);
+    assert.equal(saved.authoring_mode, "deterministic_no_ai_static_contract");
+    assert.equal(saved.scope.source_target_path, "ai-singer/phoneme_timing.py");
+    assert.equal(saved.scope.test_target_path, "ai-singer/test_phoneme_timing.py");
+  } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("queues static source-contract tests for allowlisted modules without exports", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-static-contract-"));
