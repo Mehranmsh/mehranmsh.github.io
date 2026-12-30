@@ -10,6 +10,7 @@ import { isAllowedTestAuthoringTarget, isAllowedTestAuthoringSource } from "./in
 export const SELF_EVOLUTION_STATE_SCHEMA = 1;
 const MAX_RECORDED_MISSIONS = 250;
 const ALLOWED_STATUSES = new Set(["awaiting_ai_quota", "awaiting_execution", "manual_review"]);
+const TERMINAL_STATUSES = new Set(["completed", "failed", "superseded"]);
 
 export function readSelfEvolutionMissionState(statePath) {
   if (!existsSync(statePath)) return { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, missions: [] };
@@ -121,11 +122,23 @@ export function recordSelfEvolutionMissionPlan({ assessment, statePath, recorded
   }
   const superseded = state.missions.map(item =>
     item.backlogId === mission.backlogId && item.baseSha !== mission.baseSha &&
-    (item.status === "awaiting_ai_quota" || item.status === "manual_review" || item.status === "queued")
+    (item.status === "awaiting_ai_quota" || item.status === "awaiting_execution" ||
+      item.status === "manual_review" || item.status === "queued")
       ? { ...item, status: "superseded", supersededAt: recordedAt }
       : item
   );
-  const next = [...superseded, mission].slice(-MAX_RECORDED_MISSIONS);
+  const nonTerminal = superseded.filter(item => !TERMINAL_STATUSES.has(item?.status));
+  if (nonTerminal.length >= MAX_RECORDED_MISSIONS) {
+    throw new Error("self_evolution_active_mission_limit_exceeded");
+  }
+  const terminal = superseded.filter(item => TERMINAL_STATUSES.has(item?.status));
+  const terminalBudget = MAX_RECORDED_MISSIONS - nonTerminal.length - 1;
+  const retainedTerminal = terminalBudget > 0 ? terminal.slice(-terminalBudget) : [];
+  const retainedTerminalSet = new Set(retainedTerminal);
+  const retained = superseded.filter(item =>
+    !TERMINAL_STATUSES.has(item?.status) || retainedTerminalSet.has(item)
+  );
+  const next = [...retained, mission];
   const output = { schemaVersion: SELF_EVOLUTION_STATE_SCHEMA, updatedAt: recordedAt, missions: next };
   mkdirSync(dirname(statePath), { recursive: true });
   const temporaryDir = mkdtempSync(statePath + ".tmp-");
