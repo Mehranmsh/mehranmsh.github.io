@@ -159,6 +159,32 @@ test("non-exporting modules use static source-contract tests without importing o
   assert.match(plan.selected.reason, /no_ai_or_d1/);
 });
 
+test("planner prioritizes deterministic JavaScript source-contract missions over AI and manual review at equal priority", () => {
+  const plan = planNextSelfEvolutionMission([
+    {
+      id: "test_coverage_000000000001", priority: "medium", evidence: "AI-assisted test gap",
+      objective: "Add behavior tests.", sourcePath: "scripts/exported-module.mjs",
+      targetPath: "scripts/exported-module.test.mjs", sourceHasExports: true
+    },
+    {
+      id: "test_coverage_000000000002", priority: "medium", evidence: "manual review gap",
+      objective: "Review unsupported target.", sourcePath: "scripts/manual-module.mjs",
+      targetPath: "scripts/manual-module.test.js", sourceHasExports: false
+    },
+    {
+      id: "test_coverage_ffffffffffff", priority: "medium", evidence: "static source gap",
+      objective: "Add static source-contract tests.", sourcePath: "scripts/cli-entry.mjs",
+      targetPath: "scripts/cli-entry.test.mjs", sourceHasExports: false,
+      deterministicStaticSourceContract: true
+    }
+  ]);
+  assert.equal(plan.selected.backlogId, "test_coverage_ffffffffffff");
+  assert.equal(plan.selected.lane, "deterministic_static_source_contract");
+  assert.equal(plan.selected.requiresAI, false);
+  assert.equal(plan.selected.sourceHasExports, false);
+  assert.equal(plan.selected.deterministicStaticSourceContract, true);
+});
+
 test("test-authoring candidates with missing export metadata remain manual review", () => {
   const plan = planNextSelfEvolutionMission([
     { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "unknown export state", objective: "Review source tests.", sourcePath: "scripts/example.mjs", targetPath: "scripts/example.test.mjs" }
