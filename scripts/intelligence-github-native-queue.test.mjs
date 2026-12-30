@@ -297,7 +297,7 @@ test("TypeScript and JSX syntax/import findings reach bounded AI repair while MT
     assert.equal(result.mission.scope.ai_patch_allowed, true);
     assert.equal(result.mission.ai_required, true);
     assert.equal(result.mission.d1_required, false);
-    assert.equal(isBoundedGithubNativeRepairMission(result.mission), true);
+    assert.equal(isBoundedGithubNativeRepairMission(result.mission), true, finding.targetPath + ':' + finding.code);
   }
 
   for (const targetPath of ["src/components/App.test.mts", "src/components/App.cts", "src/components/App.mts"]) {
