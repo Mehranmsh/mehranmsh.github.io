@@ -334,8 +334,8 @@ test("repository source syntax is parsed in bounded JavaScript, Python, and Type
     ["src/worker.js", "import { value } from \"./value.mjs\"; export const ready = value;"],
     ["src/valid.tsx", "type Props = { label: string }; const App = (props: Props) => <div>{props.label}</div>;"],
     ["src/broken.jsx", "const App = () => <div>;"],
-    ["pkg/valid.py", "VALUE = 1\\n"],
-    ["pkg/broken.py", "def broken(:\\n  pass\\n"]
+    ["pkg/valid.py", "VALUE = 1\n"],
+    ["pkg/broken.py", "def broken(:\n  pass\n"]
   ]);
   const readErrors = [];
   const checks = checkRepositorySourceSyntax([...sources.keys(), "locked.js"],
@@ -344,7 +344,7 @@ test("repository source syntax is parsed in bounded JavaScript, Python, and Type
       return sources.get(path);
     }, item => readErrors.push(item), {
       typeScriptSourceBatch: items => items.map(item => ({
-        path: item.path, language: /\\.tsx$/i.test(item.path) ? "tsx" : "jsx",
+        path: item.path, language: item.path.endsWith(".tsx") ? "tsx" : "jsx",
         passed: item.path.endsWith("valid.tsx"),
         ...(item.path.endsWith("valid.tsx") ? {} : { detail: "fixture_parse_error" })
       }))
