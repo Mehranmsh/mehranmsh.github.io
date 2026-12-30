@@ -532,7 +532,6 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
   const results = [];
   const failedBatchIds = [];
   let selectedBatchIndex = 0;
-  let completedFallback = null;
   for (let index = 0; index < taskBatches.length; index += 1) {
     const batch = taskBatches[index];
     const batchTargetPath = exactCode ? batch[0] : targetPath;
@@ -583,21 +582,13 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       max_attempts: 2
     });
     const result = enqueueGithubNativeTask(task);
-    if (result.status === "completed") {
-      completedFallback = { result, index };
-      continue;
-    }
-    if (result.status === "failed") {
-      failedBatchIds.push(task.id);
+    if (result.status === "completed" || result.status === "failed") {
+      if (result.status === "failed") failedBatchIds.push(task.id);
       continue;
     }
     results.push(result);
     selectedBatchIndex = index;
     break;
-  }
-  if (!results.length && completedFallback) {
-    results.push(completedFallback.result);
-    selectedBatchIndex = completedFallback.index;
   }
   return {
     operational_risks_considered: operationalRisks.length,
