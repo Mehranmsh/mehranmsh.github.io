@@ -151,10 +151,10 @@ test("non-exporting modules use static source-contract tests without importing o
   const plan = planNextSelfEvolutionMission([
     { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "CLI entrypoint has no exports", objective: "Add static source-contract tests.", sourcePath: "scripts/intelligence-agent.mjs", targetPath: "scripts/intelligence-agent.test.mjs", sourceHasExports: false }
   ]);
-  assert.equal(plan.selected.lane, "ai_assisted");
-  assert.equal(plan.selected.requiresAI, true);
+  assert.equal(plan.selected.lane, "deterministic_static_source_contract");
+  assert.equal(plan.selected.requiresAI, false);
   assert.equal(plan.selected.executable, false);
-  assert.match(plan.selected.reason, /static_source_contract_test_authoring_lane/);
+  assert.match(plan.selected.reason, /no_ai_or_d1/);
 });
 
 test("test-authoring candidates with missing export metadata remain manual review", () => {
