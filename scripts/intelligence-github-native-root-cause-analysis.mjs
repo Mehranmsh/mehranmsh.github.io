@@ -20,11 +20,11 @@ function fail(code) { return { ok: false, code }; }
 
 export function isSupportedGithubNativeRootCauseTestPath(value) {
   if (typeof value !== "string" || !isAllowedInspectionPath(value) ||
-      !isTestSourcePath(value) || !/\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|py)$/i.test(value)) return false;
+      !isTestSourcePath(value) || !/\.(?:mjs|cjs|js|ts|py)$/i.test(value)) return false;
   const segments = value.split("/");
   if (!ROOT_CAUSE_TEST_ROOTS.has(segments[0])) return false;
   const filename = segments.at(-1) || "";
-  const stem = filename.replace(/\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|py)$/i, "");
+  const stem = filename.replace(/\.(?:mjs|cjs|js|ts|py)$/i, "");
   const explicitlyNamedTest = /^test[-_]/i.test(stem) ||
     /\.(?:test|spec)$/i.test(stem);
   const dedicatedTestDirectory = segments.some(segment => /^__tests__$/i.test(segment));
