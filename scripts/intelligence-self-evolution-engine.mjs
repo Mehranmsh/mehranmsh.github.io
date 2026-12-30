@@ -199,10 +199,12 @@ export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() 
   const diagnosisWorkflow = workflowSignals(join(root, ".github/workflows/intelligence-github-native.yml"));
   const repairWorkflow = workflowSignals(join(root, ".github/workflows/intelligence-github-native-bounded-repair.yml"));
   const scheduleGaps = [];
-  if ((!diagnosisWorkflow.scheduled && !diagnosisWorkflow.intentionallyPaused) ||\n      (diagnosisWorkflow.scheduled && !diagnosisWorkflow.cron.includes("20 * * * *"))) {
+  if ((!diagnosisWorkflow.scheduled && !diagnosisWorkflow.intentionallyPaused) ||
+      (diagnosisWorkflow.scheduled && !diagnosisWorkflow.cron.includes("20 * * * *"))) {
     scheduleGaps.push({ id: "hourly_diagnosis_schedule", priority: "high", reason: "Expected hourly GitHub-native diagnosis schedule is missing or changed." });
   }
-  if ((!repairWorkflow.scheduled && !repairWorkflow.intentionallyPaused) ||\n      (repairWorkflow.scheduled && !repairWorkflow.cron.includes("47 * * * *"))) {
+  if ((!repairWorkflow.scheduled && !repairWorkflow.intentionallyPaused) ||
+      (repairWorkflow.scheduled && !repairWorkflow.cron.includes("47 * * * *"))) {
     scheduleGaps.push({ id: "hourly_repair_schedule", priority: "high", reason: "Expected hourly bounded repair schedule is missing or changed." });
   }
 
