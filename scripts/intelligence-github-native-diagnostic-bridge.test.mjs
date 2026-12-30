@@ -248,7 +248,7 @@ test("splits 241 deterministic findings into two bounded batches without droppin
     assert.deepEqual(task.payload.paths, targets.slice(0, 240));
     assert.equal(task.payload.diagnostic.targetPath, targets[0]);
     assert.match(task.idempotency_key, /^diagnostic-inspection:[a-f0-9]{64}$/);
-    assert.equal(task.payload.diagnostic.batchId, task.payload.diagnostic.digest);
+    assert.equal(task.id, "diag-" + task.payload.diagnostic.digest.slice(0, 48));
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
