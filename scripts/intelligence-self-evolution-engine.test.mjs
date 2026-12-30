@@ -1,276 +1,197 @@
-/**
- * Read-only capability inventory and self-evolution backlog planner.
- * This module never edits source files, reads secrets, or calls external services.
- * It turns repository evidence into deterministic, testable improvement candidates.
- */
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, extname, basename, dirname, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { planNextSelfEvolutionMission } from "./intelligence-self-evolution-mission-planner.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildIntelligenceSelfEvolutionAssessment, testTargetPathForSource } from "./intelligence-self-evolution-engine.mjs";
 
-const SOURCE_ROOTS = Object.freeze([
-  "scripts", "src", "components", "modules", "pages", "social",
-  "nexus", "ai", "ai-singer", "engine", "music-studio", "studio", "assets/js", "public/js"
-]);
-const ENTRY_FILES = Object.freeze([
-  "index.html", "music-studio.html", "worker.js", "instrument-sampler.js"
-]);
-const SOURCE_EXTENSIONS = new Set([".mjs", ".js", ".cjs", ".py"]);
-const TEST_SUFFIX = /(?:\.test|\.spec|[-_]test)$/i;
-const EXCLUDED_DIRS = new Set(["node_modules", "vendor", "dist", "build", "coverage", ".git", ".next", ".cache"]);
-const MAX_SOURCE_FILES = 3000;
-const MAX_TEST_FILES = 5000;
-const MAX_DEPTH = 8;
-
-const CORE_REQUIREMENTS = Object.freeze([
-  { id: "diagnosis", path: "scripts/intelligence-github-native-tick.mjs", capability: "diagnostics" },
-  { id: "mission_queue", path: "scripts/intelligence-github-native-queue.mjs", capability: "orchestration" },
-  { id: "repair_executor", path: "scripts/intelligence-github-native-repair-runner.mjs", capability: "repair" },
-  { id: "independent_verifier", path: ".github/workflows/intelligence-github-native-pr-verifier.yml", capability: "verification" },
-  { id: "scheduled_repair", path: ".github/workflows/intelligence-github-native-bounded-repair.yml", capability: "autonomy" },
-  { id: "scheduled_diagnosis", path: ".github/workflows/intelligence-github-native.yml", capability: "autonomy" }
-]);
-
-function classifyCapability(path) {
-  const value = path.toLowerCase();
-  if (/diagnos|diagnostic|health|scan/.test(value)) return "diagnostics";
-  if (/repair|patch|remediat/.test(value)) return "repair";
-  if (/queue|mission|orchestrat|runner|agent/.test(value)) return "orchestration";
-  if (/security|policy|auth|permission|verifier/.test(value)) return "security_and_verification";
-  if (/budget|quota|billing|cost/.test(value)) return "quota_management";
-  if (/deploy|release|workflow|worker/.test(value)) return "deployment";
-  if (/music|audio|instrument|studio/.test(value)) return "music_and_studio";
-  if (/social|nexus|community/.test(value)) return "social_and_community";
-  if (/index\.html|pages|components|assets\/js/.test(value)) return "application_experience";
-  return "general";
-}
-
-function isTestFile(path) {
-  const name = basename(path);
-  const stem = name.replace(/\.[^.]+$/, "");
-  return /^test[-_]/i.test(stem) || TEST_SUFFIX.test(stem);
-}
-
-export function testTargetPathForSource(path) {
-  if (typeof path !== "string" || !/^(?:scripts|ai-singer|engine)\//.test(path)) return null;
-  const extension = extname(path).toLowerCase();
-  if (extension === ".py") {
-    const filename = basename(path);
-    return join(dirname(path), "test_" + filename.replace(/-/g, "_"));
-  }
-  if (![".mjs", ".js", ".cjs"].includes(extension)) return null;
-  return path.slice(0, -extension.length) + ".test" + extension;
-}
-
-function hasSubstantiveTestEvidence(root, testPath) {
-  let source;
-  try { source = readFileSync(join(root, testPath), "utf8"); }
-  catch { return false; }
-  if (!source.trim()) return false;
-  if (testPath.toLowerCase().endsWith(".py")) {
-    return /^\s*(?:async\s+)?def\s+test_[A-Za-z0-9_]+\s*\(/m.test(source);
-  }
-  return /\b(?:test|it)\s*(?:\.\s*[A-Za-z_$][A-Za-z0-9_$]*)?\s*\(/.test(source);
-}
-
-function pairedTestCandidates(path) {
-  const extension = extname(path);
-  const stem = path.slice(0, -extension.length);
-  const candidates = [
-    stem + ".test.mjs", stem + ".test.js", stem + ".spec.mjs",
-    stem + ".spec.js", stem + ".test.cjs", stem + ".test.py"
-  ];
-  if (extension.toLowerCase() === ".py" && /^(?:scripts|ai-singer|engine)\//.test(path)) {
-    candidates.push(join(dirname(path), "test_" + basename(path).replace(/-/g, "_")));
-  }
-  return candidates;
-}
-
-function walkSources(root, rootPath, files, depth = 0) {
-  if (depth > MAX_DEPTH || files.length >= MAX_SOURCE_FILES || !existsSync(root)) return;
-  let entries;
-  try { entries = readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); }
-  catch { return; }
-  for (const entry of entries) {
-    if (files.length >= MAX_SOURCE_FILES) return;
-    if (entry.name.startsWith(".") || EXCLUDED_DIRS.has(entry.name)) continue;
-    const absolute = join(root, entry.name);
-    if (entry.isDirectory()) walkSources(absolute, rootPath, files, depth + 1);
-    else if (entry.isFile()) {
-      const path = relative(rootPath, absolute).split("\\").join("/");
-      if (SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && !isTestFile(path)) files.push(path);
+test("self-evolution assessment inventories capabilities and detects uncovered modules", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    for (const path of [
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      "scripts/intelligence-new-capability.mjs",
+      "scripts/intelligence-agent.mjs",
+      "scripts/test-intelligence-helper.mjs",
+      "scripts/test-staging-ui.py",
+      "scripts/intelligence-covered.mjs",
+      "scripts/intelligence-covered.test.mjs",
+      "scripts/example-module.py",
+      "scripts/test_example_module.py",
+      "scripts/aggregate-contract.test.mjs",
+      ".github/workflows/intelligence-github-native-pr-verifier.yml",
+      ".github/workflows/intelligence-github-native-bounded-repair.yml",
+      ".github/workflows/intelligence-github-native.yml"
+    ]) {
+      const absolute = join(root, path);
+      mkdirSync(join(absolute, ".."), { recursive: true });
+      writeFileSync(absolute, path.endsWith(".yml")
+        ? 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "47 * * * *" : "20 * * * *") + '"\n'
+        : path.endsWith("intelligence-covered.test.mjs")
+          ? 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { covered } from "./intelligence-covered.mjs";\ntest("covers paired module", () => assert.ok(covered));\n'
+        : path.endsWith("aggregate-contract.test.mjs")
+          ? 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { covered } from "./intelligence-covered.mjs";\ntest("covers imported module", () => assert.ok(covered));\n'
+          : path.endsWith("example-module.py")
+          ? "def ready():\n    return True\n"
+        : path.endsWith("test_example_module.py")
+          ? "def test_example_module():\n    assert True\n"
+        : path.endsWith("intelligence-agent.mjs")
+          ? "async function main() {}\nmain();\n"
+          : "export const ready = true;\n");
     }
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    assert.equal(report.mode, "read_only_self_evolution_assessment");
+    assert.equal(report.summary.missingCoreComponents, 0);
+    assert.equal(report.backlog.some(item => item.id === "hourly_repair_schedule"), false, "the active 47-minute repair schedule must not be reported missing");
+    assert.equal(report.summary.sourceFiles, 7);
+    assert.ok(report.capabilities.orchestration >= 1);
+    assert.ok(report.backlog.some(item => item.evidence.includes("scripts/intelligence-new-capability.mjs")));
+    assert.ok(report.backlog.some(item => item.targetPath === "scripts/intelligence-new-capability.test.mjs" && item.sourceHasExports === true));
+    assert.ok(report.backlog.some(item => item.sourcePath === "scripts/intelligence-agent.mjs" && item.sourceHasExports === false && item.deterministicStaticSourceContract === true));
+    assert.equal(report.backlog.some(item => item.sourcePath === "scripts/intelligence-covered.mjs"), false);
+    assert.equal(report.backlog.some(item => item.sourcePath === "scripts/example-module.py"), false);
+    assert.equal(report.backlog.some(item => item.sourcePath.startsWith("scripts/test-")), false);
+    assert.equal(report.guardrails.sourceMutation, false);
+    assert.equal(report.guardrails.secretAccess, false);
+    assert.equal(report.missionPlan.mode, "self_evolution_mission_plan");
+    assert.equal(report.missionPlan.guardrails.maxMissionsPerPlan, 1);
+    assert.equal(report.missionPlan.guardrails.automaticExecution, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
-}
+});
 
-function walkTestFiles(root, rootPath, files, depth = 0) {
-  if (depth > MAX_DEPTH || files.length >= MAX_TEST_FILES || !existsSync(root)) return;
-  let entries;
-  try { entries = readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); }
-  catch { return; }
-  for (const entry of entries) {
-    if (files.length >= MAX_TEST_FILES) return;
-    if (entry.name.startsWith(".") || EXCLUDED_DIRS.has(entry.name)) continue;
-    const absolute = join(root, entry.name);
-    if (entry.isDirectory()) walkTestFiles(absolute, rootPath, files, depth + 1);
-    else if (entry.isFile()) {
-      const path = relative(rootPath, absolute).split("\\").join("/");
-      if (SOURCE_EXTENSIONS.has(extname(path).toLowerCase()) && isTestFile(path)) files.push(path);
+test("self-evolution assessment scans ai-singer and engine and plans paired tests", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-python-roots-"));
+  try {
+    for (const directory of ["scripts", "ai-singer", "engine", ".github/workflows"]) mkdirSync(join(root, directory), { recursive: true });
+    writeFileSync(join(root, "scripts/intelligence-github-native-tick.mjs"), "export {};\n");
+    writeFileSync(join(root, "ai-singer/voice-model.py"), "def transcribe(audio):\n    return audio\n");
+    writeFileSync(join(root, "engine/audio-core.py"), "def mix(samples):\n    return samples\n");
+    writeFileSync(join(root, "ai-singer/covered.py"), "def ready():\n    return True\n");
+    writeFileSync(join(root, "ai-singer/test_covered.py"), "from .covered import ready\ndef test_covered():\n    assert ready() is True\n");
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    assert.ok(report.summary.sourceFiles >= 3);
+    assert.ok(report.backlog.some(item => item.sourcePath === "ai-singer/voice-model.py" && item.targetPath === "ai-singer/test_voice_model.py"));
+    assert.ok(report.backlog.some(item => item.sourcePath === "engine/audio-core.py" && item.targetPath === "engine/test_audio_core.py"));
+    assert.equal(report.backlog.some(item => item.sourcePath === "ai-singer/covered.py"), false);
+    assert.equal(report.summary.uncoveredTestableModules, report.summary.uncoveredScriptModules);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("self-evolution assessment reports missing schedules and required components", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-gaps-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    writeFileSync(join(root, "scripts/intelligence-github-native-tick.mjs"), "export {};\n");
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    assert.ok(report.summary.missingCoreComponents > 0);
+    assert.ok(report.backlog.some(item => item.id === "hourly_diagnosis_schedule"));
+    assert.ok(report.backlog.some(item => item.id === "hourly_repair_schedule"));
+    assert.equal(report.missionPlan.status, "planned_not_executed");
+    assert.equal(report.missionPlan.selected.executable, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("intentional autonomy pause is not reported as a missing diagnosis or repair schedule", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-paused-schedules-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    for (const path of [
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      ".github/workflows/intelligence-github-native-pr-verifier.yml"
+    ]) writeFileSync(join(root, path), "export {};\n");
+    writeFileSync(join(root, ".github/workflows/intelligence-github-native.yml"),
+      "# INTELLIGENCE_AUTONOMY_PAUSED: intentionally disabled during subsystem completion\non:\n  workflow_dispatch:\n");
+    writeFileSync(join(root, ".github/workflows/intelligence-github-native-bounded-repair.yml"),
+      "# INTELLIGENCE_AUTONOMY_PAUSED: intentionally disabled during subsystem completion\non:\n  workflow_dispatch:\n");
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    assert.equal(report.backlog.some(item => item.id === "hourly_diagnosis_schedule"), false);
+    assert.equal(report.backlog.some(item => item.id === "hourly_repair_schedule"), false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("empty and import-only test files do not count as substantive coverage", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-empty-tests-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    for (const path of [
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs",
+      "scripts/empty-paired.mjs",
+      "scripts/import-only-covered.mjs",
+      "scripts/valid-covered.mjs",
+      "scripts/empty-paired.test.mjs",
+      "scripts/import-only-aggregate.test.mjs",
+      "scripts/valid-covered.test.mjs",
+      ".github/workflows/intelligence-github-native-pr-verifier.yml",
+      ".github/workflows/intelligence-github-native-bounded-repair.yml",
+      ".github/workflows/intelligence-github-native.yml"
+    ]) {
+      const absolute = join(root, path);
+      mkdirSync(join(absolute, ".."), { recursive: true });
+      let content = "export const ready = true;\n";
+      if (path.endsWith(".yml")) content = 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "47 * * * *" : "20 * * * *") + '"\n';
+      if (path.endsWith("empty-paired.test.mjs")) content = "";
+      if (path.endsWith("import-only-aggregate.test.mjs")) content = 'import { ready } from "./import-only-covered.mjs";\n';
+      if (path.endsWith("valid-covered.test.mjs")) content = 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { ready } from "./valid-covered.mjs";\ntest("checks ready", () => assert.equal(ready, true));\n';
+      writeFileSync(absolute, content);
     }
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    const uncovered = new Set(report.backlog.map(item => item.sourcePath));
+    assert.ok(uncovered.has("scripts/empty-paired.mjs"));
+    assert.ok(uncovered.has("scripts/import-only-covered.mjs"));
+    assert.equal(uncovered.has("scripts/valid-covered.mjs"), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
-}
+});
 
-function collectAggregateTestCoverage(root, testFiles, sourceSet) {
-  const covered = new Set();
-  const importPattern = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s*)["']([^"']+)["']/g;
-  const extensions = [".mjs", ".js", ".cjs", ".py"];
-  for (const testPath of testFiles) {
-    if (!hasSubstantiveTestEvidence(root, testPath)) continue;
-    let source;
-    try { source = readFileSync(join(root, testPath), "utf8"); }
-    catch { continue; }
-    importPattern.lastIndex = 0;
-    for (const match of source.matchAll(importPattern)) {
-      const specifier = match[1];
-      if (!specifier.startsWith(".")) continue;
-      const absolute = resolve(root, dirname(testPath), specifier);
-      const candidates = [absolute, ...extensions.map(extension => absolute + extension),
-        ...extensions.map(extension => join(absolute, "index" + extension))];
-      for (const candidate of candidates) {
-        const relativePath = relative(root, candidate).split("\\").join("/");
-        if (sourceSet.has(relativePath)) covered.add(relativePath);
-      }
+test("maps Node source gaps to a separate test-authoring target", () => {
+  assert.equal(testTargetPathForSource("scripts/example.mjs"), "scripts/example.test.mjs");
+  assert.equal(testTargetPathForSource("scripts/example.js"), "scripts/example.test.js");
+  assert.equal(testTargetPathForSource("scripts/example.cjs"), "scripts/example.test.cjs");
+  assert.equal(testTargetPathForSource("scripts/example.py"), "scripts/test_example.py");
+  assert.equal(testTargetPathForSource("scripts/import-additional-instruments.py"), "scripts/test_import_additional_instruments.py");
+  assert.equal(testTargetPathForSource("ai-singer/voice-model.py"), "ai-singer/test_voice_model.py");
+  assert.equal(testTargetPathForSource("engine/audio-core.py"), "engine/test_audio_core.py");
+  assert.equal(testTargetPathForSource("ai-singer/voice-model.mjs"), "ai-singer/voice-model.test.mjs");
+  assert.equal(testTargetPathForSource("src/example.mjs"), null);
+});
+
+
+test("self-evolution backlog does not silently starve uncovered modules beyond the former 20/40 item caps", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-self-evolution-large-backlog-"));
+  try {
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    for (const path of [
+      "scripts/intelligence-github-native-tick.mjs",
+      "scripts/intelligence-github-native-queue.mjs",
+      "scripts/intelligence-github-native-repair-runner.mjs"
+    ]) writeFileSync(join(root, path), "export {};\n");
+    for (let index = 0; index < 55; index++) {
+      writeFileSync(join(root, "scripts", `module-${String(index).padStart(3, "0")}.mjs`), "export const ready = true;\n");
     }
+    const report = buildIntelligenceSelfEvolutionAssessment({ root });
+    const candidates = report.backlog.filter(item => item.id.startsWith("test_coverage_"));
+    const generatedModules = candidates.filter(item => /^scripts\/module-\d{3}\.mjs$/.test(item.sourcePath));
+    assert.equal(generatedModules.length, 55);
+    assert.equal(report.summary.uncoveredScriptModules, candidates.length);
+    assert.equal(new Set(candidates.map(item => item.sourcePath)).size, candidates.length);
+    assert.ok(generatedModules.some(item => item.sourcePath === "scripts/module-054.mjs"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
-  return covered;
-}
-
-function workflowSignals(path) {
-  if (!existsSync(path)) return { exists: false, scheduled: false, cron: [] };
-  const source = readFileSync(path, "utf8");
-  const cron = [...source.matchAll(/cron:\s*["']([^"']+)["']/g)].map(match => match[1]);
-  return { exists: true, scheduled: /\bschedule\s*:/.test(source), cron, intentionallyPaused: /^\s*#\s*INTELLIGENCE_AUTONOMY_PAUSED\b/m.test(source) };
-}
-
-export function buildIntelligenceSelfEvolutionAssessment({ root = process.cwd() } = {}) {
-  const files = [];
-  for (const directory of SOURCE_ROOTS) walkSources(join(root, directory), root, files);
-  for (const path of ENTRY_FILES) {
-    if (existsSync(join(root, path)) && !files.includes(path)) files.push(path);
-  }
-  files.sort();
-
-  const sourceSet = new Set(files);
-  const testFiles = [];
-  for (const directory of SOURCE_ROOTS) walkTestFiles(join(root, directory), root, testFiles);
-  const aggregateTestCoverage = collectAggregateTestCoverage(root, testFiles, sourceSet);
-  const capabilities = new Map();
-  const uncovered = [];
-  for (const path of files) {
-    const capability = classifyCapability(path);
-    capabilities.set(capability, (capabilities.get(capability) || 0) + 1);
-    const hasTest = pairedTestCandidates(path).some(candidate =>
-      existsSync(join(root, candidate)) && hasSubstantiveTestEvidence(root, candidate)) ||
-      aggregateTestCoverage.has(path);
-    if (!hasTest && /^(?:scripts|ai-singer|engine)\//.test(path)) {
-      let sourceHasExports = false;
-      let deterministicPythonStaticContract = false;
-      let deterministicStaticSourceContract = false;
-      try {
-        const source = readFileSync(join(root, path), "utf8");
-        sourceHasExports = /^[\t ]*export(?:\s|\{|\*)/m.test(source);
-        deterministicStaticSourceContract = path.endsWith(".mjs") && !sourceHasExports;
-        if (path.endsWith(".py") && Buffer.byteLength(source, "utf8") <= 512 * 1024) {
-          const declarations = [...source.matchAll(/^(?:async\s+def|def|class)\s+([A-Za-z_][A-Za-z0-9_]*)/gm)]
-            .map(match => match[1]).filter(name => !name.startsWith("_"));
-          deterministicPythonStaticContract = declarations.length >= 1 && declarations.length <= 24 &&
-            new Set(declarations).size === declarations.length;
-        }
-      } catch {}
-      uncovered.push({
-        path, capability, sourceHasExports, deterministicPythonStaticContract, deterministicStaticSourceContract,
-        priority: /intelligence-(?:github-native|self-improvement|repair|mission)/i.test(path) ? "high" : "medium"
-      });
-    }
-  }
-
-  const missingCore = CORE_REQUIREMENTS.filter(item => !existsSync(join(root, item.path)));
-  const diagnosisWorkflow = workflowSignals(join(root, ".github/workflows/intelligence-github-native.yml"));
-  const repairWorkflow = workflowSignals(join(root, ".github/workflows/intelligence-github-native-bounded-repair.yml"));
-  const scheduleGaps = [];
-  if ((!diagnosisWorkflow.scheduled && !diagnosisWorkflow.intentionallyPaused) ||\n      (diagnosisWorkflow.scheduled && !diagnosisWorkflow.cron.includes("20 * * * *"))) {
-    scheduleGaps.push({ id: "hourly_diagnosis_schedule", priority: "high", reason: "Expected hourly GitHub-native diagnosis schedule is missing or changed." });
-  }
-  if ((!repairWorkflow.scheduled && !repairWorkflow.intentionallyPaused) ||\n      (repairWorkflow.scheduled && !repairWorkflow.cron.includes("47 * * * *"))) {
-    scheduleGaps.push({ id: "hourly_repair_schedule", priority: "high", reason: "Expected hourly bounded repair schedule is missing or changed." });
-  }
-
-  const backlog = [
-    ...missingCore.map(item => ({
-      id: "restore_" + item.id, capability: item.capability, priority: "critical",
-      evidence: "Required autonomy component is absent: " + item.path,
-      objective: "Restore the missing component with focused regression tests."
-    })),
-    ...scheduleGaps.map(item => ({
-      id: item.id, capability: "autonomy", priority: item.priority,
-      evidence: item.reason,
-      objective: "Restore the expected scheduled GitHub-native lifecycle and verify it with workflow policy tests."
-    })),
-    ...uncovered.sort((a, b) => (a.priority === "high" ? -1 : 1) - (b.priority === "high" ? -1 : 1) || a.path.localeCompare(b.path))
-      .map(item => {
-        const targetPath = testTargetPathForSource(item.path);
-        return {
-          id: "test_coverage_" + createHash("sha256").update(item.path).digest("hex").slice(0, 12),
-          capability: item.capability, priority: item.priority,
-          ...(targetPath ? { targetPath } : {}),
-          sourcePath: item.path,
-          sourceHasExports: item.sourceHasExports === true,
-          ...(item.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
-          ...(item.deterministicStaticSourceContract === true ? { deterministicStaticSourceContract: true } : {}),
-          evidence: "No conventionally paired test file was found for " + item.path,
-          objective: "Add focused tests for the observed public contracts of " + item.path + "."
-        };
-      })
-  ];
-
-  const summary = {
-    sourceFiles: files.length,
-    scanComplete: files.length < MAX_SOURCE_FILES,
-    capabilityCount: capabilities.size,
-    missingCoreComponents: missingCore.length,
-    uncoveredScriptModules: uncovered.length,
-    uncoveredTestableModules: uncovered.length,
-    scheduledDiagnosis: diagnosisWorkflow,
-    scheduledRepair: repairWorkflow,
-    backlogItems: backlog.length
-  };
-  const digest = createHash("sha256").update(JSON.stringify({ files, summary, backlog })).digest("hex");
-  return {
-    schemaVersion: 1,
-    mode: "read_only_self_evolution_assessment",
-    generatedAt: new Date().toISOString(),
-    digest,
-    summary,
-    capabilities: Object.fromEntries([...capabilities.entries()].sort(([a], [b]) => a.localeCompare(b))),
-    coreRequirements: CORE_REQUIREMENTS.map(item => ({ ...item, present: sourceSet.has(item.path) || existsSync(join(root, item.path)) })),
-    // Keep every discovered candidate visible to the durable planner. Truncating
-    // this list before exclusion caused permanent starvation: once the first
-    // 40 items were completed, candidates after the cutoff were never reachable.
-    backlog,
-    missionPlan: planNextSelfEvolutionMission(backlog, { assessmentDigest: digest }),
-    guardrails: {
-      sourceMutation: false,
-      networkAccess: false,
-      secretAccess: false,
-      automaticCoreControlPlaneEdits: false,
-      evidenceRequired: true,
-      eachImprovementRequiresTests: true
-    }
-  };
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const report = buildIntelligenceSelfEvolutionAssessment();
-  process.stdout.write(JSON.stringify(report, null, 2) + "\n");
-}
+});
