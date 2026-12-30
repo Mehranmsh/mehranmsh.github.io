@@ -1022,6 +1022,26 @@ test("write-capable workflow_run jobs require exact trusted upstream identity an
   ), false);
 });
 
+test("repository workflow audit distinguishes unguarded and source-gated privileged workflow_run jobs", () => {
+  const unguardedPath = ".github/workflows/intelligence-test-authoring-queue-bridge.yml";
+  const guardedPath = ".github/workflows/intelligence-recovery-supervisor.yml";
+  const unguarded = readFileSync(new URL("../" + unguardedPath, import.meta.url), "utf8");
+  const guarded = readFileSync(new URL("../" + guardedPath, import.meta.url), "utf8");
+  const findings = inspectWorkflowSecurityExposure([
+    { path: unguardedPath, source: unguarded },
+    { path: guardedPath, source: guarded }
+  ]);
+  assert.equal(findings.some(item =>
+    item.path === unguardedPath &&
+    item.code === "workflow_run_write_permissions_missing_trusted_source_gate" &&
+    item.job === "bridge-one-mission"
+  ), true);
+  assert.equal(findings.some(item =>
+    item.path === guardedPath &&
+    item.code === "workflow_run_write_permissions_missing_trusted_source_gate"
+  ), false);
+});
+
 test("workflow security exposure flags untrusted event expressions interpolated into shell run blocks", () => {
   const source = [
     "name: untrusted-input",
