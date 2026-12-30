@@ -12,9 +12,15 @@ async function sha256(value) {
 function fail(code) { return { ok: false, code }; }
 
 export function isSupportedGithubNativeRootCauseTestPath(value) {
-  return typeof value === "string" &&
-    isAllowedInspectionPath(value) && isTestSourcePath(value) &&
-    /\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|py)$/i.test(value);
+  if (typeof value !== "string" || !isAllowedInspectionPath(value) ||
+      !isTestSourcePath(value) || !/\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|py)$/i.test(value)) return false;
+  const segments = value.split("/");
+  const filename = segments.at(-1) || "";
+  const stem = filename.replace(/\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|py)$/i, "");
+  const explicitlyNamedTest = /^test[-_]/i.test(stem) ||
+    /\.(?:test|spec)$/i.test(stem) || /(?:[-_]test)$/i.test(stem);
+  const dedicatedTestDirectory = segments.some(segment => /^__tests__$/i.test(segment));
+  return explicitlyNamedTest || dedicatedTestDirectory;
 }
 export const GITHUB_NATIVE_ROOT_CAUSE_RESPONSE_SCHEMA = Object.freeze({
   type: "object",
