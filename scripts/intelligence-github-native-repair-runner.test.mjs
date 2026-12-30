@@ -1935,3 +1935,17 @@ test("a deferred remote-branch checkpoint does not block new diagnostic intake",
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("independent PR verifier dispatch accepts the full 40-target repair batch without weakening exact-SHA checks", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/intelligence-github-native-bounded-repair.yml", import.meta.url), "utf8");
+  const dispatchStart = workflow.indexOf("Dispatch independent verifier for the exact repair PR SHA");
+  const dispatchEnd = workflow.indexOf("Dispatch independent verifier for the exact test-authoring PR SHA", dispatchStart);
+  assert.ok(dispatchStart >= 0 && dispatchEnd > dispatchStart);
+  const dispatch = workflow.slice(dispatchStart, dispatchEnd);
+  assert.match(dispatch, /paths\.length < 1 \|\| paths\.length > 40/);
+  assert.doesNotMatch(dispatch, /paths\.length < 1 \|\| paths\.length > 4\s*\|\|/);
+  assert.match(dispatch, /EXPECTED_HEAD_SHA/);
+  assert.match(dispatch, /p\.headRefOid !== process\.env\.EXPECTED_HEAD_SHA/);
+  assert.match(dispatch, /actualPaths\.length !== expectedPaths\.length/);
+});
