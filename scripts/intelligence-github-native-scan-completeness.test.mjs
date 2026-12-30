@@ -307,6 +307,8 @@ test("import diagnostics cover all non-test JavaScript, TypeScript, and Python s
   ]) assert.equal(isImportDiagnosticSourcePath(path), false, path);
   assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), true);
+  assert.equal(isImportDiagnosticSourcePath("src/module.test.mts"), false);
+  assert.equal(isImportDiagnosticSourcePath("src/module.spec.cts"), false);
 });
 
 
