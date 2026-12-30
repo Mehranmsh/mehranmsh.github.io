@@ -507,6 +507,10 @@ export function inspectLegacyIndependenceConfiguration(
 export function isRepositorySyntaxSourceFileName(name) {
   return typeof name === "string" && /\.(?:mjs|cjs|js|py|jsx|tsx|ts|mts|cts)$/i.test(name);
 }
+export function isRepositoryUnsupportedComponentSourceFileName(name) {
+  return typeof name === "string" && /\.(?:vue|svelte|astro)$/i.test(name);
+}
+
 export function isRepositoryDockerfileName(name) {
   return typeof name === "string" &&
     /^(?:dockerfile(?:\.[^.\/]+)?|.+\.dockerfile)$/i.test(name);
@@ -571,7 +575,7 @@ export function collectRepositoryUnsupportedSourceFiles(onReadError) {
       if (entry.isDirectory() && ignored.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) visit(child);
-      else if (entry.isFile() && /\.(?:vue|svelte|astro)$/i.test(entry.name)) found.push(child);
+      else if (entry.isFile() && isRepositoryUnsupportedComponentSourceFileName(entry.name)) found.push(child);
     }
   };
   visit(".");
