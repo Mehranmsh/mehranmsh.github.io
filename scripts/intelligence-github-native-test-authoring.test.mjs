@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { MAX_TEST_AUTHORING_SOURCE_BYTES } from "./intelligence-patch-generation-service.mjs";
 import { join } from "node:path";
 import {
-  applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission, buildDeterministicPythonStaticContractTest, buildIsolatedPythonTestCommand,
+  applyValidatedNewTestFilePatch, validateNewTestTarget, isBoundedTestAuthoringMission, buildDeterministicPythonStaticContractTest, buildDeterministicJavaScriptStaticSourceContractTest, buildIsolatedPythonTestCommand,
   validatePythonTestContent, generateTestAuthoringArtifact,
   buildSafeIsolatedTestFailureEvidence, extractSafeIsolatedTestFailureEvidence, attachSafeIsolatedTestOutput, normalizeNodeTestImports,
   executeNextGithubNativeTestAuthoring, canAttemptSyntaxCorrection, buildSyntaxCorrectionObjective, buildAssertionCorrectionObjective, shouldAttemptTestAuthoringCorrection, canAttemptBoundedTestCorrection
@@ -56,6 +56,53 @@ test("builds deterministic Python AST source-contract tests without Workers AI",
   });
   assert.equal(applied.ok, true);
   assert.match(applied.content, /test_public_top_level_api_is_stable/);
+});
+
+
+test("builds and executes deterministic JavaScript static-source contract tests without importing the source", () => {
+  const root = mkdtempSync(join(tmpdir(), "mehran-javascript-static-contract-"));
+  try {
+    const directory = join(root, "scripts");
+    mkdirSync(directory, { recursive: true });
+    const sourcePath = "scripts/static_worker.mjs";
+    const targetPath = "scripts/static_worker.test.mjs";
+    const sourceContent = "globalThis.__source_module_must_not_execute = true;\nfunction internalHelper() { return 7; }\n";
+    writeFileSync(join(root, sourcePath), sourceContent, "utf8");
+    const generated = buildDeterministicJavaScriptStaticSourceContractTest({ sourceContent, sourcePath, targetPath });
+    assert.equal(generated.ok, true);
+    assert.match(generated.content, /node:child_process/);
+    assert.match(generated.content, /--check/);
+    assert.ok(generated.content.includes("hasExports"));
+    assert.ok(generated.content.includes("source remains a non-empty, non-exporting JavaScript module"));
+    assert.ok(generated.content.includes("source passes Node syntax validation without executing module code"));
+    assert.doesNotMatch(generated.content, /import .*static_worker/);
+    const applied = applyValidatedNewTestFilePatch({
+      baseSha: sha, expectedBaseSha: sha, targetPath,
+      summary: generated.summary, diff: generated.diff
+    });
+    assert.equal(applied.ok, true);
+    writeFileSync(join(root, targetPath), applied.content, "utf8");
+    const result = spawnSync(process.execPath, ["--test", "--test-reporter=tap", targetPath], {
+      cwd: root, encoding: "utf8", timeout: 15000
+    });
+    assert.equal(result.error, undefined, result.error?.message);
+    assert.equal(result.status, 0, String(result.stdout || "") + String(result.stderr || ""));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("deterministic JavaScript static-source generator rejects exports, wrong targets, and empty sources", () => {
+  assert.equal(buildDeterministicJavaScriptStaticSourceContractTest({
+    sourceContent: "export function run() {}\n",
+    sourcePath: "scripts/exported.mjs", targetPath: "scripts/exported.test.mjs"
+  }).code, "deterministic_javascript_contract_exports_not_supported");
+  assert.equal(buildDeterministicJavaScriptStaticSourceContractTest({
+    sourceContent: "function run() {}\n",
+    sourcePath: "scripts/run.mjs", targetPath: "scripts/other.test.mjs"
+  }).ok, false);
+  assert.equal(buildDeterministicJavaScriptStaticSourceContractTest({
+    sourceContent: "  \n",
+    sourcePath: "scripts/run.mjs", targetPath: "scripts/run.test.mjs"
+  }).code, "deterministic_javascript_contract_source_empty");
 });
 
 test("executes a generated Python static-contract test through the isolated loader", () => {
@@ -126,6 +173,60 @@ test("uses deterministic Python AST tests before Workers AI for simple modules",
   assert.match(outcome.applied.content, /import ast/);
   assert.equal(validatePythonTestContent(outcome.applied.content), true);
   assert.equal(validatePythonTestContent("import test from 'node:test';"), false);
+});
+
+
+
+test("routes explicitly deterministic Python test missions without Workers AI", async () => {
+  let aiCalls = 0;
+  const outcome = await generateTestAuthoringArtifact({
+    baseSha: sha,
+    objective: "Add deterministic Python source contracts",
+    sourcePath: "ai-singer/phoneme_timing.py",
+    targetPath: "ai-singer/test_phoneme_timing.py",
+    sourceContent: "def calculate_timing():\n    return []\n",
+    authoringMode: "deterministic_no_ai_static_contract",
+    requiresAI: false,
+    generateAIProposal: async () => { aiCalls++; throw new Error("AI must not be called"); }
+  });
+  assert.equal(aiCalls, 0);
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.aiRequired, false);
+  assert.equal(outcome.generated.executionMode, "deterministic_no_ai");
+  assert.equal(outcome.generated.authoringMode, "deterministic_no_ai_static_contract");
+  assert.ok(outcome.applied.content.includes("ast.parse"));
+  await assert.rejects(() => generateTestAuthoringArtifact({
+    baseSha: sha, sourcePath: "ai-singer/phoneme_timing.py",
+    targetPath: "ai-singer/test_phoneme_timing.py",
+    sourceContent: "def calculate_timing():\n    return []\n",
+    authoringMode: "deterministic_no_ai_static_contract", requiresAI: true
+  }), /deterministic_python_contract_requires_ai_disabled/);
+});
+
+test("routes explicitly deterministic JavaScript test missions without Workers AI", async () => {
+  let aiCalls = 0;
+  const outcome = await generateTestAuthoringArtifact({
+    baseSha: sha,
+    objective: "Add a safe static source contract",
+    sourcePath: "scripts/static_worker.mjs",
+    targetPath: "scripts/static_worker.test.mjs",
+    sourceContent: "function internalHelper() { return 7; }\n",
+    authoringMode: "deterministic_no_ai_static_source_contract",
+    requiresAI: false,
+    generateAIProposal: async () => { aiCalls++; throw new Error("AI must not be called"); }
+  });
+  assert.equal(aiCalls, 0);
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.aiRequired, false);
+  assert.equal(outcome.generated.executionMode, "deterministic_no_ai");
+  assert.equal(outcome.generated.authoringMode, "deterministic_no_ai_static_source_contract");
+  assert.match(outcome.applied.content, /source passes Node syntax validation/);
+  await assert.rejects(() => generateTestAuthoringArtifact({
+    baseSha: sha, sourcePath: "scripts/static_worker.mjs",
+    targetPath: "scripts/static_worker.test.mjs",
+    sourceContent: "function internalHelper() { return 7; }\n",
+    authoringMode: "deterministic_no_ai_static_source_contract", requiresAI: true
+  }), /deterministic_javascript_contract_requires_ai_disabled/);
 });
 
 test("rejects JavaScript test content returned for a Python target", async () => {
@@ -244,6 +345,37 @@ test("accepts only explicitly scoped test-authoring missions", () => {
   assert.equal(isBoundedTestAuthoringMission(mission), true);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, test_target_path: "worker.js" } }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, ai_required: false }), false);
+  const deterministicPythonMission = {
+    ...mission, ai_required: false, authoring_mode: "deterministic_no_ai_static_contract",
+    scope: {
+      ...mission.scope, source_target_path: "scripts/import-additional-instruments.py",
+      test_target_path: "scripts/test_import_additional_instruments.py",
+      deterministic_python_static_contract: true
+    }
+  };
+  assert.equal(isBoundedTestAuthoringMission(deterministicPythonMission), true);
+  assert.equal(isBoundedTestAuthoringMission({
+    ...deterministicPythonMission,
+    scope: { ...deterministicPythonMission.scope, deterministic_python_static_contract: false }
+  }), false);
+  const deterministicJavaScriptMission = {
+    ...mission, ai_required: false,
+    authoring_mode: "deterministic_no_ai_static_source_contract",
+    scope: {
+      ...mission.scope, source_target_path: "scripts/intelligence-agent.mjs",
+      test_target_path: "scripts/intelligence-agent.test.mjs",
+      deterministic_static_source_contract: true, source_has_exports: false
+    }
+  };
+  assert.equal(isBoundedTestAuthoringMission(deterministicJavaScriptMission), true);
+  assert.equal(isBoundedTestAuthoringMission({
+    ...deterministicJavaScriptMission,
+    scope: { ...deterministicJavaScriptMission.scope, deterministic_static_source_contract: false }
+  }), false);
+  assert.equal(isBoundedTestAuthoringMission({
+    ...deterministicJavaScriptMission,
+    scope: { ...deterministicJavaScriptMission.scope, source_target_path: "scripts/other.mjs" }
+  }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, status: "awaiting_merge" }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, source_target_path: "scripts/other.mjs" } }), false);
   assert.equal(isBoundedTestAuthoringMission({ ...mission, scope: { ...mission.scope, source_target_path: "scripts/intelligence-agent.mjs", test_target_path: "scripts/intelligence-agent.test.mjs" } }), true);

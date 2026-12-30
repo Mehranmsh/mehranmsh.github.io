@@ -526,6 +526,10 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
     scope: {
       lane: "test_authoring", source_target_path: selected.sourcePath,
       test_target_path: selected.targetPath,
+      ...(deterministicPython ? { deterministic_python_static_contract: true } : {}),
+      ...(deterministicStaticSource ? {
+        deterministic_static_source_contract: true, source_has_exports: false
+      } : {}),
       allowed_actions: ["inspect_repository", "propose_code_patch", "run_repository_tests"],
       forbidden: ["existing_source_file_changes", "arbitrary_file_writes", "merge", "deployment", "secret_access", "arbitrary_shell", "d1_access"]
     },
