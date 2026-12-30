@@ -1328,6 +1328,89 @@ export function inspectWorkflowYamlSyntax(workflowFiles, parseSource = source =>
   });
 }
 
+
+function extractWorkflowRunScripts(source = "") {
+  const ruby = [
+    "require 'yaml'",
+    "require 'json'",
+    "workflow = YAML.safe_load(STDIN.read, permitted_classes: [], permitted_symbols: [], aliases: true)",
+    "jobs = workflow.is_a?(Hash) ? workflow['jobs'] : {}",
+    "jobs = {} unless jobs.is_a?(Hash)",
+    "scripts = []",
+    "jobs.each do |job_name, job|",
+    "  next unless job.is_a?(Hash)",
+    "  Array(job['steps']).each_with_index do |step, index|",
+    "    next unless step.is_a?(Hash) && step['run'].is_a?(String)",
+    "    runner = job['runs-on']",
+    "    shell = step['shell']",
+    "    shell ||= (runner.to_s.match?(/windows/i) ? 'pwsh' : 'bash')",
+    "    scripts << { job: job_name.to_s, step: (step['name'] || \"step-#{index + 1}\").to_s, shell: shell.to_s, script: step['run'] }",
+    "  end",
+    "end",
+    "STDOUT.write(JSON.generate(scripts))"
+  ].join("; ");
+  const result = spawnSync("ruby", ["-e", ruby], {
+    input: String(source), encoding: "utf8", timeout: 15000,
+    maxBuffer: 4 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"]
+  });
+  if (result.error || result.status !== 0) {
+    return { available: false, detail: String(result.stderr || result.error?.message || "workflow_run_script_extraction_failed").replace(/\s+/g, " ").slice(0, 180) };
+  }
+  try {
+    const scripts = JSON.parse(result.stdout || "[]");
+    return Array.isArray(scripts) ? { available: true, scripts } : { available: false, detail: "workflow_run_script_extraction_invalid_result" };
+  } catch (error) {
+    return { available: false, detail: String(error?.message || "workflow_run_script_json_invalid").slice(0, 180) };
+  }
+}
+
+/** Syntax-check workflow run blocks without executing them. */
+export function inspectWorkflowRunScriptSyntax(workflowFiles, {
+  extractScripts = extractWorkflowRunScripts,
+  validateScript = (script, shell) => {
+    const executable = shell === "sh" ? "sh" : "bash";
+    const result = spawnSync(executable, ["-n"], {
+      input: String(script), encoding: "utf8", timeout: 10000,
+      maxBuffer: 1024 * 1024, stdio: ["pipe", "pipe", "pipe"]
+    });
+    if (result.error || result.status !== 0) {
+      return { passed: false, detail: String(result.stderr || result.error?.message || "shell_syntax_check_failed").replace(/\s+/g, " ").slice(0, 180) };
+    }
+    return { passed: true };
+  }
+} = {}) {
+  const checks = [];
+  for (const { path, source } of Array.isArray(workflowFiles) ? workflowFiles : []) {
+    let extracted;
+    try { extracted = extractScripts(source, path); }
+    catch (error) { extracted = { available: false, detail: String(error?.message || "workflow_run_script_extraction_failed") }; }
+    if (!extracted || extracted.available !== true || !Array.isArray(extracted.scripts)) {
+      checks.push({ path, job: "", step: "", shell: "", passed: false, unavailable: true, detail: String(extracted?.detail || "workflow_run_script_extraction_unavailable").slice(0, 180) });
+      continue;
+    }
+    for (const item of extracted.scripts) {
+      const requestedShell = String(item?.shell || "").trim();
+      const shell = requestedShell.split(/\s+/)[0].toLowerCase();
+      if (shell !== "bash" && shell !== "sh") {
+        checks.push({ path, job: String(item?.job || ""), step: String(item?.step || ""), shell: requestedShell, passed: false, unavailable: true, detail: "unsupported_workflow_shell:" + (requestedShell || "unspecified") });
+        continue;
+      }
+      let result;
+      try { result = validateScript(String(item?.script || ""), shell, item); }
+      catch (error) { result = { passed: false, detail: String(error?.message || "shell_syntax_check_failed") }; }
+      checks.push({
+        path, job: String(item?.job || ""), step: String(item?.step || ""), shell,
+        passed: result?.passed === true,
+        ...(result?.passed === true ? {} : {
+          ...(result?.unavailable === true ? { unavailable: true } : {}),
+          detail: String(result?.detail || "shell_syntax_check_failed").replace(/\s+/g, " ").slice(0, 180)
+        })
+      });
+    }
+  }
+  return checks;
+}
+
 export function collectWorkflowFiles(
   onReadError,
   dir = ".github/workflows",
@@ -2296,6 +2379,18 @@ export function observeGithubNativeFindings(options = {}) {
   const workflowYamlChecks = inspectWorkflowYamlSyntax(workflowFiles);
   for (const check of workflowYamlChecks) {
     if (!check.passed) addFinding(findings, "high", "workflow_yaml_invalid", check.path + ": " + check.detail, { evidencePath: check.path });
+  }
+  const workflowRunScriptChecks = inspectWorkflowRunScriptSyntax(workflowFiles);
+  for (const check of workflowRunScriptChecks) {
+    if (check.unavailable) {
+      addFinding(findings, "high", "workflow_shell_syntax_validation_unavailable",
+        check.path + (check.job ? " [" + check.job + "/" + check.step + "]" : "") + ": " + check.detail,
+        { evidencePath: check.path, manualReviewRequired: true });
+    } else if (!check.passed) {
+      addFinding(findings, "high", "workflow_shell_syntax_invalid",
+        check.path + " [" + check.job + "/" + check.step + "]: " + check.detail,
+        { evidencePath: check.path });
+    }
   }
   const repairRunnerForWorkerGuard = existsSync("scripts/intelligence-github-native-repair-runner.mjs")
     ? readFileSync("scripts/intelligence-github-native-repair-runner.mjs", "utf8") : "";
