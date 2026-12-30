@@ -986,7 +986,7 @@ test("write-capable workflow_run jobs require exact trusted upstream identity an
     "    runs-on: ubuntu-latest",
     "    steps:",
     "      - run: echo publish"
-  ].join("\\n");
+  ].join("\n");
   const unsafeFindings = inspectWorkflowSecurityExposure([
     { path: ".github/workflows/unsafe-run.yml", source: unsafeSource }
   ]);
@@ -1013,7 +1013,7 @@ test("write-capable workflow_run jobs require exact trusted upstream identity an
     "    runs-on: ubuntu-latest",
     "    steps:",
     "      - run: echo publish"
-  ].join("\\n");
+  ].join("\n");
   const trustedFindings = inspectWorkflowSecurityExposure([
     { path: ".github/workflows/trusted-run.yml", source: trustedSource }
   ]);
