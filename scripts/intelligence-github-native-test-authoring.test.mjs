@@ -193,7 +193,7 @@ test("routes explicitly deterministic Python test missions without Workers AI", 
   assert.equal(outcome.aiRequired, false);
   assert.equal(outcome.generated.executionMode, "deterministic_no_ai");
   assert.equal(outcome.generated.authoringMode, "deterministic_no_ai_static_contract");
-  assert.match(outcome.applied.content, /ast\\.parse/);
+  assert.ok(outcome.applied.content.includes("ast.parse"));
 });
 
 test("routes explicitly deterministic JavaScript test missions without Workers AI", async () => {
