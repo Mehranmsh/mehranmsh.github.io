@@ -190,6 +190,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
       ...(isAllowedTestAuthoringSource(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
       ...(item.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
+      ...(item.deterministicStaticSourceContract === true ? { deterministicStaticSourceContract: true } : {}),
       lane: routing.lane,
       requiresAI: routing.requiresAI,
       executable: routing.executable,
