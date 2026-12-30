@@ -474,10 +474,13 @@ export function isBoundedTestAuthoringMission(mission) {
   const aiAssisted = mission?.ai_required === true;
   const deterministicPython = mission?.ai_required === false &&
     mission?.authoring_mode === "deterministic_no_ai_static_contract" &&
+    mission?.scope?.deterministic_python_static_contract === true &&
     typeof sourcePath === "string" && sourcePath.endsWith(".py") &&
     typeof targetPath === "string" && targetPath.endsWith(".py");
   const deterministicJavaScript = mission?.ai_required === false &&
     mission?.authoring_mode === "deterministic_no_ai_static_source_contract" &&
+    mission?.scope?.deterministic_static_source_contract === true &&
+    mission?.scope?.source_has_exports === false &&
     typeof sourcePath === "string" && sourcePath.endsWith(".mjs") &&
     typeof targetPath === "string" && targetPath.endsWith(".test.mjs");
   return Boolean(mission && mission.status === "queued" && mission.mode === "bounded_test_authoring" &&
