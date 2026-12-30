@@ -19,6 +19,7 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       "scripts/test-intelligence-helper.mjs",
       "scripts/test-staging-ui.py",
       "scripts/intelligence-covered.mjs",
+      "scripts/intelligence-covered.test.mjs",
       "scripts/example-module.py",
       "scripts/test_example_module.py",
       "scripts/aggregate-contract.test.mjs",
@@ -30,6 +31,8 @@ test("self-evolution assessment inventories capabilities and detects uncovered m
       mkdirSync(join(absolute, ".."), { recursive: true });
       writeFileSync(absolute, path.endsWith(".yml")
         ? 'on:\n  schedule:\n    - cron: "' + (path.endsWith("bounded-repair.yml") ? "47 * * * *" : "20 * * * *") + '"\n'
+        : path.endsWith("intelligence-covered.test.mjs")
+          ? 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { covered } from "./intelligence-covered.mjs";\ntest("covers paired module", () => assert.ok(covered));\n'
         : path.endsWith("aggregate-contract.test.mjs")
           ? 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { covered } from "./intelligence-covered.mjs";\ntest("covers imported module", () => assert.ok(covered));\n'
           : path.endsWith("intelligence-agent.mjs")
