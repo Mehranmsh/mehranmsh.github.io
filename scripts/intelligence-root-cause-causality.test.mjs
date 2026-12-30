@@ -153,7 +153,7 @@ test("failure evidence captures TypeScript parser diagnostics and MTS/CTS stack 
       "  error: syntax validation failed",
       "    at parse (src/runtime.mts:12:5)",
       "    at load (engine/runtime.cts:8:2)"
-    ].join("\\n"),
+    ].join("\n"),
     failureClass: "syntax", total: 1, failed: 1, root
   });
   assert.equal(validateRootCauseFailureEvidence(result), true);
