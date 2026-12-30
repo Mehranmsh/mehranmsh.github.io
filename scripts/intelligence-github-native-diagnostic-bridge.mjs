@@ -568,8 +568,7 @@ export function buildDiagnosticInspectionTask({ diagnostics, runId } = {}) {
       ...(sourceTargetPath ? { sourceTargetPath } : {}),
       ...(batchMissingSpecifier ? { missingSpecifier: batchMissingSpecifier } : {}),
       ...batchReferenceEvidence,
-      digest: batchIdentity,
-      batchId: batchIdentity
+      digest: batchIdentity
     };
     const task = createGithubNativeTask({
       id: "diag-" + batchIdentity.slice(0, 48),
