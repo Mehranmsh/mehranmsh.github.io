@@ -273,6 +273,10 @@ test("Python relative import diagnostics resolve package and parent-package targ
 test("diagnostic source scope excludes protected and test files while covering expanded application roots", () => {
   assert.equal(isAllowedDiagnosticSourcePath("scripts/app.mjs"), true);
   assert.equal(isAllowedDiagnosticSourcePath("src/app.js"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("src/App.tsx"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("src/component.jsx"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("src/model.ts"), true);
+  assert.equal(isAllowedDiagnosticSourcePath("src/module.mts"), false);
   assert.equal(isAllowedDiagnosticSourcePath("worker.js"), false);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/intelligence-github-native-tick.mjs"), true);
   assert.equal(isAllowedDiagnosticSourcePath("scripts/app.test.mjs"), false);
@@ -282,13 +286,18 @@ test("diagnostic source scope excludes protected and test files while covering e
 });
 
 
-test("import diagnostics cover all non-test JavaScript and Python sources independently of repair scope", () => {
+test("import diagnostics cover all non-test JavaScript, TypeScript, and Python sources independently of repair scope", () => {
   for (const path of [
     "worker.js",
     "instrument-sampler.js",
     "scripts/intelligence-github-native-tick.mjs",
     "engine/runtime.cjs",
-    "ai-singer/pkg/worker.py"
+    "ai-singer/pkg/worker.py",
+    "src/App.tsx",
+    "src/model.ts",
+    "src/component.jsx",
+    "src/module.mts",
+    "src/module.cts"
   ]) assert.equal(isImportDiagnosticSourcePath(path), true, path);
   for (const path of [
     "scripts/example.test.mjs",
@@ -324,6 +333,17 @@ test("controlled fault injection detects missing imports in expanded application
   assert.equal(isAllowedDiagnosticSourcePath(pyPath), true);
   assert.deepEqual(pyChecks.map(item => ({ target: item.target, present: item.present })), [
     { target: "injected_missing_package", present: false }
+  ]);
+});
+
+test("TypeScript relative import resolution recognizes TS declaration and index targets", () => {
+  const checks = inspectJavaScriptRelativeImports(
+    "src/App.tsx",
+    'import type { Runtime } from "./runtime"; import { Card } from "./components"; import type { Theme } from "./types";',
+    path => new Set(["src/runtime.d.ts", "src/components/index.tsx", "src/types/index.d.ts"]).has(path)
+  );
+  assert.deepEqual(checks.map(item => [item.target, item.present]), [
+    ["./runtime", true], ["./components", true], ["./types", true]
   ]);
 });
 
