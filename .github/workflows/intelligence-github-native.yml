@@ -4,6 +4,7 @@ name: MEHRAN INTELLIGENCE GitHub-native autonomy
 
 on:
   # Automatic schedule and push execution are paused until diagnosis/repair expansion is complete.
+  # INTELLIGENCE_AUTONOMY_PAUSED: suppress false-positive schedule-gap planning while intentionally paused.
   workflow_dispatch:
     inputs:
       confirm_autonomy_cycle:

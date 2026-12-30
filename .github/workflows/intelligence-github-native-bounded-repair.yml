@@ -2,6 +2,7 @@ name: MEHRAN INTELLIGENCE bounded GitHub repair
 
 on:
   # Production diagnosis/repair stays paused until both subsystems are complete.
+  # INTELLIGENCE_AUTONOMY_PAUSED: suppress false-positive schedule-gap planning while intentionally paused.
   # Manual dispatch remains available only as an explicit, separately approved action.
   workflow_dispatch:
     inputs:
