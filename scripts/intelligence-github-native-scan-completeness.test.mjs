@@ -797,5 +797,5 @@ test("PR CI and bounded repair validate every discovered Dockerfile with BuildKi
   assert.ok(quality.includes(validator), "pull-request quality CI must execute the shared validator");
   const source = readFileSync(validator, "utf8");
   assert.match(source, /buildx", "build", "--check"/);
-  assert.match(source, /collectRepositoryDockerfiles\\(\\)/);
+  assert.match(source, /collectRepositoryDockerfiles\(\)/);
 });
