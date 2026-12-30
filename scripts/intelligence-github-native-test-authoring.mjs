@@ -217,6 +217,12 @@ export async function generateTestAuthoringArtifact({
       ? buildDeterministicJavaScriptStaticSourceContractTest({ sourceContent, sourcePath, targetPath })
       : null;
 
+  if (isDeterministicJavaScript && requiresAI !== false) {
+    throw new Error("deterministic_javascript_contract_requires_ai_disabled");
+  }
+  if (authoringMode === "deterministic_no_ai_static_contract" && requiresAI !== false) {
+    throw new Error("deterministic_python_contract_requires_ai_disabled");
+  }
   if (isDeterministicJavaScript && !deterministic?.ok) {
     throw new Error(deterministic?.code || "deterministic_javascript_contract_unavailable");
   }
@@ -475,7 +481,8 @@ export function canAttemptBoundedTestCorrection({
 export function isBoundedTestAuthoringMission(mission) {
   const targetPath = mission?.scope?.test_target_path;
   const sourcePath = mission?.scope?.source_target_path;
-  const aiAssisted = mission?.ai_required === true;
+  const aiAssisted = mission?.ai_required === true &&
+    !["deterministic_no_ai_static_contract", "deterministic_no_ai_static_source_contract"].includes(mission?.authoring_mode);
   const deterministicPython = mission?.ai_required === false &&
     mission?.authoring_mode === "deterministic_no_ai_static_contract" &&
     mission?.scope?.deterministic_python_static_contract === true &&
