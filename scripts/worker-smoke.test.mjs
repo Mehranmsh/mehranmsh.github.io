@@ -4961,14 +4961,10 @@ test("main scheduled runner routes deterministic repairs from an immutable sourc
   assert.match(workflow, /mode=deterministic-repair-proposals/);
 });
 
-test("production Worker deploys when imported failure diagnostic modules change", () => {
-  assert.ok(workerDeployWorkflow.includes('"scripts/intelligence-task-next-error-classifier.mjs"'));
-  assert.ok(workerDeployWorkflow.includes('"scripts/intelligence-scheduler-diagnostics.mjs"'));
-});;
-
-test("production Worker deploys when its imported D1 diagnostic module changes", () => {
-  assert.match(workerDeployWorkflow, /paths:[\s\S]*"scripts\/intelligence-d1-readonly-diagnostic\.mjs"/);
-  assert.match(workerDeployWorkflow, /paths:[\s\S]*"scripts\/intelligence-d1-retry\.mjs"/);
+test("production Worker deployment is manual-only while diagnosis and repair are under development", () => {
+  assert.match(workerDeployWorkflow, /^\\s*workflow_dispatch:\\s*$/m);
+  assert.doesNotMatch(workerDeployWorkflow, /^\\s*push:\\s*$/m);
+  assert.doesNotMatch(workerDeployWorkflow, /^\\s*schedule:\\s*$/m);
 });
 
 
@@ -5014,9 +5010,11 @@ test("non-AI patch policy denial is surfaced as an explicit owner-policy block",
 });
 
 
-test("Cloudflare Worker deployment watches the autonomous self-improvement runtime module", async () => {
+test("Cloudflare Worker production deployment stays manual-only during repair development", async () => {
   const workflow = await readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
-  assert.ok(workflow.includes('      - "scripts/intelligence-self-improvement.mjs"'));
+  assert.match(workflow, /^\\s*workflow_dispatch:\\s*$/m);
+  assert.doesNotMatch(workflow, /^\\s*push:\\s*$/m);
+  assert.doesNotMatch(workflow, /^\\s*schedule:\\s*$/m);
 });
 
 
