@@ -35,7 +35,8 @@ function classifyCandidate(item) {
       return { lane: "deterministic_python_static_contract", requiresAI: false, executable: false,
         reason: "bounded_deterministic_python_static_contract_test_authoring_lane_available_no_ai_or_d1" };
     }
-    if (item.sourcePath.endsWith(".mjs") && item.sourceHasExports === false) {
+    if (item.sourcePath.endsWith(".mjs") && item.sourceHasExports === false &&
+        item.deterministicStaticSourceContract === true) {
       // The executor already has a deterministic static-source generator for
       // non-exporting JavaScript modules. Route these test-only missions there
       // so they do not consume Workers AI quota.
