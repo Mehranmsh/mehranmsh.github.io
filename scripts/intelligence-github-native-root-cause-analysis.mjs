@@ -1,5 +1,12 @@
 import { isAllowedInspectionPath, isTestSourcePath } from "./intelligence-patch-policy.mjs";
 
+const ROOT_CAUSE_TEST_ROOTS = new Set([
+  "scripts", "src", "tests", "api", "lib", "server", "services", "functions",
+  "routes", "utils", "hooks", "store", "state", "config", "styles", "themes",
+  "data", "locales", "i18n", "workers", "pages", "components", "modules",
+  "social", "nexus", "ai", "music-studio", "studio", "assets", "public",
+  "ai-singer", "engine"
+]);
 const SHA40 = /^[a-f0-9]{40}$/;
 const SHA64 = /^[a-f0-9]{64}$/;
 const FAILURE_CLASSES = new Set(["module_resolution", "syntax", "assertion", "type_error", "reference_error", "test_framework_import_missing", "module_import", "module_export_mismatch", "timeout", "d1_internal_error", "d1_json1_unsupported", "d1_schema_mismatch", "d1_quota_exceeded", "d1_binding_missing", "d1_query_timeout", "d1_transaction_conflict", "environment_network", "environment_dns", "environment_tls", "environment_proxy", "environment_rate_limit", "environment_quota", "environment_http_gateway", "environment_permission", "environment_resource", "environment_container", "environment_authentication", "environment_service", "environment_storage", "environment_database", "environment_dependency_registry", "environment_clock", "build_toolchain", "dependency_integrity", "configuration", "migration", "data_integrity", "serialization", "concurrency_conflict", "race_condition", "cache_consistency", "api_contract", "worker_runtime", "platform_compatibility", "filesystem", "database", "process_crash", "validation_failure", "test_discovery", "test_framework", "test_failure_unclassified", "tap_summary_missing_or_invalid", "test_output_unverified", "runner_exit_nonzero"]);
@@ -15,6 +22,7 @@ export function isSupportedGithubNativeRootCauseTestPath(value) {
   if (typeof value !== "string" || !isAllowedInspectionPath(value) ||
       !isTestSourcePath(value) || !/\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|py)$/i.test(value)) return false;
   const segments = value.split("/");
+  if (!ROOT_CAUSE_TEST_ROOTS.has(segments[0])) return false;
   const filename = segments.at(-1) || "";
   const stem = filename.replace(/\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|py)$/i, "");
   const explicitlyNamedTest = /^test[-_]/i.test(stem) ||
