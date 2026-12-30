@@ -1335,6 +1335,7 @@ function extractWorkflowRunScripts(source = "") {
     "require 'json'",
     "workflow = YAML.safe_load(STDIN.read, permitted_classes: [], permitted_symbols: [], aliases: true)",
     "jobs = workflow.is_a?(Hash) ? workflow['jobs'] : {}",
+    "jobs = {} unless jobs.is_a?(Hash)",
     "scripts = []",
     "jobs.each do |job_name, job|",
     "  next unless job.is_a?(Hash)",
