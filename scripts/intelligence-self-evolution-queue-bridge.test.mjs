@@ -68,6 +68,7 @@ test("queues deterministic Python static-contract test authoring without AI quot
     assert.equal(saved.authoring_mode, "deterministic_no_ai_static_contract");
     assert.equal(saved.scope.source_target_path, "ai-singer/phoneme_timing.py");
     assert.equal(saved.scope.test_target_path, "ai-singer/test_phoneme_timing.py");
+    assert.equal(saved.scope.deterministic_python_static_contract, true);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -100,6 +101,8 @@ test("queues static source-contract tests for allowlisted modules without export
     assert.equal(saved.mode, "bounded_test_authoring");
     assert.equal(saved.scope.source_target_path, "scripts/intelligence-css-create-file-validator.mjs");
     assert.equal(saved.scope.test_target_path, "scripts/intelligence-css-create-file-validator.test.mjs");
+    assert.equal(saved.scope.deterministic_static_source_contract, true);
+    assert.equal(saved.scope.source_has_exports, false);
   } finally { process.chdir(previous); rmSync(root, { recursive: true, force: true }); }
 });
 
