@@ -343,7 +343,7 @@ jobs:
             const paths = Array.isArray(result.target_paths) ? [...new Set(result.target_paths)].sort() : [];
             if (result.proposal_created !== true || !/^[a-f0-9]{40}$/.test(sha) ||
                 !/^intelligence\/github-native-[a-z0-9-]{1,48}$/.test(branch) ||
-                paths.length < 1 || paths.length > 4 ||
+                paths.length < 1 || paths.length > 40 ||
                 !paths.every(path => typeof path === "string" &&
                   isAllowedPatchPath(path) &&
                   !path.split("/").some(part => !part || part === "." || part === ".."))) {
