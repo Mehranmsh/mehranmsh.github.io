@@ -175,6 +175,27 @@ test("uses deterministic Python AST tests before Workers AI for simple modules",
 });
 
 
+
+test("routes explicitly deterministic Python test missions without Workers AI", async () => {
+  let aiCalls = 0;
+  const outcome = await generateTestAuthoringArtifact({
+    baseSha: sha,
+    objective: "Add deterministic Python source contracts",
+    sourcePath: "ai-singer/phoneme_timing.py",
+    targetPath: "ai-singer/test_phoneme_timing.py",
+    sourceContent: "def calculate_timing():\n    return []\n",
+    authoringMode: "deterministic_no_ai_static_contract",
+    requiresAI: false,
+    generateAIProposal: async () => { aiCalls++; throw new Error("AI must not be called"); }
+  });
+  assert.equal(aiCalls, 0);
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.aiRequired, false);
+  assert.equal(outcome.generated.executionMode, "deterministic_no_ai");
+  assert.equal(outcome.generated.authoringMode, "deterministic_no_ai_static_contract");
+  assert.match(outcome.applied.content, /ast\\.parse/);
+});
+
 test("routes explicitly deterministic JavaScript test missions without Workers AI", async () => {
   let aiCalls = 0;
   const outcome = await generateTestAuthoringArtifact({
