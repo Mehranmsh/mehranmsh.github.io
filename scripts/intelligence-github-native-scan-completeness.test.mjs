@@ -15,6 +15,7 @@ import {
   extractInlineHtmlScripts,
   inspectRepositoryJsonFiles,
   inspectWorkflowYamlSyntax,
+  inspectWorkflowRunScriptSyntax,
   checkRepositorySourceSyntax,
   checkTypeScriptSourceBatch,
   collectWorkflowFiles,
@@ -864,4 +865,43 @@ test("PR CI and bounded repair validate every discovered Dockerfile with BuildKi
   const source = readFileSync(validator, "utf8");
   assert.match(source, /buildx", "build", "--check"/);
   assert.match(source, /collectRepositoryDockerfiles\(\)/);
+});
+
+
+test("workflow run scripts receive syntax-only Bash and sh validation", () => {
+  const files = [{ path: ".github/workflows/example.yml", source: "workflow-fixture" }];
+  const checks = inspectWorkflowRunScriptSyntax(files, {
+    extractScripts: () => ({
+      available: true,
+      scripts: [
+        { job: "build", step: "valid bash", shell: "bash", script: "set -euo pipefail\necho ok\n" },
+        { job: "test", step: "valid sh", shell: "sh", script: "set -eu\nprintf '%s\\n' ok\n" },
+        { job: "broken", step: "invalid bash", shell: "bash", script: "if then\n" },
+        { job: "windows", step: "powershell", shell: "pwsh", script: "Write-Output ok" }
+      ]
+    }),
+    validateScript: (script, shell) => {
+      if (script.includes("if then")) return { passed: false, detail: "syntax error near then" };
+      return { passed: true, shell };
+    }
+  });
+  assert.deepEqual(checks.map(item => [item.job, item.shell, item.passed, item.unavailable === true]), [
+    ["build", "bash", true, false],
+    ["test", "sh", true, false],
+    ["broken", "bash", false, false],
+    ["windows", "pwsh", false, true]
+  ]);
+  assert.match(checks[2].detail, /syntax error/);
+  assert.match(checks[3].detail, /unsupported_workflow_shell/);
+});
+
+test("workflow run script extraction failures are visible as manual-review findings", () => {
+  const checks = inspectWorkflowRunScriptSyntax(
+    [{ path: ".github/workflows/unreadable.yml", source: "fixture" }],
+    { extractScripts: () => ({ available: false, detail: "yaml_runtime_unavailable" }) }
+  );
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].passed, false);
+  assert.equal(checks[0].unavailable, true);
+  assert.equal(checks[0].detail, "yaml_runtime_unavailable");
 });
