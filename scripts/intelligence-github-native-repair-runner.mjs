@@ -984,12 +984,8 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
     return JSON.parse(result.stdout || "{}");
   });
   const entries = listGithubNativeMissions("awaiting_merge");
-  const summary = {
-    checked: 0, completed: 0, failed: 0, still_open: 0,
-    deferred_test_authoring: 0, unavailable: 0,
-    test_authoring_checked: 0, test_authoring_completed: 0,
-    test_authoring_failed: 0, test_authoring_still_open: 0
-  };
+  const summary = { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 0 };
+  const testAuthoringSummary = { checked: 0, completed: 0, failed: 0, still_open: 0 };
   let manualReviewRequired = 0;
   for (const entry of entries) {
     const mission = entry.mission || {};
@@ -1041,18 +1037,18 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
       continue;
     }
     if (isTestAuthoring) {
-      summary.test_authoring_checked += 1;
+      testAuthoringSummary.checked += 1;
       summary.checked += 1;
       const reconciled = reconcileTestAuthoringAwaitingMergeMission(entry, mission, pr, normalizedState);
       if (reconciled.status === "completed") {
         summary.completed += 1;
-        summary.test_authoring_completed += 1;
+        testAuthoringSummary.completed += 1;
       } else if (reconciled.status === "failed") {
         summary.failed += 1;
-        summary.test_authoring_failed += 1;
+        testAuthoringSummary.failed += 1;
       } else if (reconciled.status === "still_open") {
         summary.still_open += 1;
-        summary.test_authoring_still_open += 1;
+        testAuthoringSummary.still_open += 1;
       } else {
         manualReviewRequired += 1;
       }
@@ -1111,7 +1107,16 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
       summary.still_open += 1;
     }
   }
-  return { ...summary, ...(manualReviewRequired ? { manual_review_required: manualReviewRequired } : {}) };
+  return {
+    ...summary,
+    ...(testAuthoringSummary.checked ? {
+      test_authoring_checked: testAuthoringSummary.checked,
+      test_authoring_completed: testAuthoringSummary.completed,
+      test_authoring_failed: testAuthoringSummary.failed,
+      test_authoring_still_open: testAuthoringSummary.still_open
+    } : {}),
+    ...(manualReviewRequired ? { manual_review_required: manualReviewRequired } : {})
+  };
 }
 
 export function isGithubNativeRepairMissionDue(mission, now = Date.now()) {
