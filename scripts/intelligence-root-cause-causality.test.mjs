@@ -145,6 +145,23 @@ test("failure evidence extracts TypeScript and expanded-root stack frames", () =
 });
 
 
+test("failure evidence captures TypeScript parser diagnostics and MTS/CTS stack frames", () => {
+  const result = buildRootCauseFailureEvidence({
+    output: [
+      "src/components/App.tsx:1:14 Type expected.",
+      "not ok 1 - TypeScript syntax check",
+      "  error: syntax validation failed",
+      "    at parse (src/runtime.mts:12:5)",
+      "    at load (engine/runtime.cts:8:2)"
+    ].join("\\n"),
+    failureClass: "syntax", total: 1, failed: 1, root
+  });
+  assert.equal(validateRootCauseFailureEvidence(result), true);
+  assert.ok(result.frames.some(frame => frame.path === "src/components/App.tsx" && frame.line === 1));
+  assert.ok(result.frames.some(frame => frame.path === "src/runtime.mts" && frame.line === 12));
+  assert.ok(result.frames.some(frame => frame.path === "engine/runtime.cts" && frame.line === 8));
+});
+
 test("failure evidence stores a stable signature and normalized repository stack frames", () => {
   const result = evidence();
   assert.equal(validateRootCauseFailureEvidence(result), true);
