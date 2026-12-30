@@ -672,9 +672,97 @@ export function classifyGithubNativeTaskLeaseRecovery(task, { now = Date.now() }
   return { safe: true, action: "recover_expired_lease", reason: "lease_expired" };
 }
 
+function recoverLegacyFinishedTaskMarkers({ now = Date.now() } = {}) {
+  const recovered = [];
+  const leasedDirectory = dir("leased");
+  for (const name of readdirSync(leasedDirectory).sort()) {
+    const match = name.match(/^([A-Za-z0-9][A-Za-z0-9._:-]{0,95})\.json\.finished$/);
+    if (!match) continue;
+    const markerPath = join(leasedDirectory, name);
+    const taskId = match[1];
+    let stat;
+    try { stat = lstatSync(markerPath); }
+    catch {
+      recovered.push({ taskId, status: "recovery_conflict", reason: "legacy_finished_marker_unreadable" });
+      continue;
+    }
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 1024 * 1024) {
+      recovered.push({ taskId, status: "recovery_conflict", reason: "legacy_finished_marker_not_regular_file" });
+      continue;
+    }
+    let task;
+    try { task = readJson(markerPath); }
+    catch {
+      recovered.push({ taskId, status: "recovery_conflict", reason: "legacy_finished_marker_invalid_json" });
+      continue;
+    }
+    const validation = validateGithubNativeTask(task);
+    const leaseStartedAt = Date.parse(task?.lease_started_at || "");
+    const expiry = Date.parse(task?.lease_expires_at || "");
+    if (!validation.valid || task.id !== taskId || task.status !== "leased" ||
+        typeof task.lease_token !== "string" || !task.lease_token || task.lease_token.length > 256 ||
+        !Number.isSafeInteger(task.attempts) || task.attempts < 1 ||
+        !Number.isSafeInteger(task.max_attempts) || task.max_attempts < 1 || task.max_attempts > 3 ||
+        task.attempts > task.max_attempts || !Number.isFinite(leaseStartedAt) ||
+        !Number.isFinite(expiry) || expiry <= leaseStartedAt || expiry > now) {
+      recovered.push({ taskId, status: "recovery_conflict", reason: "legacy_finished_marker_not_recoverable" });
+      continue;
+    }
+
+    const existing = TASK_STATUSES
+      .map(status => ({ status, path: join(dir(status), taskId + ".json") }))
+      .filter(record => existsSync(record.path));
+    if (existing.length) {
+      if (existing.length === 1 && ["queued", "completed", "failed"].includes(existing[0].status)) {
+        try {
+          const winner = readJson(existing[0].path);
+          if (winner.status === existing[0].status && sameGithubNativeTaskDefinition(winner, task)) {
+            unlinkSync(markerPath);
+            recovered.push({ taskId, status: existing[0].status });
+            continue;
+          }
+        } catch {}
+      }
+      recovered.push({ taskId, status: "recovery_conflict", reason: "legacy_finished_marker_identity_collision" });
+      continue;
+    }
+
+    const nextStatus = task.attempts >= task.max_attempts ? "failed" : "queued";
+    const next = {
+      ...task,
+      status: nextStatus,
+      last_error_code: "legacy_finished_lease_marker_recovered",
+      lease_token: null,
+      lease_expires_at: null,
+      ...(nextStatus === "failed" ? {
+        finished_at: new Date(now).toISOString(),
+        result: {
+          error_code: "legacy_finished_lease_marker_recovered",
+          detail: "An expired legacy finished-marker lease had no durable terminal result."
+        }
+      } : {})
+    };
+    const destination = join(dir(nextStatus), taskId + ".json");
+    try {
+      writeAtomicExclusive(destination, next);
+    } catch (error) {
+      if (error?.code !== "EEXIST") throw error;
+      let winner;
+      try { winner = readJson(destination); } catch {}
+      if (!winner || winner.status !== nextStatus || !sameGithubNativeTaskDefinition(winner, task)) {
+        recovered.push({ taskId, status: "recovery_conflict", reason: "legacy_finished_marker_destination_conflict" });
+        continue;
+      }
+    }
+    unlinkSync(markerPath);
+    recovered.push({ taskId, status: nextStatus });
+  }
+  return recovered;
+}
+
 export function recoverExpiredGithubNativeTaskLeases({ now = Date.now() } = {}) {
   ensureDirs();
-  const recovered = [];
+  const recovered = recoverLegacyFinishedTaskMarkers({ now });
   for (const path of taskFiles("leased")) {
     let task;
     try {
