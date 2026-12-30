@@ -121,12 +121,13 @@ test("planner permits test-only authoring for protected sources that are safe to
   const plan = planNextSelfEvolutionMission([
     {
       id: "test_coverage_aaaaaaaaaaaa",
-      priority: "medium",
+      priority: "high",
       evidence: "protected agent source has no paired test",
       objective: "Review agent tests.",
       sourcePath: "scripts/intelligence-agent.mjs",
       targetPath: "scripts/intelligence-agent.test.mjs",
-      sourceHasExports: false
+      sourceHasExports: false,
+      deterministicStaticSourceContract: true
     },
     {
       id: "test_coverage_bbbbbbbbbbbb",
@@ -150,7 +151,7 @@ test("planner permits test-only authoring for protected sources that are safe to
 
 test("non-exporting modules use static source-contract tests without importing or executing the module", () => {
   const plan = planNextSelfEvolutionMission([
-    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "CLI entrypoint has no exports", objective: "Add static source-contract tests.", sourcePath: "scripts/intelligence-agent.mjs", targetPath: "scripts/intelligence-agent.test.mjs", sourceHasExports: false }
+    { id: "test_coverage_aaaaaaaaaaaa", priority: "high", evidence: "CLI entrypoint has no exports", objective: "Add static source-contract tests.", sourcePath: "scripts/intelligence-agent.mjs", targetPath: "scripts/intelligence-agent.test.mjs", sourceHasExports: false, deterministicStaticSourceContract: true }
   ]);
   assert.equal(plan.selected.lane, "deterministic_static_source_contract");
   assert.equal(plan.selected.requiresAI, false);
