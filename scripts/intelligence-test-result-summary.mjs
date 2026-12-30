@@ -107,12 +107,20 @@ export function summarizeIntelligenceTestOutput({ stdout = "", stderr = "", exit
   const failedTests = [...String(stdout||"").matchAll(/^[ \t]*not ok [0-9]+ - ([^\n]{1,500})[ \t]*$/gm)]
     .slice(0,MAX_FAILURES).map(match=>boundedText(match[1],MAX_NAME_LENGTH))
     .filter(name=>name&&!/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name));
+  const skippedTests = [...String(stdout||"").matchAll(/^[ \t]*ok [0-9]+ - ([^\n]{1,500}# SKIP[^\n]*)[ \t]*$/gmi)]
+    .slice(0,MAX_FAILURES).map(match=>boundedText(match[1],MAX_NAME_LENGTH))
+    .filter(name=>name&&!/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name));
+  const todoTests = [...String(stdout||"").matchAll(/^[ \t]*not ok [0-9]+ - ([^\n]{1,500}# TODO[^\n]*)[ \t]*$/gmi)]
+    .slice(0,MAX_FAILURES).map(match=>boundedText(match[1],MAX_NAME_LENGTH))
+    .filter(name=>name&&!/(?:secret|token|credential|wallet|authorization|bearer)/i.test(name));
   return {
     valid:true, exitCode,
     passed:exitCode===0&&summary.total>0&&summary.passed>0&&summary.failed===0&&summary.cancelled===0&&summary.skipped===0&&summary.todo===0,
     summary,
     failureClass:summary.failed>0?classifyFailure(combined):exitCode===0?"none":"runner_exit_nonzero",
     failedTests, failedTestsTruncated:Math.max(0,summary.failed-failedTests.length),
+    skippedTests, skippedTestsTruncated:Math.max(0,summary.skipped-skippedTests.length),
+    todoTests, todoTestsTruncated:Math.max(0,summary.todo-todoTests.length),
     failureDetails: extractFailureDetails(stdout)
   };
 }
