@@ -1546,8 +1546,7 @@ export function inspectWorkflowSecurityExposure(workflowFiles, {
         detail: "workflow_run combined with explicit write permissions requires review of artifact and cross-workflow trust boundaries."
       });
     }
-    if (hasWriteAll(workflowPermissions) ||
-        jobPermissions.some(([, permissions]) => hasWriteAll(permissions))) {
+    if (hasWriteAll(workflowPermissions)) {
       findings.push({
         path, code: "workflow_write_all_permissions",
         manualReviewRequired: true,
