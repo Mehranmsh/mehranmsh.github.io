@@ -31,13 +31,11 @@ function validBody(body) {
   if (!single && !multi && !createFile) return false;
   const paths = single || createFile ? [body.targetPath] : body.targetPaths;
   const laneValid = body.lane === undefined || body.lane === "test_authoring" || body.lane === "control_plane_recovery";
-  const findingCodeValid = !hasFindingCode || [
-    "embedded_html_script_syntax_invalid",
-    "html_control_accessible_name_missing",
-    "css_structure_invalid",
-    "html_script_target_missing",
-    "css_asset_target_missing"
-  ].includes(body.findingCode);
+  const findingCodeValid = !hasFindingCode || (
+    typeof body.findingCode === "string" &&
+    /^[a-z0-9_:-]{1,100}$/.test(body.findingCode) &&
+    body.findingCode !== "unknown"
+  );
   const evidence = body.createFileEvidence;
   const evidenceValid = !createFile || (
     evidence && typeof evidence === "object" && !Array.isArray(evidence) &&
