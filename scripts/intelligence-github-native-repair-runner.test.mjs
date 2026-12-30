@@ -1755,28 +1755,132 @@ test("continues the durable repair queue after terminal failures but not deferre
 });
 
 
-test("test-authoring PRs remain pending merge without entering repair reconciliation", () => {
+test("merged test-authoring PRs are reconciled to completed using exact mission provenance", () => {
   const previous = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "mehran-native-merge-authoring-"));
   try {
     process.chdir(root);
-    for (const dir of ["queue", "awaiting_merge", "completed", "failed"]) {
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed", "review_required"]) {
       mkdirSync("intelligence/github-native/" + dir, { recursive: true });
     }
+    const id = "evolution-authoring";
+    const baseSha = "a".repeat(40);
+    const headSha = "b".repeat(40);
+    const branch = "intelligence/github-native-evolution-authoring";
+    const url = "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1283";
+    const sourcePath = "ai-singer/server.py";
+    const targetPath = "ai-singer/test_server.py";
     writeFileSync("intelligence/github-native/awaiting_merge/authoring.json", JSON.stringify({
-      id: "evolution-authoring", source: "github_native_self_evolution_test_authoring",
+      id, source: "github_native_self_evolution_test_authoring", base_sha: baseSha,
       mode: "bounded_test_authoring", status: "awaiting_merge",
-      scope: { lane: "test_authoring", test_target_path: "ai-singer/test_example.py" },
-      outcome: { pr_number: 1283, target_path: "ai-singer/test_example.py", base_sha: "a".repeat(40) }
+      scope: { lane: "test_authoring", source_target_path: sourcePath, test_target_path: targetPath },
+      outcome: {
+        success: true, proposal_created: true, mission_id: id, base_sha: baseSha,
+        source_path: sourcePath, target_path: targetPath, pr_number: 1283, pr_url: url,
+        authoring_mode: "deterministic_no_ai_static_contract", ai_required: false
+      }
     }));
     const result = reconcileAwaitingMergeMissions({
-      lookupPullRequest: () => { throw new Error("test-authoring PR must not use repair provenance lookup"); }
+      lookupPullRequest: () => ({
+        state: "MERGED", mergedAt: "2026-12-30T20:00:00Z", url,
+        headRefOid: headSha, headRefName: branch, baseRefName: "main", baseRefOid: baseSha,
+        headRepository: { nameWithOwner: "Mehranmsh/mehranmsh.github.io" },
+        author: { login: "Mehranmsh" }, files: [{ path: targetPath }]
+      })
     });
     assert.deepEqual(result, {
-      checked: 0, completed: 0, failed: 0, still_open: 0,
-      deferred_test_authoring: 1, unavailable: 0
+      checked: 1, completed: 1, failed: 0, still_open: 0,
+      deferred_test_authoring: 0, unavailable: 0,
+      test_authoring_checked: 1, test_authoring_completed: 1,
+      test_authoring_failed: 0, test_authoring_still_open: 0
     });
-    assert.equal(existsSync("intelligence/github-native/awaiting_merge/authoring.json"), true);
+    const saved = JSON.parse(readFileSync("intelligence/github-native/completed/authoring.json", "utf8"));
+    assert.equal(saved.status, "completed");
+    assert.equal(saved.outcome.authoring_status, "merged");
+    assert.equal(saved.outcome.authoring_merged, true);
+    assert.equal(saved.outcome.branch_commit_sha, headSha);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("open test-authoring PRs bind their first observed head SHA and remain awaiting merge", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-open-authoring-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed", "review_required"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    const id = "evolution-open-authoring";
+    const baseSha = "c".repeat(40);
+    const headSha = "d".repeat(40);
+    const branch = "intelligence/github-native-evolution-open-authoring";
+    const url = "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1285";
+    const sourcePath = "ai-singer/batch_collator.py";
+    const targetPath = "ai-singer/test_batch_collator.py";
+    writeFileSync("intelligence/github-native/awaiting_merge/open-authoring.json", JSON.stringify({
+      id, source: "github_native_self_evolution_test_authoring", base_sha: baseSha,
+      mode: "bounded_test_authoring", status: "awaiting_merge",
+      scope: { lane: "test_authoring", source_target_path: sourcePath, test_target_path: targetPath },
+      outcome: { mission_id: id, base_sha: baseSha, source_path: sourcePath, target_path: targetPath, pr_number: 1285, pr_url: url }
+    }));
+    const result = reconcileAwaitingMergeMissions({
+      lookupPullRequest: () => ({
+        state: "OPEN", mergedAt: null, url,
+        headRefOid: headSha, headRefName: branch, baseRefName: "main", baseRefOid: baseSha,
+        headRepository: { nameWithOwner: "Mehranmsh/mehranmsh.github.io" },
+        author: { login: "Mehranmsh" }, files: [{ path: targetPath }]
+      })
+    });
+    assert.deepEqual(result, {
+      checked: 1, completed: 0, failed: 0, still_open: 1,
+      deferred_test_authoring: 0, unavailable: 0,
+      test_authoring_checked: 1, test_authoring_completed: 0,
+      test_authoring_failed: 0, test_authoring_still_open: 1
+    });
+    const saved = JSON.parse(readFileSync("intelligence/github-native/awaiting_merge/open-authoring.json", "utf8"));
+    assert.equal(saved.outcome.branch_commit_sha, headSha);
+    assert.equal(saved.outcome.branch, branch);
+    assert.equal(saved.outcome.target_paths[0], targetPath);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("test-authoring PR provenance mismatches are routed to manual review", () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "mehran-native-authoring-mismatch-"));
+  try {
+    process.chdir(root);
+    for (const dir of ["queue", "awaiting_merge", "completed", "failed", "review_required"]) {
+      mkdirSync("intelligence/github-native/" + dir, { recursive: true });
+    }
+    const id = "evolution-authoring-mismatch";
+    const baseSha = "e".repeat(40);
+    const url = "https://github.com/Mehranmsh/mehranmsh.github.io/pull/1290";
+    const sourcePath = "ai-singer/server.py";
+    const targetPath = "ai-singer/test_server.py";
+    writeFileSync("intelligence/github-native/awaiting_merge/mismatch.json", JSON.stringify({
+      id, source: "github_native_self_evolution_test_authoring", base_sha: baseSha,
+      mode: "bounded_test_authoring", status: "awaiting_merge",
+      scope: { lane: "test_authoring", source_target_path: sourcePath, test_target_path: targetPath },
+      outcome: { mission_id: id, base_sha: baseSha, source_path: sourcePath, target_path: targetPath, pr_number: 1290, pr_url: url }
+    }));
+    const result = reconcileAwaitingMergeMissions({
+      lookupPullRequest: () => ({
+        state: "MERGED", mergedAt: "2026-12-30T20:00:00Z", url,
+        headRefOid: "f".repeat(40), headRefName: "intelligence/github-native-evolution-authoring-mismatch",
+        baseRefName: "main", baseRefOid: baseSha,
+        headRepository: { nameWithOwner: "Mehranmsh/mehranmsh.github.io" },
+        author: { login: "Mehranmsh" }, files: [{ path: "ai-singer/server.py" }]
+      })
+    });
+    assert.equal(result.manual_review_required, 1);
+    assert.equal(existsSync("intelligence/github-native/review_required/mismatch.json"), true);
+    assert.equal(existsSync("intelligence/github-native/completed/mismatch.json"), false);
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });

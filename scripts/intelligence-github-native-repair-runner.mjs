@@ -880,24 +880,117 @@ function resumePushedRepairMission(entry) {
  * Reconcile queued PRs against GitHub's authoritative merge state.
  * Lookup failures are non-terminal: the mission remains awaiting_merge.
  */
+function expectedTestAuthoringTargetPath(sourcePath) {
+  if (typeof sourcePath !== "string" || sourcePath.startsWith("/") ||
+      sourcePath.split("/").some(part => !part || part === "." || part === "..")) return null;
+  if (/^(?:ai-singer|engine)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.py$/.test(sourcePath)) {
+    const parts = sourcePath.split("/");
+    const filename = parts.pop().replace(/-/g, "_").replace(/\.py$/i, "");
+    return [...parts, "test_" + filename + ".py"].join("/");
+  }
+  if (/^scripts\/[A-Za-z0-9_-]+\.mjs$/i.test(sourcePath)) {
+    return sourcePath.replace(/\.mjs$/i, ".test.mjs");
+  }
+  return null;
+}
+
+function isSelfEvolutionTestAuthoringMission(mission) {
+  return mission?.source === "github_native_self_evolution_test_authoring" ||
+    mission?.mode === "bounded_test_authoring" || mission?.scope?.lane === "test_authoring";
+}
+
+function reconcileTestAuthoringAwaitingMergeMission(entry, mission, pr, normalizedState) {
+  const outcome = mission.outcome || {};
+  const number = Number(outcome.pr_number);
+  const sourcePath = String(mission.scope?.source_target_path || outcome.source_path || "");
+  const targetPath = String(mission.scope?.test_target_path || outcome.target_path || "");
+  const baseSha = String(mission.base_sha || outcome.base_sha || "").toLowerCase();
+  const missionId = String(mission.id || "");
+  const expectedBranch = missionId.startsWith("evolution-")
+    ? "intelligence/github-native-evolution-" + missionId.slice("evolution-".length)
+    : "";
+  const expectedUrl = Number.isSafeInteger(number) && number > 0
+    ? "https://github.com/" + REPOSITORY + "/pull/" + number
+    : "";
+  const expectedHeadSha = String(outcome.branch_commit_sha || outcome.head_sha || "").toLowerCase();
+  const actualPaths = Array.isArray(pr?.files)
+    ? pr.files.map(file => typeof file === "string" ? file : file?.path)
+      .filter(path => typeof path === "string").sort()
+    : [];
+  const expectedTarget = expectedTestAuthoringTargetPath(sourcePath);
+  const valid = Number.isSafeInteger(number) && number > 0 &&
+    /^[a-f0-9]{40}$/.test(baseSha) && outcome.base_sha === baseSha &&
+    expectedTarget === targetPath && outcome.source_path === sourcePath &&
+    outcome.target_path === targetPath && outcome.pr_url === expectedUrl &&
+    pr?.url === expectedUrl && pr?.baseRefName === "main" &&
+    String(pr?.baseRefOid || "").toLowerCase() === baseSha &&
+    pr?.headRepository?.nameWithOwner === REPOSITORY &&
+    (pr?.author?.login === REPOSITORY.split("/")[0] || pr?.author?.login === "github-actions[bot]") &&
+    expectedBranch !== "" && pr?.headRefName === expectedBranch &&
+    /^[a-f0-9]{40}$/.test(String(pr?.headRefOid || "").toLowerCase()) &&
+    (!expectedHeadSha || expectedHeadSha === String(pr.headRefOid).toLowerCase()) &&
+    (!outcome.branch || outcome.branch === pr.headRefName) &&
+    (!outcome.head_repository || outcome.head_repository === REPOSITORY) &&
+    (!outcome.base_ref || outcome.base_ref === "main") &&
+    (!Array.isArray(outcome.target_paths) ||
+      (outcome.target_paths.length === 1 && outcome.target_paths[0] === targetPath)) &&
+    actualPaths.length === 1 && actualPaths[0] === targetPath;
+  if (!valid) {
+    moveMissionState(entry, "review_required", {
+      ...outcome, success: false, manual_review_required: true,
+      authoring_status: "manual_review_required",
+      error: "test_authoring_pull_request_provenance_mismatch",
+      review_reason: "The test-authoring PR, branch, base SHA, repository, author, or single generated-test path does not match its durable mission."
+    });
+    return { status: "review_required" };
+  }
+
+  const boundOutcome = {
+    ...outcome,
+    branch_commit_sha: String(pr.headRefOid).toLowerCase(),
+    branch: pr.headRefName,
+    head_repository: REPOSITORY,
+    base_ref: "main",
+    target_paths: [targetPath]
+  };
+  if (normalizedState === "merged" || (typeof pr.mergedAt === "string" && pr.mergedAt.length > 0)) {
+    moveMissionState(entry, "completed", {
+      ...boundOutcome, success: true, authoring_status: "merged",
+      authoring_merged: true, merged_at: pr.mergedAt || new Date().toISOString()
+    });
+    return { status: "completed" };
+  }
+  if (normalizedState === "closed") {
+    moveMissionState(entry, "failed", {
+      ...boundOutcome, success: false, authoring_status: "closed_unmerged",
+      authoring_merged: false, error: "test_authoring_pull_request_closed_without_merge"
+    });
+    return { status: "failed" };
+  }
+  mission.outcome = boundOutcome;
+  persistAwaitingMergeMission(entry, mission);
+  return { status: "still_open" };
+}
+
+/**
+ * Reconcile queued PRs against GitHub's authoritative merge state.
+ * Lookup failures are non-terminal: the mission remains awaiting_merge.
+ */
 export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
   const lookup = lookupPullRequest || (number => {
     const result = run("gh", ["pr", "view", String(number), "--repo", REPOSITORY,
-      "--json", "state,mergedAt,url,headRefOid,headRefName,baseRefName,headRepository,files"], { allowFailure: true, timeout: 60000 });
+      "--json", "state,mergedAt,url,headRefOid,headRefName,baseRefName,baseRefOid,headRepository,author,files"], { allowFailure: true, timeout: 60000 });
     if (result.error || result.status !== 0) throw new Error("pull_request_state_unavailable");
     return JSON.parse(result.stdout || "{}");
   });
   const entries = listGithubNativeMissions("awaiting_merge");
   const summary = { checked: 0, completed: 0, failed: 0, still_open: 0, deferred_test_authoring: 0, unavailable: 0 };
+  const testAuthoringSummary = { checked: 0, completed: 0, failed: 0, still_open: 0 };
   let manualReviewRequired = 0;
   for (const entry of entries) {
-    if (entry.mission?.source === "github_native_self_evolution_test_authoring" ||
-        entry.mission?.mode === "bounded_test_authoring" || entry.mission?.scope?.lane === "test_authoring") {
-      summary.deferred_test_authoring += 1;
-      continue;
-    }
     const mission = entry.mission || {};
     const outcome = mission.outcome || {};
+    const isTestAuthoring = isSelfEvolutionTestAuthoringMission(mission);
     const number = Number(outcome.pr_number);
     if (!Number.isSafeInteger(number) || number < 1) {
       moveMissionState(entry, "review_required", {
@@ -943,6 +1036,24 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
       manualReviewRequired += 1;
       continue;
     }
+    if (isTestAuthoring) {
+      testAuthoringSummary.checked += 1;
+      summary.checked += 1;
+      const reconciled = reconcileTestAuthoringAwaitingMergeMission(entry, mission, pr, normalizedState);
+      if (reconciled.status === "completed") {
+        summary.completed += 1;
+        testAuthoringSummary.completed += 1;
+      } else if (reconciled.status === "failed") {
+        summary.failed += 1;
+        testAuthoringSummary.failed += 1;
+      } else if (reconciled.status === "still_open") {
+        summary.still_open += 1;
+        testAuthoringSummary.still_open += 1;
+      } else {
+        manualReviewRequired += 1;
+      }
+      continue;
+    }
     pr = { ...pr, state: normalizedState };
     const expectedSha = String(outcome.branch_commit_sha || "").toLowerCase();
     const expectedBranch = String(outcome.branch || "");
@@ -985,7 +1096,16 @@ export function reconcileAwaitingMergeMissions({ lookupPullRequest } = {}) {
       summary.still_open += 1;
     }
   }
-  return { ...summary, ...(manualReviewRequired ? { manual_review_required: manualReviewRequired } : {}) };
+  return {
+    ...summary,
+    ...(testAuthoringSummary.checked ? {
+      test_authoring_checked: testAuthoringSummary.checked,
+      test_authoring_completed: testAuthoringSummary.completed,
+      test_authoring_failed: testAuthoringSummary.failed,
+      test_authoring_still_open: testAuthoringSummary.still_open
+    } : {}),
+    ...(manualReviewRequired ? { manual_review_required: manualReviewRequired } : {})
+  };
 }
 
 export function isGithubNativeRepairMissionDue(mission, now = Date.now()) {
