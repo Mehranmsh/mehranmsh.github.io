@@ -341,6 +341,33 @@ test("recovers expired legacy finished lease markers into canonical queue record
   assert.deepEqual(githubNativeTaskQueueSummary({ now }), { queued: 1, leased: 0, completed: 0, failed: 0 });
 }));
 
+
+test("retires a legacy finished marker when an identical terminal record already exists", () => isolated(() => {
+  const now = 1_800_000_000_000;
+  const original = task({ id: "legacy-finished-terminal", idempotency_key: "legacy-finished-terminal" });
+  const marker = {
+    ...original, status: "leased", attempts: 1, lease_token: "legacy-finished-token",
+    lease_started_at: new Date(now - 120_000).toISOString(),
+    lease_expires_at: new Date(now - 60_000).toISOString()
+  };
+  const markerPath = "intelligence/github-native/tasks/leased/legacy-finished-terminal.json.finished";
+  const terminalPath = "intelligence/github-native/tasks/completed/legacy-finished-terminal.json";
+  mkdirSync("intelligence/github-native/tasks/leased", { recursive: true });
+  mkdirSync("intelligence/github-native/tasks/completed", { recursive: true });
+  writeFileSync(markerPath, JSON.stringify(marker));
+  const terminal = {
+    ...marker, status: "completed", result: { success: true, evidence: { verified: true, baseSha: sha } },
+    finished_at: new Date(now - 120_000).toISOString(), lease_token: null, lease_expires_at: null
+  };
+  writeFileSync(terminalPath, JSON.stringify(terminal));
+  const terminalBefore = readFileSync(terminalPath);
+  const recovered = recoverExpiredGithubNativeTaskLeases({ now });
+  assert.deepEqual(recovered, [{ taskId: "legacy-finished-terminal", status: "completed" }]);
+  assert.equal(existsSync(markerPath), false);
+  assert.deepEqual(readFileSync(terminalPath), terminalBefore);
+  assert.deepEqual(githubNativeTaskQueueSummary({ now }), { queued: 0, leased: 0, completed: 1, failed: 0 });
+}));
+
 test("terminally retires an expired legacy finished marker at its attempt limit", () => isolated(() => {
   const now = 1_800_000_000_000;
   const original = task({ id: "legacy-finished-limit", idempotency_key: "legacy-finished-limit", max_attempts: 1 });
