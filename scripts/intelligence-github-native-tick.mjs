@@ -1514,6 +1514,15 @@ export function inspectWorkflowSecurityExposure(workflowFiles, {
     }
     const workflowPermissions = posture.workflow_permissions;
     const jobPermissions = Array.isArray(posture.job_permissions) ? posture.job_permissions : [];
+    for (const [job, permissions] of jobPermissions) {
+      if (hasWriteAll(permissions)) {
+        findings.push({
+          path, code: "workflow_job_write_all_permissions",
+          job: String(job || ""), events, manualReviewRequired: true,
+          detail: "This job grants write-all token permissions; declare only the minimum required permission scopes at job level."
+        });
+      }
+    }
     if (events.includes("pull_request_target")) {
       const grantsWrite = hasWritePermission(workflowPermissions) ||
         jobPermissions.some(([, permissions]) => hasWritePermission(permissions));
@@ -2552,6 +2561,7 @@ export function observeGithubNativeFindings(options = {}) {
       addFinding(findings, check.code === "workflow_run_write_permissions_requires_review" ||
         check.code === "workflow_pull_request_target_write_permissions_requires_review" ||
         check.code === "workflow_untrusted_event_expression_in_run" ||
+        check.code === "workflow_job_write_all_permissions" ||
         check.code === "workflow_write_all_permissions" ? "high" : "medium",
         check.code, check.path + ": " + check.detail,
         { evidencePath: check.path, manualReviewRequired: true });
