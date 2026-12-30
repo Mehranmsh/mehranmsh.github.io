@@ -1,12 +1,7 @@
 name: MEHRAN INTELLIGENCE self-evolution mission planning
 
 on:
-  schedule:
-    - cron: "50 * * * *"
-  # Re-plan on every main update so durable missions never stay pinned
-  # to an obsolete SHA after unrelated code or configuration changes.
-  push:
-    branches: [main]
+  # Mission planning remains owner-dispatched until diagnosis and repair are complete.
   workflow_dispatch:
 
 permissions:
