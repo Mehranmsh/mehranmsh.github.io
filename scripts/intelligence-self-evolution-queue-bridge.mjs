@@ -464,7 +464,9 @@ export function enqueueNextSelfEvolutionTestMission({ assessment, baseSha } = {}
   const deterministicPython = selected?.lane === "deterministic_python_static_contract" &&
     selected.requiresAI === false && selected.deterministicPythonStaticContract === true;
   const deterministicStaticSource = selected?.lane === "deterministic_static_source_contract" &&
-    selected.requiresAI === false && typeof selected.sourcePath === "string" && selected.sourcePath.endsWith(".mjs");
+    selected.requiresAI === false && selected.sourceHasExports === false &&
+    selected.deterministicStaticSourceContract === true &&
+    typeof selected.sourcePath === "string" && selected.sourcePath.endsWith(".mjs");
   if ((!aiAssisted && !deterministicPython && !deterministicStaticSource) ||
       !isAllowedTestAuthoringTarget(selected.targetPath) ||
       !isAllowedTestAuthoringSource(selected.sourcePath)) {

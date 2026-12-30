@@ -164,8 +164,8 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
     .slice()
     .sort((a, b) =>
       (PRIORITY[a.priority] ?? 99) - (PRIORITY[b.priority] ?? 99) ||
-      ({ deterministic_python_static_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(a).lane] ?? 3) -
-        ({ deterministic_python_static_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(b).lane] ?? 3) ||
+      ({ deterministic_python_static_contract: 0, deterministic_static_source_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(a).lane] ?? 3) -
+        ({ deterministic_python_static_contract: 0, deterministic_static_source_contract: 0, ai_assisted: 1, manual_review: 2 }[classifyCandidate(b).lane] ?? 3) ||
       a.id.localeCompare(b.id)
     );
   const item = candidates[0];
@@ -189,6 +189,7 @@ export function planNextSelfEvolutionMission(backlog = [], { assessmentDigest = 
       evidence: String(item.evidence || "").slice(0, 300),
       ...(isAllowedTestAuthoringTarget(item.targetPath) ? { targetPath: item.targetPath } : {}),
       ...(isAllowedTestAuthoringSource(item.sourcePath) ? { sourcePath: item.sourcePath } : {}),
+      ...(typeof item.sourceHasExports === "boolean" ? { sourceHasExports: item.sourceHasExports } : {}),
       ...(item.deterministicPythonStaticContract === true ? { deterministicPythonStaticContract: true } : {}),
       ...(item.deterministicStaticSourceContract === true ? { deterministicStaticSourceContract: true } : {}),
       lane: routing.lane,
